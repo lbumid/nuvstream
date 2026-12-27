@@ -40,7 +40,7 @@
     "build:apk:clean": "node scripts/build-android.mjs --prebuild",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-concurrency=1 src/features/plugins/__tests__/pluginManager.test.ts src/features/sources/__tests__/phase2.test.ts src/features/search/__tests__/phase3.test.ts src/features/downloads/__tests__/phase4.test.ts",
+    "test": "node --test --test-concurrency=1 src/features/plugins/__tests__/pluginManager.test.ts src/features/sources/__tests__/phase2.test.ts src/features/search/__tests__/phase3.test.ts src/features/downloads/__tests__/phase4.test.ts src/features/matching/__tests__/phase5.test.ts",
     "test:engine": "cd modules/engine/tests && ./gradlew test"
   },
   "private": true
