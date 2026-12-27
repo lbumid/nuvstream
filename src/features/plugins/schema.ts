@@ -66,11 +66,34 @@ export const settings = sqliteTable('settings', {
   value: text('value').notNull(),
 });
 
+export const downloads = sqliteTable('downloads', {
+  id: text('id').primaryKey(),
+  title: text('title').notNull(),
+  origin: text('origin').notNull(),
+  pluginId: text('plugin_id').notNull(),
+  provider: text('provider').notNull(),
+  url: text('url').notNull(),
+  streamType: text('stream_type').notNull(),
+  headers: text('headers').notNull(),
+  drm: integer('drm', { mode: 'boolean' }).notNull().default(false),
+  downloadable: integer('downloadable', { mode: 'boolean' }).notNull().default(true),
+  status: text('status').notNull(),
+  localPath: text('local_path'),
+  tempPath: text('temp_path'),
+  bytesDownloaded: integer('bytes_downloaded').notNull().default(0),
+  totalBytes: integer('total_bytes'),
+  refreshAttempted: integer('refresh_attempted', { mode: 'boolean' }).notNull().default(false),
+  error: text('error'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
 export const schema = {
   repositories,
   catalogPlugins,
   installedPlugins,
   settings,
+  downloads,
 };
 
 export type PluginSchema = typeof schema;

@@ -13,6 +13,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: 'Discover' }} />
       <Tabs.Screen name="search" options={{ title: 'Search' }} />
       <Tabs.Screen name="extensions" options={{ title: 'Extensions' }} />
+      <Tabs.Screen name="downloads" options={{ title: 'Downloads' }} />
       <Tabs.Screen name="plugins" options={{ title: 'Plugins' }} />
       <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
     </Tabs>

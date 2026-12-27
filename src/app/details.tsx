@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 
+import { getDownloadManager } from '@/features/downloads/platform';
 import { createPlaybackSession } from '@/features/player/playbackSession';
 import { getResumePosition } from '@/features/player/resumeStore';
 import { setPendingPlaybackSession } from '@/features/player/sessionBridge';
@@ -198,6 +199,17 @@ export default function DetailsScreen() {
     router.push('/player');
   };
 
+  const queueDownload = async (source: StreamSource) => {
+    try {
+      const dm = await getDownloadManager();
+      const title = tmdbDetails?.title ?? csMeta?.name ?? params.title ?? 'Download';
+      await dm.enqueue(title, source);
+      router.push('/(tabs)/downloads');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const title = tmdbDetails?.title ?? csMeta?.name ?? params.title ?? 'Details';
   const posterUrl = tmdbDetails?.posterUrl ?? csMeta?.posterUrl ?? null;
   const plot = tmdbDetails?.overview ?? csMeta?.plot ?? '';
@@ -377,9 +389,20 @@ export default function DetailsScreen() {
                         {`${src.origin}${src.title ? ` · ${src.title}` : ''}${src.drm ? ' · DRM' : ''}`}
                       </Text>
                     </View>
-                    <Host matchContents>
-                      <Button label="Play" onPress={() => void playSource(idx)} />
-                    </Host>
+                    <View className="flex-row gap-2">
+                      {src.downloadable && !src.drm ? (
+                        <Host matchContents>
+                          <Button
+                            label="Save"
+                            variant="outlined"
+                            onPress={() => void queueDownload(src)}
+                          />
+                        </Host>
+                      ) : null}
+                      <Host matchContents>
+                        <Button label="Play" onPress={() => void playSource(idx)} />
+                      </Host>
+                    </View>
                   </View>
                 ))}
               </View>

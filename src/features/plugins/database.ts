@@ -95,6 +95,33 @@ export const MIGRATIONS: readonly SqlMigration[] = [
       'CREATE INDEX IF NOT EXISTS idx_installed_repo ON installed_plugins(repository_url)',
     ],
   },
+  {
+    version: 3,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS downloads (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        origin TEXT NOT NULL,
+        plugin_id TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        url TEXT NOT NULL,
+        stream_type TEXT NOT NULL,
+        headers TEXT NOT NULL,
+        drm INTEGER NOT NULL DEFAULT 0,
+        downloadable INTEGER NOT NULL DEFAULT 1,
+        status TEXT NOT NULL,
+        local_path TEXT,
+        temp_path TEXT,
+        bytes_downloaded INTEGER NOT NULL DEFAULT 0,
+        total_bytes INTEGER,
+        refresh_attempted INTEGER NOT NULL DEFAULT 0,
+        error TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+      'CREATE INDEX IF NOT EXISTS idx_downloads_status ON downloads(status)',
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
