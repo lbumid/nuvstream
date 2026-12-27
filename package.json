@@ -39,7 +39,7 @@
     "build:apk:clean": "node scripts/build-android.mjs --prebuild",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/features/plugins/__tests__/pluginManager.test.ts",
+    "test": "node --test src/features/plugins/__tests__/pluginManager.test.ts src/features/sources/__tests__/phase2.test.ts",
     "test:engine": "cd modules/engine/tests && ./gradlew test"
   },
   "private": true

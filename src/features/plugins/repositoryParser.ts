@@ -201,7 +201,7 @@ export async function parseCloudstreamPluginList(
       );
     }
     const fileUrl = resolveUrl(normalizedListUrl, rawFileUrl);
-    const fileHash = asNonEmptyString(obj.fileHash)?.toLowerCase() ?? null;
+    const fileHash = asNonEmptyString(obj.fileHash)?.replace(/^sha256[-:]/i, '').toLowerCase() ?? null;
     const authorDisabled = obj.status === 0;
     const tvTypes = asStringArray(obj.tvTypes);
     const apiVersion =

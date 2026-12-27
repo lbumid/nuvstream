@@ -2,7 +2,12 @@ package expo.modules.nuvstream
 
 import android.net.Uri
 import com.dokar.quickjs.quickJs
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.MovieLoadResponse
+import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream3.SubtitleFile
+import com.lagradost.cloudstream3.TvSeriesLoadResponse
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
@@ -38,15 +43,25 @@ class EngineModule : Module() {
     }
 
     AsyncFunction("getNuvioStreams") Coroutine
-      { code: String, tmdbId: String, mediaType: String, season: Int?, episode: Int? ->
-        NuvioRuntime().getStreams(code, tmdbId, mediaType, season, episode)
+      { code: String, tmdbId: String, mediaType: String, season: Int?, episode: Int?, settingsJson: String? ->
+        NuvioRuntime().getStreams(
+          code = code,
+          tmdbId = tmdbId,
+          mediaType = mediaType,
+          season = season,
+          episode = episode,
+          settingsJson = settingsJson ?: "{}",
+        )
       }
 
     AsyncFunction("testLoadNuvio") Coroutine { code: String ->
       withContext(Dispatchers.Default) {
         withTimeout(TEST_TIMEOUT_MS) {
           quickJs(Dispatchers.Default) {
-            evaluate<Any?>("globalThis.global = globalThis.window = globalThis.self = globalThis;")
+            evaluate<Any?>(
+              "globalThis.global = globalThis.window = globalThis.self = globalThis;" +
+                "globalThis.console = { log:function(){}, info:function(){}, warn:function(){}, error:function(){}, debug:function(){} };",
+            )
             evaluate<Any?>("var module={exports:{}};var exports=module.exports;(function(){\n$code\n})();")
             val ok = evaluate<Boolean>(
               "typeof (module.exports.getStreams || globalThis.getStreams) === 'function'",
@@ -63,9 +78,145 @@ class EngineModule : Module() {
         withTimeout(TEST_TIMEOUT_MS) {
           val file = resolvePrivateFile(pathOrUri)
           check(file.exists()) { "Plugin file does not exist: ${file.name}" }
+          Cs3PluginLoader.evict(file)
           val apis = Cs3PluginLoader.load(file)
           check(apis.isNotEmpty()) { "Extension registered no CloudStream providers" }
           apis.map { it.name }
+        }
+      }
+    }
+
+    AsyncFunction("cloudstreamHome") Coroutine { pathOrUri: String, page: Int ->
+      withContext(Dispatchers.IO) {
+        withTimeout(BROWSE_TIMEOUT_MS) {
+          val api = loadPrimaryApi(pathOrUri)
+          val sections = JSONArray()
+          val pages = api.mainPage
+          for (mp in pages) {
+            val req = MainPageRequest(mp.data, mp.name, mp.horizontalImages)
+            val res = api.getMainPage(page, req) ?: continue
+            for (list in res.items) {
+              sections.put(
+                JSONObject()
+                  .put("name", list.name)
+                  .put("items", serializeSearchResponses(list.list)),
+              )
+            }
+          }
+          JSONObject()
+            .put("provider", api.name)
+            .put("hasDownloadSupport", api.hasDownloadSupport)
+            .put("sections", sections)
+            .toString()
+        }
+      }
+    }
+
+    AsyncFunction("cloudstreamSearch") Coroutine { pathOrUri: String, query: String, page: Int ->
+      withContext(Dispatchers.IO) {
+        withTimeout(BROWSE_TIMEOUT_MS) {
+          val api = loadPrimaryApi(pathOrUri)
+          val items = api.search(query, page)?.items.orEmpty()
+          JSONObject()
+            .put("provider", api.name)
+            .put("hasDownloadSupport", api.hasDownloadSupport)
+            .put("items", serializeSearchResponses(items))
+            .toString()
+        }
+      }
+    }
+
+    AsyncFunction("cloudstreamLoad") Coroutine { pathOrUri: String, url: String ->
+      withContext(Dispatchers.IO) {
+        withTimeout(BROWSE_TIMEOUT_MS) {
+          val api = loadPrimaryApi(pathOrUri)
+          val response = api.load(url) ?: error("Provider returned no details")
+          val out = JSONObject()
+            .put("provider", api.name)
+            .put("hasDownloadSupport", api.hasDownloadSupport)
+            .put("name", response.name)
+            .put("url", response.url)
+            .put("posterUrl", response.posterUrl ?: JSONObject.NULL)
+            .put("plot", response.plot ?: JSONObject.NULL)
+            .put("year", response.year ?: JSONObject.NULL)
+            .put("type", response.type.name)
+
+          when (response) {
+            is MovieLoadResponse -> {
+              out.put("dataUrl", response.dataUrl)
+              out.put("episodes", JSONArray())
+            }
+            is TvSeriesLoadResponse -> {
+              val eps = JSONArray()
+              for (ep in response.episodes) {
+                eps.put(
+                  JSONObject()
+                    .put("name", ep.name ?: JSONObject.NULL)
+                    .put("season", ep.season ?: JSONObject.NULL)
+                    .put("episode", ep.episode ?: JSONObject.NULL)
+                    .put("data", ep.data)
+                    .put("posterUrl", ep.posterUrl ?: JSONObject.NULL)
+                    .put("description", ep.description ?: JSONObject.NULL),
+                )
+              }
+              out.put("dataUrl", JSONObject.NULL)
+              out.put("episodes", eps)
+            }
+            else -> {
+              out.put("dataUrl", response.url)
+              out.put("episodes", JSONArray())
+            }
+          }
+          out.toString()
+        }
+      }
+    }
+
+    AsyncFunction("cloudstreamLoadLinks") Coroutine { pathOrUri: String, data: String ->
+      withContext(Dispatchers.IO) {
+        withTimeout(LOAD_LINKS_TIMEOUT_MS) {
+          val api = loadPrimaryApi(pathOrUri)
+          val links = CopyOnWriteArrayList<ExtractorLink>()
+          val subtitles = CopyOnWriteArrayList<SubtitleFile>()
+          api.loadLinks(data, false, subtitles::add, links::add)
+
+          val linkArray = JSONArray()
+          for (link in links) {
+            val headers = JSONObject()
+            link.headers.forEach { (k, v) -> headers.put(k, v) }
+            if (link.referer.isNotBlank() && !headers.has("Referer")) {
+              headers.put("Referer", link.referer)
+            }
+            linkArray.put(
+              JSONObject()
+                .put("name", link.name)
+                .put("source", link.source)
+                .put("url", link.url)
+                .put("quality", link.quality)
+                .put("type", link.type.name)
+                .put("headers", headers)
+                .put("drm", false),
+            )
+          }
+
+          val subArray = JSONArray()
+          for (sub in subtitles) {
+            val subHeaders = JSONObject()
+            sub.headers?.forEach { (k, v) -> subHeaders.put(k, v) }
+            subArray.put(
+              JSONObject()
+                .put("url", sub.url)
+                .put("language", sub.lang)
+                .put("headers", subHeaders),
+            )
+          }
+
+          JSONObject()
+            .put("provider", api.name)
+            .put("hasDownloadSupport", api.hasDownloadSupport)
+            .put("links", linkArray)
+            .put("subtitles", subArray)
+            .toString()
         }
       }
     }
@@ -89,10 +240,33 @@ class EngineModule : Module() {
       cleared.toMap()
     }
 
-    // Phase 0 check. Phase 2 replaces it with full CloudStream browse/load/links.
+    // Phase 0 check.
     AsyncFunction("probeCloudstream") Coroutine { url: String, sha256: String, query: String ->
       withContext(Dispatchers.IO) { withTimeout(90_000) { probe(url, sha256, query) } }
     }
+  }
+
+  private fun loadPrimaryApi(pathOrUri: String): MainAPI {
+    val file = resolvePrivateFile(pathOrUri)
+    check(file.exists()) { "Plugin file does not exist: ${file.name}" }
+    return Cs3PluginLoader.load(file).firstOrNull()
+      ?: error("Extension registered no CloudStream providers")
+  }
+
+  private fun serializeSearchResponses(items: List<SearchResponse>): JSONArray {
+    val arr = JSONArray()
+    for (item in items) {
+      arr.put(
+        JSONObject()
+          .put("name", item.name)
+          .put("url", item.url)
+          .put("apiName", item.apiName)
+          .put("type", item.type?.name ?: JSONObject.NULL)
+          .put("posterUrl", item.posterUrl ?: JSONObject.NULL)
+          .put("year", JSONObject.NULL),
+      )
+    }
+    return arr
   }
 
   private fun resolvePrivateFile(pathOrUri: String): File {
@@ -210,6 +384,8 @@ class EngineModule : Module() {
     const val CRASH_WINDOW_MS = 60_000L
     const val CRASH_THRESHOLD = 2
     const val TEST_TIMEOUT_MS = 30_000L
+    const val BROWSE_TIMEOUT_MS = 30_000L
+    const val LOAD_LINKS_TIMEOUT_MS = 60_000L
     val crashHandlerInstalled = AtomicBoolean(false)
   }
 }

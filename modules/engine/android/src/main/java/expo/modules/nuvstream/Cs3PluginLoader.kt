@@ -6,21 +6,35 @@ import com.lagradost.cloudstream3.plugins.BasePlugin
 import dalvik.system.PathClassLoader
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipFile
 
-/** Loads the Android build (`.cs3`) of a CloudStream extension. */
+/** Loads and caches the Android build (`.cs3`) of a CloudStream extension. */
 object Cs3PluginLoader {
+  private val cache = ConcurrentHashMap<String, List<MainAPI>>()
+
   fun load(file: File): List<MainAPI> {
+    val canonical = file.canonicalFile
     // Android 14 and later refuse to load writable dex files.
-    check(file.setReadOnly()) { "Could not make ${file.name} read-only" }
-    val className = ZipFile(file).use { zip ->
-      val manifest = zip.getEntry("manifest.json") ?: error("${file.name} has no manifest.json")
+    check(canonical.setReadOnly()) { "Could not make ${canonical.name} read-only" }
+    cache[canonical.path]?.let { if (it.isNotEmpty()) return it }
+
+    val className = ZipFile(canonical).use { zip ->
+      val manifest = zip.getEntry("manifest.json") ?: error("${canonical.name} has no manifest.json")
       JSONObject(zip.getInputStream(manifest).bufferedReader().readText()).getString("pluginClassName")
     }
-    val loader = PathClassLoader(file.absolutePath, BasePlugin::class.java.classLoader)
+    val loader = PathClassLoader(canonical.absolutePath, BasePlugin::class.java.classLoader)
     val plugin = loader.loadClass(className).getDeclaredConstructor().newInstance() as BasePlugin
-    plugin.filename = file.absolutePath
+    plugin.filename = canonical.absolutePath
     plugin.load()
-    return APIHolder.allProviders.filter { it.sourcePlugin == file.absolutePath }
+    val apis = APIHolder.allProviders.filter { it.sourcePlugin == canonical.absolutePath }
+    if (apis.isNotEmpty()) {
+      cache[canonical.path] = apis
+    }
+    return apis
+  }
+
+  fun evict(file: File) {
+    cache.remove(file.canonicalFile.path)
   }
 }

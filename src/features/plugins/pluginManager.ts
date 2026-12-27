@@ -588,8 +588,8 @@ export class PluginManager {
       await this.fileStore.writeBytes(tempPath, bytes);
 
       const actualHash = await this.fileStore.sha256File(tempPath);
-      const expectedHash = catalog.fileHash;
-      if (expectedHash && actualHash.toLowerCase() !== expectedHash.toLowerCase()) {
+      const expectedHash = catalog.fileHash?.replace(/^sha256[-:]/i, '').toLowerCase() ?? null;
+      if (expectedHash && actualHash.toLowerCase() !== expectedHash) {
         throw new PluginManagerError(
           'HASH_MISMATCH',
           `SHA-256 mismatch for ${catalog.name}: expected ${expectedHash}, got ${actualHash}`,
