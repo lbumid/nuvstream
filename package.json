@@ -16,6 +16,7 @@
     "expo-router": "~58.1.2",
     "expo-sqlite": "~58.0.20",
     "expo-status-bar": "~58.0.6",
+    "expo-video": "~58.0.14",
     "ky": "^2.3.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -39,7 +40,7 @@
     "build:apk:clean": "node scripts/build-android.mjs --prebuild",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/features/plugins/__tests__/pluginManager.test.ts src/features/sources/__tests__/phase2.test.ts",
+    "test": "node --test src/features/plugins/__tests__/pluginManager.test.ts src/features/sources/__tests__/phase2.test.ts src/features/search/__tests__/phase3.test.ts",
     "test:engine": "cd modules/engine/tests && ./gradlew test"
   },
   "private": true
