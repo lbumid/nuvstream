@@ -1,0 +1,33 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.nuvstream'
+version = '0.1.0'
+
+android {
+  namespace 'expo.modules.nuvstream'
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+    consumerProguardFiles 'consumer-rules.pro'
+  }
+  // The Nuvio runtime is the same source the desktop engine uses.
+  sourceSets.main.java.srcDir file('../../../engine/runtime-nuvio/src/main/kotlin')
+}
+
+// Keep versions in step with engine/gradle/libs.versions.toml.
+dependencies {
+  implementation('com.github.recloudstream.cloudstream:library-android:dce18a3020') {
+    // NiceHttp names the JVM build, which duplicates the Android build below.
+    exclude group: 'com.squareup.okhttp3', module: 'okhttp-jvm'
+  }
+  implementation('com.github.Blatzar:NiceHttp:0.4.18') {
+    exclude group: 'com.squareup.okhttp3', module: 'okhttp-jvm'
+  }
+  implementation 'com.squareup.okhttp3:okhttp:5.3.2'
+  implementation 'io.github.dokar3:quickjs-kt:1.0.15'
+  implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0'
+  implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0'
+}
