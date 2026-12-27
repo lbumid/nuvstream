@@ -112,6 +112,22 @@ export function usePluginManager() {
         const plugin = await manager.installPlugin(pluginId, consentAccepted);
         return `Installed ${plugin.name} v${plugin.version}`;
       }),
+    installAll: (pluginIds: string[]) =>
+      runAction(async () => {
+        const manager = await getPluginManager();
+        let installed = 0;
+        const failed: string[] = [];
+        for (const id of pluginIds) {
+          try {
+            await manager.installPlugin(id, true);
+            installed++;
+          } catch (err) {
+            failed.push(err instanceof Error ? err.message : String(err));
+          }
+          setMessage(`Installing ${installed + failed.length} of ${pluginIds.length}…`);
+        }
+        return `Installed ${installed}, failed ${failed.length}${failed[0] ? `. First error: ${failed[0]}` : ''}`;
+      }),
     updatePlugin: (pluginId: string) =>
       runAction(async () => {
         const manager = await getPluginManager();

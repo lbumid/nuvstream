@@ -6,8 +6,11 @@ import {
   normalizeNuvioStreams,
   sourceDedupeKey,
 } from './normalize.ts';
+import { type CloudstreamTarget, linkData, rankCandidates } from '../matching/cloudstreamMatch.ts';
 import type {
   CloudstreamLinksResponse,
+  CloudstreamLoadResponse,
+  CloudstreamSearchResponse,
   MediaRef,
   ProviderState,
   SourceEvent,
@@ -25,6 +28,8 @@ export type SourceResolverRuntime = {
   ): Promise<string>;
   loadCloudstreamLinks(plugin: InstalledPlugin, data: string): Promise<CloudstreamLinksResponse>;
   getPluginSettings(pluginId: string): Record<string, unknown>;
+  searchCloudstream?(plugin: InstalledPlugin, query: string): Promise<CloudstreamSearchResponse>;
+  loadCloudstream?(plugin: InstalledPlugin, url: string): Promise<CloudstreamLoadResponse>;
   getCatalogMetadata?(pluginId: string): CatalogPlugin | null;
   resolveImdbId?(imdbId: string): Promise<ResolvedTmdbRef | null>;
 };
@@ -209,6 +214,59 @@ export async function resolveSources(
     return supportsMediaType(mediaType, catalog);
   });
 
+  // CloudStream extensions have their own catalogues, so the title is looked up in each one.
+  const canSearch = Boolean(ref.title && options.runtime.searchCloudstream && options.runtime.loadCloudstream);
+  const searchable = canSearch
+    ? options.plugins.filter((p) => p.enabled && p.origin === 'cloudstream')
+    : [];
+  const query: CloudstreamTarget = {
+    id: Number(tmdbId),
+    mediaType,
+    title: ref.title ?? '',
+    year: ref.year ?? null,
+    alternativeTitles: ref.alternativeTitles,
+    season: mediaType === 'tv' ? ref.season : undefined,
+    episode: mediaType === 'tv' ? ref.episode : undefined,
+  };
+
+  const findInCloudstream = async (plugin: InstalledPlugin): Promise<StreamSource[]> => {
+    const { items } = await options.runtime.searchCloudstream!(plugin, query.title);
+    for (const item of rankCandidates(query, items)) {
+      if (options.signal?.aborted) break;
+      const loaded = await options.runtime.loadCloudstream!(plugin, item.url);
+      const data = linkData(query, item, loaded);
+      if (data === null) continue;
+      const links = await options.runtime.loadCloudstreamLinks(plugin, data);
+      // The matched name is shown so a wrong match is easy to spot.
+      return normalizeCloudstreamLinks(plugin.id, links).map((s) => ({
+        ...s,
+        title: s.title ? `${item.name} · ${s.title}` : item.name,
+      }));
+    }
+    return [];
+  };
+
+  const searchAll = async () => {
+    const waiting = [...searchable];
+    const worker = async () => {
+      for (let plugin = waiting.shift(); plugin && !options.signal?.aborted; plugin = waiting.shift()) {
+        const state = { pluginId: plugin.id, provider: plugin.name, origin: 'cloudstream' as const };
+        emitProvider({ ...state, status: 'searching', count: 0 });
+        try {
+          const found = await withTimeout(findInCloudstream(plugin), timeoutMs, plugin.name, options.signal);
+          const count = emitSources(found);
+          emitProvider({ ...state, status: count > 0 ? 'found' : 'empty', count });
+        } catch (err) {
+          if (options.signal?.aborted) return;
+          const error = redactSecrets(err instanceof Error ? err.message : String(err), knownSecrets);
+          emitProvider({ ...state, status: isTimeoutError(err) ? 'timeout' : 'failed', count: 0, error });
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+  };
+  const cloudstreamDone = searchAll();
+
   // Emit initial waiting status immediately (NF-1).
   for (const plugin of targets) {
     emitProvider({
@@ -268,6 +326,7 @@ export async function resolveSources(
       }
     }),
   );
+  await cloudstreamDone;
 
   return { sources: allSources, providers: providerStates };
 }

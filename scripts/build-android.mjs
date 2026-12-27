@@ -37,7 +37,7 @@ if (process.argv.includes('--prebuild') || !existsSync(join(root, 'android'))) {
   run('npx', ['expo', 'prebuild', '--platform', 'android', '--no-install']);
 }
 
-const gradlew = isWin ? 'gradlew.bat' : './gradlew';
+const gradlew = isWin ? '.\\gradlew.bat' : './gradlew';
 const gradleArgs = [
   ':app:assembleRelease',
   '-PreactNativeArchitectures=arm64-v8a',

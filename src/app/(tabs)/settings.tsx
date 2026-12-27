@@ -1,12 +1,24 @@
-import { Button, Host, Switch } from '@expo/ui';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ScrollView, Text, TextInput, View } from 'react-native';
+import { ScrollView, Switch, Text, View } from 'react-native';
 
+import { P2pSection } from '@/components/P2pSection';
+import { Button, Input, Notice } from '@/components/ui';
 import { getPluginManager } from '@/features/plugins/platform';
 import { getTmdbApiKey, setTmdbApiKey } from '@/features/sources/pluginSettings';
+import { useColors } from '@/theme';
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <View className="gap-2">
+      <Text className="px-4 font-t3-medium text-xs text-foreground-muted">{title}</Text>
+      <View className="gap-3 rounded-[22px] bg-grouped-card p-4">{children}</View>
+    </View>
+  );
+}
 
 export default function SettingsScreen() {
+  const colors = useColors();
   const [tmdbKey, setTmdbKey] = useState('');
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [autoUpdate, setAutoUpdate] = useState(false);
@@ -45,75 +57,47 @@ export default function SettingsScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-white" contentContainerStyle={{ padding: 16, gap: 20 }}>
-      <View className="rounded-xl border border-slate-200 p-4">
-        <Text className="text-base font-bold text-slate-900">TMDB API Key</Text>
-        <Text className="mt-1 text-xs leading-4 text-slate-600">
-          Used for Discover, search, and episode lists. Warning: Nuvio plugins can read this key
-          (matching Nuvio behavior).
+    <ScrollView className="flex-1 bg-screen" contentContainerStyle={{ padding: 16, gap: 20 }}>
+      <Section title="TMDB API key">
+        <Text className="font-t3-regular text-sm text-foreground-muted">
+          Used for Home, search and episode lists. A key is built in; replace it to use your own. Nuvio plugins can
+          read this key.
         </Text>
-        <TextInput
+        <Input
           value={tmdbKey}
           onChangeText={setTmdbKey}
-          placeholder="Paste TMDB v3 API key or v4 read token"
-          autoCapitalize="none"
-          autoCorrect={false}
+          placeholder="TMDB v3 key or v4 read token"
           secureTextEntry
           accessibilityLabel="TMDB API key"
-          className="mt-3 rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900"
         />
-        <View className="mt-3 flex-row items-center gap-3">
-          <Host matchContents>
-            <Button label="Save key" onPress={() => void handleSaveKey()} />
-          </Host>
-          {savedNotice ? <Text className="text-xs font-medium text-emerald-700">{savedNotice}</Text> : null}
-        </View>
-      </View>
+        <Button label="Save key" onPress={() => void handleSaveKey()} />
+        {savedNotice ? <Notice text={savedNotice} tone="info" /> : null}
+      </Section>
 
-      <View className="rounded-xl border border-slate-200 p-4">
-        <Text className="text-base font-bold text-slate-900">Plugin Updates</Text>
-        <View className="mt-2">
-          <Host matchContents>
-            <Switch
-              label="Automatic updates (off by default)"
-              value={autoUpdate}
-              onValueChange={(v) => void handleToggleAutoUpdate(v)}
-            />
-          </Host>
-        </View>
-      </View>
+      <Section title="P2P streaming">
+        <P2pSection />
+      </Section>
 
-      <View className="rounded-xl border border-slate-200 p-4">
-        <Text className="text-base font-bold text-slate-900">Safe Mode</Text>
-        <Text className="mt-1 text-sm text-slate-600">
+      <Section title="Extensions">
+        <View className="flex-row items-center gap-3">
+          <Text className="flex-1 font-t3-medium text-base text-foreground">Automatic updates</Text>
+          <Switch
+            value={autoUpdate}
+            accessibilityLabel="Automatic updates"
+            trackColor={{ true: colors.primary }}
+            thumbColor="#ffffff"
+            onValueChange={(v) => void handleToggleAutoUpdate(v)}
+          />
+        </View>
+        <Text className="font-t3-regular text-sm text-foreground-muted">
           {safeModeActive
-            ? 'Active after repeated crashes. All plugins are disabled.'
-            : 'Inactive. Nuvstream enters safe mode after two crashes within 60 seconds.'}
+            ? 'Safe mode is active after repeated crashes. All plugins are disabled.'
+            : 'Safe mode turns on after two crashes within 60 seconds.'}
         </Text>
         {safeModeActive ? (
-          <View className="mt-3 self-start">
-            <Host matchContents>
-              <Button label="Exit safe mode" variant="outlined" onPress={() => void handleExitSafeMode()} />
-            </Host>
-          </View>
+          <Button label="Exit safe mode" variant="secondary" onPress={() => void handleExitSafeMode()} />
         ) : null}
-      </View>
-
-      <View className="rounded-xl border border-slate-200 p-4">
-        <Text className="text-base font-bold text-slate-900">Diagnostics</Text>
-        <Text className="mt-1 text-sm text-slate-600">
-          Run Phase 0 native runtime smoke checks.
-        </Text>
-        <View className="mt-3 self-start">
-          <Host matchContents>
-            <Button
-              label="Open Phase 0 checks"
-              variant="outlined"
-              onPress={() => router.push('/phase0')}
-            />
-          </Host>
-        </View>
-      </View>
+      </Section>
     </ScrollView>
   );
 }

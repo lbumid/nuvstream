@@ -1,5 +1,5 @@
 import type { Origin } from '../plugins/types.ts';
-import type { StreamSource, StreamType } from '../sources/types.ts';
+import type { MediaRef, StreamSource, StreamType, SubtitleTrack } from '../sources/types.ts';
 
 export type DownloadStatus =
   | 'queued'
@@ -8,6 +8,19 @@ export type DownloadStatus =
   | 'completed'
   | 'failed'
   | 'canceled';
+
+/** What a download belongs to, so it can be filed under its movie or series. */
+export type DownloadMeta = {
+  key: string;
+  kind: 'movie' | 'series';
+  showTitle: string;
+  posterUrl: string | null;
+  season?: number | null;
+  episode?: number | null;
+  episodeName?: string | null;
+  /** Where playback progress is stored, shared with streaming the same title. */
+  resumeKey: string;
+};
 
 export type DownloadRecord = {
   id: string;
@@ -27,6 +40,13 @@ export type DownloadRecord = {
   totalBytes: number | null;
   refreshAttempted: boolean;
   error: string | null;
+  /** Height and name of the chosen source, used to find it again when its link expires. */
+  quality: number | null;
+  sourceTitle: string | null;
+  mediaRef: MediaRef | null;
+  meta: DownloadMeta | null;
+  /** Remote tracks while downloading; local files once completed. */
+  subtitles: SubtitleTrack[];
   createdAt: number;
   updatedAt: number;
 };
@@ -49,6 +69,8 @@ export type DownloadExecutor = {
   moveToFinal(tempPath: string, finalPath: string): Promise<void>;
   deleteSafely(path: string | null): Promise<void>;
   fileExists(path: string | null): boolean;
+  /** Saves subtitles for offline use and returns the tracks that could be saved. */
+  saveSubtitles?(id: string, tracks: SubtitleTrack[]): Promise<SubtitleTrack[]>;
   createTask(
     record: DownloadRecord,
     onProgress: (bytesDownloaded: number, totalBytes: number | null) => void,

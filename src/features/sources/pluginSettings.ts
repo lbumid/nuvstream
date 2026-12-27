@@ -25,7 +25,8 @@ export function savePluginSettings(
 }
 
 export function getTmdbApiKey(store: PluginStore): string | null {
-  const key = store.getSetting('tmdb_api_key')?.trim();
+  // The key saved in Settings wins over the one built into the app from .env.local.
+  const key = store.getSetting('tmdb_api_key')?.trim() || process.env.EXPO_PUBLIC_TMDB_API_KEY?.trim();
   return key ? key : null;
 }
 

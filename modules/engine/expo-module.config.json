@@ -1,4 +1,7 @@
 {
   "platforms": ["android"],
-  "android": { "modules": ["expo.modules.nuvstream.EngineModule"] }
+  "android": {
+    "modules": ["expo.modules.nuvstream.EngineModule"],
+    "gradleAarProjects": [{ "name": "nuvio-engine", "aarFilePath": "android/libs/nuvio-engine-android-0.1.9.aar" }]
+  }
 }

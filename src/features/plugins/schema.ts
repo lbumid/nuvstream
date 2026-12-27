@@ -84,6 +84,11 @@ export const downloads = sqliteTable('downloads', {
   totalBytes: integer('total_bytes'),
   refreshAttempted: integer('refresh_attempted', { mode: 'boolean' }).notNull().default(false),
   error: text('error'),
+  quality: integer('quality'),
+  sourceTitle: text('source_title'),
+  mediaRef: text('media_ref'),
+  meta: text('meta'),
+  subtitles: text('subtitles'),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
 });

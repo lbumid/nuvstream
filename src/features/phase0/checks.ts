@@ -19,7 +19,7 @@ export const checks: Record<string, () => Promise<unknown>> = {
     const code = (await hasTestServer())
       ? await (await fetch(`${TEST_SERVER}/nuvio-good.js`)).text()
       : STANDALONE_PLUGIN;
-    return engine.getNuvioStreams(code, '1396', 'tv', 1, 2);
+    return engine.getNuvioStreams(code, '1396', 'tv', 1, 2, '{}', { scraperId: '', tmdbApiKey: '' });
   },
   cloudstream: () => engine.probeCloudstream(CS3_URL, CS3_SHA256, CS3_QUERY),
 };

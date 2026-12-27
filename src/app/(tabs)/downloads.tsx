@@ -1,153 +1,74 @@
-import { Button, Host } from '@expo/ui';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { FlatList, Image, Pressable, Text, View } from 'react-native';
 
-import { getDownloadManager, subscribeDownloads } from '@/features/downloads/platform';
-import type { DownloadRecord } from '@/features/downloads/types';
-import { createPlaybackSession } from '@/features/player/playbackSession';
-import { getResumePosition } from '@/features/player/resumeStore';
-import { setPendingPlaybackSession } from '@/features/player/sessionBridge';
-import { getPluginManager } from '@/features/plugins/platform';
+import { EmptyState } from '@/components/ui';
+import { formatBytes, groupDownloads, type LibraryGroup, percent } from '@/features/downloads/library';
+import { getFreeSpace } from '@/features/downloads/platform';
+import { useDownloads } from '@/features/downloads/useDownloads';
+import { useColors } from '@/theme';
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+function summary(group: LibraryGroup): string {
+  const running = group.items.find((i) => i.status === 'downloading');
+  const count =
+    group.kind === 'series' ? `${group.completed} of ${group.items.length} episodes` : (group.completed ? 'Downloaded' : null);
+  const state = running
+    ? `Downloading ${percent(running) ?? 0}%`
+    : group.unfinished > 0
+      ? (group.items.find((i) => i.status !== 'completed')?.status ?? null)
+      : null;
+  return [count, state, formatBytes(group.bytes)].filter(Boolean).join(' · ');
 }
 
 export default function DownloadsScreen() {
-  const [items, setItems] = useState<DownloadRecord[]>([]);
-  const [notice, setNotice] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    const dm = await getDownloadManager();
-    setItems(dm.list());
-  }, []);
+  const colors = useColors();
+  const records = useDownloads();
+  const groups = groupDownloads(records);
+  const used = groups.reduce((sum, g) => sum + g.bytes, 0);
+  const [free, setFree] = useState<number | null>(null);
 
   useFocusEffect(
     useCallback(() => {
-      void load();
-    }, [load]),
+      void getFreeSpace().then(setFree);
+    }, []),
   );
 
-  useEffect(() => subscribeDownloads(setItems), []);
-
-  const act = async (fn: () => Promise<void>) => {
-    setNotice(null);
-    try {
-      await fn();
-      await load();
-    } catch (err) {
-      setNotice(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const playOffline = async (item: DownloadRecord) => {
-    const dm = await getDownloadManager();
-    const src = dm.toOfflineStreamSource(item.id);
-    if (!src) {
-      setNotice('Offline file is missing.');
-      return;
-    }
-    const pm = await getPluginManager();
-    const resumeKey = `offline:${item.id}`;
-    const pos = getResumePosition(pm.store, resumeKey);
-    setPendingPlaybackSession(createPlaybackSession(item.title, resumeKey, [src], 0, pos));
-    router.push('/player');
-  };
-
   return (
-    <ScrollView className="flex-1 bg-white" contentContainerStyle={{ padding: 16, gap: 12 }}>
-      {notice ? (
-        <View className="rounded-lg border border-red-200 bg-red-50 p-3">
-          <Text className="text-sm text-red-800">{notice}</Text>
-        </View>
-      ) : null}
-
-      {items.length === 0 ? (
-        <View className="items-center py-16">
-          <Text className="text-sm font-medium text-slate-700">No downloads yet</Text>
-          <Text className="mt-1 text-center text-xs text-slate-500">
-            Open any title and tap Download next to a supported source.
+    <FlatList
+      className="flex-1 bg-screen"
+      data={groups}
+      keyExtractor={(group) => group.key}
+      contentContainerStyle={{ padding: 16, gap: 10 }}
+      ListHeaderComponent={
+        <View className="flex-row justify-between rounded-[22px] bg-grouped-card p-4">
+          <Text className="font-t3-medium text-sm text-foreground">{`Downloads ${formatBytes(used)}`}</Text>
+          <Text className="font-t3-regular text-sm text-foreground-muted">
+            {free === null ? '' : `${formatBytes(free)} free`}
           </Text>
         </View>
-      ) : (
-        items.map((item) => {
-          const pct =
-            item.totalBytes && item.totalBytes > 0
-              ? Math.min(100, Math.round((item.bytesDownloaded / item.totalBytes) * 100))
-              : null;
-          return (
-            <View key={item.id} className="rounded-xl border border-slate-200 p-4">
-              <Text className="text-base font-semibold text-slate-900" numberOfLines={1}>
-                {item.title}
-              </Text>
-              <Text className="mt-0.5 text-xs text-slate-600">
-                {`${item.provider} · ${item.status.toUpperCase()}${pct !== null ? ` · ${pct}%` : ''} · ${formatBytes(item.bytesDownloaded)}${item.totalBytes ? ` / ${formatBytes(item.totalBytes)}` : ''}`}
-              </Text>
-              {item.error ? (
-                <Text className="mt-1 text-xs text-red-700">{item.error}</Text>
-              ) : null}
-              {pct !== null && item.status === 'downloading' ? (
-                <View className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200">
-                  <View className="h-full bg-slate-900" style={{ width: `${pct}%` }} />
-                </View>
-              ) : null}
-              <View className="mt-3 flex-row flex-wrap gap-2">
-                {item.status === 'completed' ? (
-                  <Host matchContents>
-                    <Button label="Play offline" onPress={() => void playOffline(item)} />
-                  </Host>
-                ) : null}
-                {item.status === 'downloading' ? (
-                  <Host matchContents>
-                    <Button
-                      label="Pause"
-                      variant="outlined"
-                      onPress={() => void act(async () => (await getDownloadManager()).pause(item.id))}
-                    />
-                  </Host>
-                ) : null}
-                {item.status === 'paused' ? (
-                  <Host matchContents>
-                    <Button
-                      label="Resume"
-                      onPress={() => void act(async () => (await getDownloadManager()).resume(item.id))}
-                    />
-                  </Host>
-                ) : null}
-                {item.status === 'failed' || item.status === 'canceled' ? (
-                  <Host matchContents>
-                    <Button
-                      label="Retry"
-                      variant="outlined"
-                      onPress={() => void act(async () => (await getDownloadManager()).retry(item.id))}
-                    />
-                  </Host>
-                ) : null}
-                {item.status === 'downloading' || item.status === 'queued' || item.status === 'paused' ? (
-                  <Host matchContents>
-                    <Button
-                      label="Cancel"
-                      variant="text"
-                      onPress={() => void act(async () => (await getDownloadManager()).cancel(item.id))}
-                    />
-                  </Host>
-                ) : null}
-                <Host matchContents>
-                  <Button
-                    label="Delete"
-                    variant="text"
-                    onPress={() => void act(async () => (await getDownloadManager()).delete(item.id))}
-                  />
-                </Host>
-              </View>
-            </View>
-          );
-        })
+      }
+      ListEmptyComponent={
+        <EmptyState title="No downloads yet" detail="Open a movie or episode and tap its download button." />
+      }
+      renderItem={({ item }) => (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: '/library', params: { key: item.key } })}
+          className="flex-row items-center gap-3 rounded-2xl border border-border p-3 active:bg-grouped-card"
+        >
+          <View className="overflow-hidden rounded-lg bg-grouped-card" style={{ width: 56, height: 84 }}>
+            {item.posterUrl ? <Image source={{ uri: item.posterUrl }} style={{ width: 56, height: 84 }} /> : null}
+          </View>
+          <View className="flex-1 gap-1">
+            <Text className="font-t3-bold text-base text-foreground" numberOfLines={2}>
+              {item.title}
+            </Text>
+            <Text className="font-t3-regular text-xs text-foreground-muted">{summary(item)}</Text>
+          </View>
+          <MaterialIcons name="chevron-right" size={22} color={colors.muted} />
+        </Pressable>
       )}
-    </ScrollView>
+    />
   );
 }

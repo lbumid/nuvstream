@@ -1,153 +1,192 @@
-import { Button, Host } from '@expo/ui';
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, ScrollView, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Text, useWindowDimensions, View } from 'react-native';
 
 import { MediaCard } from '@/components/MediaCard';
+import { Button, Notice, SearchField, SegmentedControl } from '@/components/ui';
+import { normalizeCloudstreamType } from '@/features/matching/matcher';
 import { getPluginManager } from '@/features/plugins/platform';
+import { SearchCoordinator, type SearchGroup } from '@/features/search/searchCoordinator';
+import { cloudstreamSearch } from '@/features/sources/platform';
 import { getTmdbApiKey } from '@/features/sources/pluginSettings';
 import { TmdbClient } from '@/features/tmdb/tmdbClient';
 import type { TmdbSummary } from '@/features/tmdb/types';
+import { useColors } from '@/theme';
 
-export default function DiscoverScreen() {
-  const [hasKey, setHasKey] = useState<boolean | null>(null);
+type Filter = 'all' | 'movie' | 'tv';
+
+const FILTERS: [Filter, string][] = [
+  ['all', 'All'],
+  ['movie', 'Movies'],
+  ['tv', 'TV Series'],
+];
+
+export default function HomeScreen() {
+  const colors = useColors();
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [items, setItems] = useState<TmdbSummary[]>([]);
+  const [extensionGroups, setExtensionGroups] = useState<SearchGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [movies, setMovies] = useState<TmdbSummary[]>([]);
-  const [shows, setShows] = useState<TmdbSummary[]>([]);
+  const page = useRef(1);
+  const request = useRef(0);
+  const coordinator = useRef<SearchCoordinator | null>(null);
+  coordinator.current ??= new SearchCoordinator((snapshot) => setExtensionGroups(snapshot.groups));
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const manager = await getPluginManager();
-      const apiKey = getTmdbApiKey(manager.store);
-      if (!apiKey) {
-        setHasKey(false);
-        setMovies([]);
-        setShows([]);
-        return;
+  const { width } = useWindowDimensions();
+  const columns = width >= 600 ? 5 : 3;
+  const cardWidth = Math.floor((width - 16 * 2 - 10 * (columns - 1)) / columns);
+
+  const load = useCallback(
+    async (nextPage: number) => {
+      const id = ++request.current;
+      setLoading(true);
+      setError(null);
+      try {
+        const manager = await getPluginManager();
+        const apiKey = getTmdbApiKey(manager.store);
+        if (!apiKey) throw new Error('Add a TMDB API key in Settings.');
+        const client = new TmdbClient({ apiKey });
+        const text = query.trim();
+        const found = text ? await client.searchMulti(text, nextPage) : await client.trending(filter, nextPage);
+        const results = filter === 'all' ? found : found.filter((i) => i.mediaType === filter);
+        if (id !== request.current) return;
+        page.current = nextPage;
+        setItems((old) => {
+          if (nextPage === 1) return results;
+          const seen = new Set(old.map((i) => `${i.mediaType}:${i.id}`));
+          return [...old, ...results.filter((i) => !seen.has(`${i.mediaType}:${i.id}`))];
+        });
+      } catch (err) {
+        if (id === request.current) setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        if (id === request.current) setLoading(false);
       }
-      setHasKey(true);
-      const client = new TmdbClient({ apiKey });
-      const [movieList, tvList] = await Promise.all([
-        client.trending('movie'),
-        client.trending('tv'),
-      ]);
-      setMovies(movieList);
-      setShows(tvList);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
+    },
+    [query, filter],
   );
 
-  const openTmdb = (item: TmdbSummary) => {
-    router.push({
-      pathname: '/details',
-      params: { kind: 'tmdb', id: String(item.id), type: item.mediaType, title: item.title },
-    });
-  };
+  // Waits until typing pauses before searching.
+  useEffect(() => {
+    const timer = setTimeout(() => void load(1), query.trim() ? 400 : 0);
+    return () => clearTimeout(timer);
+  }, [load, query]);
+
+  // CloudStream extensions have titles that TMDB does not list.
+  useEffect(() => {
+    const search = coordinator.current!;
+    const timer = setTimeout(async () => {
+      const manager = await getPluginManager();
+      const plugins = manager.listInstalledPlugins().filter((p) => p.enabled && p.origin === 'cloudstream');
+      await search.search(
+        query,
+        plugins.map((plugin) => ({
+          id: plugin.id,
+          label: plugin.name,
+          origin: 'cloudstream',
+          pluginId: plugin.id,
+          run: async (text) => ({ csItems: (await cloudstreamSearch(plugin, text)).items }),
+        })),
+      );
+    }, 600);
+    return () => {
+      clearTimeout(timer);
+      search.cancel();
+    };
+  }, [query]);
+
+  const extensionRows = extensionGroups
+    .map((group) => ({
+      ...group,
+      csItems: group.csItems.filter((i) => {
+        const type = normalizeCloudstreamType(i.type);
+        return filter === 'all' || type === null || type === filter;
+      }),
+    }))
+    .filter((group) => group.csItems.length > 0);
 
   return (
-    <ScrollView className="flex-1 bg-white" contentContainerStyle={{ paddingBottom: 32 }}>
-      <View className="flex-row items-center justify-between border-b border-slate-200 px-4 py-3">
-        <Text className="text-sm text-slate-600">Browse trending titles or search extensions</Text>
-        <Host matchContents>
-          <Button label="Search" variant="outlined" onPress={() => router.push('/(tabs)/search')} />
-        </Host>
+    <View className="flex-1 bg-screen">
+      <View className="gap-3 px-4 pb-3 pt-3">
+        <SearchField
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search movies and TV series"
+          accessibilityLabel="Search"
+        />
+        <SegmentedControl options={FILTERS} value={filter} onChange={setFilter} />
       </View>
 
-      {loading ? (
-        <View className="items-center justify-center py-16">
-          <ActivityIndicator size="large" color="#0f172a" />
-          <Text className="mt-3 text-sm text-slate-600">Loading Discover…</Text>
-        </View>
-      ) : hasKey === false ? (
-        <View className="m-4 rounded-xl border border-slate-200 bg-slate-50 p-5">
-          <Text className="text-base font-semibold text-slate-900">Add a TMDB API key</Text>
-          <Text className="mt-2 text-sm leading-5 text-slate-600">
-            TMDB powers Discover, search, and episode lists. You can still browse CloudStream
-            extensions without a key.
-          </Text>
-          <View className="mt-4 flex-row gap-3">
-            <Host matchContents>
-              <Button label="Open Settings" onPress={() => router.push('/(tabs)/settings')} />
-            </Host>
-            <Host matchContents>
-              <Button
-                label="Browse Extensions"
-                variant="outlined"
-                onPress={() => router.push('/(tabs)/extensions')}
-              />
-            </Host>
-          </View>
-        </View>
-      ) : error ? (
-        <View className="m-4 rounded-xl border border-red-200 bg-red-50 p-4">
-          <Text className="text-sm font-medium text-red-800">{error}</Text>
-          <View className="mt-3 self-start">
-            <Host matchContents>
-              <Button label="Retry" variant="outlined" onPress={load} />
-            </Host>
-          </View>
-        </View>
-      ) : movies.length === 0 && shows.length === 0 ? (
-        <View className="items-center py-16">
-          <Text className="text-sm text-slate-600">No trending titles returned.</Text>
-        </View>
-      ) : (
-        <>
-          {movies.length > 0 ? (
-            <View className="mt-5">
-              <Text className="mb-3 px-4 text-lg font-bold text-slate-900">Trending Movies</Text>
-              <FlatList
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                data={movies}
-                keyExtractor={(item) => `m-${item.id}`}
-                contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
-                renderItem={({ item }) => (
-                  <MediaCard
-                    title={item.title}
-                    subtitle={item.year ? String(item.year) : 'Movie'}
-                    posterUrl={item.posterUrl}
-                    onPress={() => openTmdb(item)}
-                  />
-                )}
-              />
+      <FlatList
+        key={columns}
+        data={items}
+        numColumns={columns}
+        keyboardShouldPersistTaps="handled"
+        keyExtractor={(item) => `${item.mediaType}:${item.id}`}
+        columnWrapperStyle={{ gap: 10 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32, gap: 14 }}
+        onEndReachedThreshold={0.5}
+        onEndReached={() => {
+          if (!loading && !error && items.length > 0 && page.current < 20) void load(page.current + 1);
+        }}
+        renderItem={({ item }) => (
+          <MediaCard
+            width={cardWidth}
+            title={item.title}
+            subtitle={[item.mediaType === 'tv' ? 'TV' : 'Movie', item.year].filter(Boolean).join(' · ')}
+            posterUrl={item.posterUrl}
+            onPress={() =>
+              router.push({
+                pathname: '/details',
+                params: { kind: 'tmdb', id: String(item.id), type: item.mediaType, title: item.title },
+              })
+            }
+          />
+        )}
+        ListHeaderComponent={
+          error ? (
+            <View className="gap-2">
+              <Notice text={error} />
+              <Button label="Retry" variant="secondary" onPress={() => void load(1)} />
             </View>
-          ) : null}
-
-          {shows.length > 0 ? (
-            <View className="mt-6">
-              <Text className="mb-3 px-4 text-lg font-bold text-slate-900">Trending TV Shows</Text>
-              <FlatList
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                data={shows}
-                keyExtractor={(item) => `t-${item.id}`}
-                contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
-                renderItem={({ item }) => (
-                  <MediaCard
-                    title={item.title}
-                    subtitle={item.year ? String(item.year) : 'TV'}
-                    posterUrl={item.posterUrl}
-                    onPress={() => openTmdb(item)}
-                  />
-                )}
-              />
-            </View>
-          ) : null}
-        </>
-      )}
-    </ScrollView>
+          ) : undefined
+        }
+        ListEmptyComponent={
+          !loading && !error ? <Text className="font-t3-regular py-8 text-center text-foreground-muted">No titles found.</Text> : undefined
+        }
+        ListFooterComponent={
+          <View className="gap-4">
+            {loading ? <ActivityIndicator size="large" color={colors.primary} className="py-6" /> : null}
+            {extensionRows.map((group) => (
+              <View key={group.id}>
+                <Text className="mb-2 text-base font-t3-bold text-foreground">{`From ${group.label}`}</Text>
+                <FlatList
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  data={group.csItems}
+                  keyExtractor={(item, i) => `${i}:${item.url}`}
+                  contentContainerStyle={{ gap: 10 }}
+                  renderItem={({ item }) => (
+                    <MediaCard
+                      width={cardWidth}
+                      title={item.name}
+                      subtitle={item.type}
+                      posterUrl={item.posterUrl}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/details',
+                          params: { kind: 'cloudstream', pluginId: group.pluginId!, url: item.url, title: item.name },
+                        })
+                      }
+                    />
+                  )}
+                />
+              </View>
+            ))}
+          </View>
+        }
+      />
+    </View>
   );
 }

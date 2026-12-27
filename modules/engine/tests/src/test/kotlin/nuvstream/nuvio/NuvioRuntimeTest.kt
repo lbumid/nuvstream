@@ -96,6 +96,107 @@ class NuvioRuntimeTest {
     }
 
     @Test
+    fun `provides cheerio and crypto-js through require and as globals`() {
+        val json = run(
+            """
+            const cheerio = require("cheerio-without-node-native");
+            const CryptoJS = require("crypto-js");
+            module.exports.getStreams = async () => {
+              const ${'$'} = cheerio.load('<ul><li class="a"><a href="/x">One &amp; two</a></li><li>Three</li></ul>');
+              const key = CryptoJS.enc.Utf8.parse("0123456789abcdef");
+              const cipher = CryptoJS.AES.encrypt("secret", key, { iv: key }).toString();
+              const salted = CryptoJS.AES.encrypt("p\u00e9", "password").toString();
+              return [
+                ${'$'}("li.a a").text(), ${'$'}("a").attr("href"), ${'$'}("li").map((i, e) => ${'$'}(e).text()).get().length,
+                cipher, CryptoJS.AES.decrypt(cipher, key, { iv: key }).toString(CryptoJS.enc.Utf8),
+                CryptoJS.AES.decrypt(salted, "password").toString(CryptoJS.enc.Utf8),
+                CryptoJS.MD5("abc").toString(), globalThis.CryptoJS === CryptoJS,
+              ];
+            };
+            """,
+        )
+        assertEquals(
+            """["One & two","/x",2,"MI7tW+ZiM630s7engBaaTg==","secret","pé","900150983cd24fb0d6963f7d28e17f72",true]""",
+            json,
+        )
+    }
+
+    @Test
+    fun `provides the other globals Nuvio plugins use`() {
+        val json = run(
+            """
+            module.exports.getStreams = async () => {
+              const enc = new TextEncoder();
+              const raw = enc.encode("0123456789abcdef");
+              const key = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+              const algorithm = { name: "AES-GCM", iv: raw.slice(0, 12) };
+              const sealed = await crypto.subtle.encrypt(algorithm, key, enc.encode("h\u00e9llo"));
+              const opened = new TextDecoder().decode(await crypto.subtle.decrypt(algorithm, key, sealed));
+              const pass = await crypto.subtle.importKey("raw", enc.encode("password"), "PBKDF2", false, ["deriveBits"]);
+              const bits = await crypto.subtle.deriveBits(
+                { name: "PBKDF2", hash: "SHA-1", salt: enc.encode("salt"), iterations: 2 }, pass, 160);
+              const hex = Array.from(new Uint8Array(bits), (b) => b.toString(16).padStart(2, "0")).join("");
+              const ticks = await new Promise((done) => {
+                let n = 0;
+                const id = setInterval(() => { if (++n === 3) { clearInterval(id); done(n); } }, 1);
+              });
+              const controller = new AbortController();
+              const pending = fetch("https://example.com", { signal: controller.signal });
+              controller.abort();
+              const url = new URL("../b/?q=a%2Fb", "https://x.test/a/c/d");
+              let missing;
+              try { require("ws"); } catch (e) { missing = e.message; }
+              return [
+                opened, sealed.byteLength, hex, ticks, await pending.catch((e) => e.name), url.href,
+                url.searchParams.get("q"), new Headers({ "X-A": "1" }).get("x-a"),
+                TMDB_API_KEY, SCRAPER_ID, SCRAPER_SETTINGS.quality, missing,
+              ];
+            };
+            """,
+        )
+        assertEquals(
+            // Hex value checked against Node: pbkdf2Sync("password", "salt", 2, 20, "sha1").
+            """["héllo",22,"ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957",3,"AbortError",""" +
+                """"https://x.test/a/b/?q=a%2Fb","a/b","1","tmdb","scraper","1080p","Module 'ws' is not available"]""",
+            json,
+        )
+    }
+
+    @Test
+    fun `sends and receives binary bodies and can stop at a redirect`() = withServer { server, base ->
+        server.enqueue(MockResponse.Builder().body(okio.Buffer().write(byteArrayOf(0, -1, 10))).build())
+        server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/next").build())
+        val json = NuvioRuntime(allowPrivateNetwork = true).getStreams(
+            """
+            module.exports.getStreams = async () => {
+              const r = await fetch("$base/bin", { method: "POST", body: new Uint8Array([0, 255, 7]) });
+              const bytes = new Uint8Array(await r.arrayBuffer());
+              const redirect = await fetch("$base/go", { redirect: "manual" });
+              return [Array.from(bytes), redirect.status, redirect.headers.get("Location")];
+            };
+            """,
+            "1", "movie",
+        )
+        assertEquals("""[[0,255,10],302,"/next"]""", json)
+        assertEquals("00ff07", server.takeRequest().body?.hex())
+    }
+
+    @Test
+    fun `test load accepts a plugin that requires a library and rejects one without getStreams`() = runBlocking {
+        val runtime = NuvioRuntime(allowPrivateNetwork = true)
+        assertTrue(runtime.testLoad("""const c = require("cheerio"); module.exports = { getStreams: async () => [] };"""))
+        assertThrows<IllegalStateException> { runBlocking { runtime.testLoad("var x = 1;") } }
+        Unit
+    }
+
+    private fun run(code: String): String = runBlocking {
+        NuvioRuntime(allowPrivateNetwork = true).getStreams(
+            code, "1", "movie",
+            settingsJson = """{"quality":"1080p"}""", scraperId = "scraper", tmdbApiKey = "tmdb",
+        )
+    }
+
+    @Test
     fun `times out when a promise never settles`() {
         val code = "module.exports.getStreams = () => new Promise(() => {});"
         val time = measureTime {

@@ -18,6 +18,9 @@ class SsrfBlockedException(message: String) : IOException(message)
  * CGNAT and unique-local addresses — directly, across redirects, and at DNS lookup (SEC-3).
  */
 object SsrfGuard {
+    /** Request tag: return a redirect response instead of following it. */
+    object ManualRedirect
+
     private const val MAX_REDIRECTS = 5
     private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
 
@@ -114,6 +117,7 @@ object SsrfGuard {
 
         var redirects = 0
         var response: Response = chain.proceed(request)
+        if (request.tag(ManualRedirect::class.java) != null) return@Interceptor response
         while (response.code in REDIRECT_CODES) {
             val location = response.header("Location") ?: return@Interceptor response
             redirects++

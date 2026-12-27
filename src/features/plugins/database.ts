@@ -122,6 +122,23 @@ export const MIGRATIONS: readonly SqlMigration[] = [
       'CREATE INDEX IF NOT EXISTS idx_downloads_status ON downloads(status)',
     ],
   },
+  {
+    version: 4,
+    statements: [
+      'ALTER TABLE downloads ADD COLUMN quality INTEGER',
+      'ALTER TABLE downloads ADD COLUMN source_title TEXT',
+      'ALTER TABLE downloads ADD COLUMN media_ref TEXT',
+      'ALTER TABLE downloads ADD COLUMN subtitles TEXT',
+      // Older versions saved only the playlist of these streams and called it complete.
+      `UPDATE downloads SET status = 'failed', local_path = NULL, temp_path = NULL, bytes_downloaded = 0, total_bytes = NULL,
+        error = 'Only the playlist was saved. Retry to download the video.'
+        WHERE stream_type IN ('hls', 'dash')`,
+    ],
+  },
+  {
+    version: 5,
+    statements: ['ALTER TABLE downloads ADD COLUMN meta TEXT'],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

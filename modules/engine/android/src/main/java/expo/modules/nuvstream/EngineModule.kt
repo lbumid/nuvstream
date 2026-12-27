@@ -1,18 +1,25 @@
 package expo.modules.nuvstream
 
+import android.content.Context
 import android.net.Uri
-import com.dokar.quickjs.quickJs
+import com.lagradost.cloudstream3.CommonActivity
+import com.lagradost.cloudstream3.APIHolder
+import com.lagradost.cloudstream3.AnimeSearchResponse
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.MovieLoadResponse
+import com.lagradost.cloudstream3.MovieSearchResponse
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.TvSeriesLoadResponse
+import com.lagradost.cloudstream3.TvSeriesSearchResponse
+import com.lagradost.cloudstream3.utils.DrmExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.video.VideoRequestInterceptors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -32,6 +39,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - Running/test-loading CloudStream (.cs3) via PathClassLoader
  * - Running/test-loading Nuvio JS plugins via QuickJS
  * - Marking plugin files read-only inside app-private storage (Android 14+ DEX rule)
+ * - Giving extensions' network interceptors to the video player
+ * - Keeping the app alive while downloads run
  * - Recording uncaught native/Kotlin crashes for safe mode (2 crashes within 60s)
  */
 class EngineModule : Module() {
@@ -43,33 +52,32 @@ class EngineModule : Module() {
     }
 
     AsyncFunction("getNuvioStreams") Coroutine
-      { code: String, tmdbId: String, mediaType: String, season: Int?, episode: Int?, settingsJson: String? ->
+      { code: String, tmdbId: String, mediaType: String, season: Int?, episode: Int?, settingsJson: String, host: Map<String, String> ->
         NuvioRuntime().getStreams(
           code = code,
           tmdbId = tmdbId,
           mediaType = mediaType,
           season = season,
           episode = episode,
-          settingsJson = settingsJson ?: "{}",
+          settingsJson = settingsJson,
+          scraperId = host["scraperId"].orEmpty(),
+          tmdbApiKey = host["tmdbApiKey"].orEmpty(),
         )
       }
 
     AsyncFunction("testLoadNuvio") Coroutine { code: String ->
-      withContext(Dispatchers.Default) {
-        withTimeout(TEST_TIMEOUT_MS) {
-          quickJs(Dispatchers.Default) {
-            evaluate<Any?>(
-              "globalThis.global = globalThis.window = globalThis.self = globalThis;" +
-                "globalThis.console = { log:function(){}, info:function(){}, warn:function(){}, error:function(){}, debug:function(){} };",
-            )
-            evaluate<Any?>("var module={exports:{}};var exports=module.exports;(function(){\n$code\n})();")
-            val ok = evaluate<Boolean>(
-              "typeof (module.exports.getStreams || globalThis.getStreams) === 'function'",
-            )
-            check(ok == true) { "Plugin does not export getStreams()" }
-          }
-          true
-        }
+      NuvioRuntime(timeoutMs = TEST_TIMEOUT_MS).testLoad(code)
+    }
+
+    AsyncFunction("getNuvioSettings") Coroutine { code: String ->
+      NuvioRuntime(timeoutMs = TEST_TIMEOUT_MS).getSettingsLayout(code)
+    }
+
+    AsyncFunction("saveToDownloads") Coroutine { tracks: List<List<Map<String, Any?>>>, fileName: String, mimeType: String ->
+      withContext(Dispatchers.IO) {
+        val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+        val parts = tracks.map { track -> track.map(::toExportPart) }
+        PublicDownloads.save(context, parts, fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_"), mimeType)
       }
     }
 
@@ -79,7 +87,7 @@ class EngineModule : Module() {
           val file = resolvePrivateFile(pathOrUri)
           check(file.exists()) { "Plugin file does not exist: ${file.name}" }
           Cs3PluginLoader.evict(file)
-          val apis = Cs3PluginLoader.load(file)
+          val apis = Cs3PluginLoader.load(file, pluginContext())
           check(apis.isNotEmpty()) { "Extension registered no CloudStream providers" }
           apis.map { it.name }
         }
@@ -195,9 +203,11 @@ class EngineModule : Module() {
                 .put("quality", link.quality)
                 .put("type", link.type.name)
                 .put("headers", headers)
-                .put("drm", false),
+                .put("drm", link is DrmExtractorLink),
             )
           }
+
+          rememberVideoInterceptors(links)
 
           val subArray = JSONArray()
           for (sub in subtitles) {
@@ -219,6 +229,37 @@ class EngineModule : Module() {
             .toString()
         }
       }
+    }
+
+    AsyncFunction("torrentStart") Coroutine { magnet: String, fileIndex: Int?, fileName: String?, options: Map<String, Any?> ->
+      withContext(Dispatchers.IO) {
+        check(magnet.startsWith("magnet:?")) { "Not a magnet link" }
+        val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+        TorrentEngine.start(context, magnet, fileIndex, fileName, toTorrentSettings(options))
+      }
+    }
+
+    AsyncFunction("torrentStats") Coroutine { ->
+      TorrentEngine.stats()
+    }
+
+    AsyncFunction("torrentShutdown") Coroutine { ->
+      withContext(Dispatchers.IO) { TorrentEngine.shutdown() }
+    }
+
+    AsyncFunction("torrentClearCache") Coroutine { options: Map<String, Any?> ->
+      withContext(Dispatchers.IO) {
+        val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+        TorrentEngine.clearCache(context, toTorrentSettings(options))
+      }
+    }
+
+    AsyncFunction("startDownloadService") { title: String ->
+      DownloadService.start(appContext.reactContext ?: throw Exceptions.ReactContextLost(), title)
+    }
+
+    AsyncFunction("stopDownloadService") {
+      DownloadService.stop(appContext.reactContext ?: throw Exceptions.ReactContextLost())
     }
 
     AsyncFunction("setFileReadOnly") { pathOrUri: String ->
@@ -246,11 +287,32 @@ class EngineModule : Module() {
     }
   }
 
+  private fun pluginContext(): Context {
+    CommonActivity.activity = appContext.currentActivity
+    return appContext.reactContext?.applicationContext ?: throw Exceptions.ReactContextLost()
+  }
+
   private fun loadPrimaryApi(pathOrUri: String): MainAPI {
     val file = resolvePrivateFile(pathOrUri)
     check(file.exists()) { "Plugin file does not exist: ${file.name}" }
-    return Cs3PluginLoader.load(file).firstOrNull()
+    return Cs3PluginLoader.load(file, pluginContext()).firstOrNull()
       ?: error("Extension registered no CloudStream providers")
+  }
+
+  /** PL-5: lets the player use the extension's own interceptor for each link, as CloudStream does. */
+  private fun rememberVideoInterceptors(links: List<ExtractorLink>) {
+    for (link in links) {
+      val api = APIHolder.allProviders.firstOrNull { it.name == link.source }
+      val interceptor = runCatching { api?.getVideoInterceptor(link) }.getOrNull()
+      VideoRequestInterceptors.set(link.url.trim(), interceptor)
+    }
+  }
+
+  private fun yearOf(item: SearchResponse): Int? = when (item) {
+    is MovieSearchResponse -> item.year
+    is TvSeriesSearchResponse -> item.year
+    is AnimeSearchResponse -> item.year
+    else -> null
   }
 
   private fun serializeSearchResponses(items: List<SearchResponse>): JSONArray {
@@ -263,10 +325,26 @@ class EngineModule : Module() {
           .put("apiName", item.apiName)
           .put("type", item.type?.name ?: JSONObject.NULL)
           .put("posterUrl", item.posterUrl ?: JSONObject.NULL)
-          .put("year", JSONObject.NULL),
+          .put("year", yearOf(item) ?: JSONObject.NULL),
       )
     }
     return arr
+  }
+
+  private fun toTorrentSettings(options: Map<String, Any?>) = TorrentEngine.Settings(
+    options["profile"] as String,
+    options["cache"] as String,
+    (options["uploadLimit"] as Number).toLong()
+  )
+
+  private fun toExportPart(part: Map<String, Any?>): Part {
+    val file = resolvePrivateFile(part["path"] as String)
+    check(file.isFile) { "Missing downloaded file: ${file.name}" }
+    val key = (part["key"] as String?)?.let {
+      if (it.startsWith("data:")) PublicDownloads.keyBytes(it) else resolvePrivateFile(it).readBytes()
+    }
+    val iv = (part["iv"] as String?)?.chunked(2)?.map { it.toInt(16).toByte() }?.toByteArray()
+    return Part(file, (part["offset"] as Number?)?.toLong(), (part["length"] as Number?)?.toLong(), key, iv)
   }
 
   private fun resolvePrivateFile(pathOrUri: String): File {
@@ -347,7 +425,7 @@ class EngineModule : Module() {
       check(actual == sha256) { "Hash mismatch: $actual" }
       file.writeBytes(bytes)
     }
-    val api = Cs3PluginLoader.load(file).first()
+    val api = Cs3PluginLoader.load(file, pluginContext()).first()
     val results = api.search(query, 1)?.items.orEmpty()
     val links = CopyOnWriteArrayList<ExtractorLink>()
     for (result in results.take(8)) {

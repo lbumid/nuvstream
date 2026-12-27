@@ -1,7 +1,8 @@
-import type { StreamSource } from '../sources/types.ts';
+import type { MediaRef, StreamSource } from '../sources/types.ts';
 import { DownloadStore } from './downloadStore.ts';
 import {
   type DownloadExecutor,
+  type DownloadMeta,
   type DownloadRecord,
   type DownloadTaskHandle,
   DownloadValidationError,
@@ -15,6 +16,8 @@ export type DownloadManagerOptions = {
   refreshSource?: RefreshSourceFn;
   onChange?: (records: DownloadRecord[]) => void;
   clock?: () => number;
+  /** Downloads that may run at once; the rest wait their turn. */
+  maxActive?: number;
 };
 
 const DISK_HEADROOM_BYTES = 50 * 1024 * 1024; // 50 MB safety margin
@@ -30,7 +33,10 @@ export class DownloadManager {
   private readonly refreshSource?: RefreshSourceFn;
   private readonly onChange?: (records: DownloadRecord[]) => void;
   private readonly clock: () => number;
+  private readonly maxActive: number;
   private readonly handles = new Map<string, DownloadTaskHandle>();
+  /** Tasks still winding down. A new task must not write to the same file until these finish. */
+  private readonly stopping = new Map<string, Promise<void>>();
 
   constructor(options: DownloadManagerOptions) {
     this.store = options.store;
@@ -38,6 +44,7 @@ export class DownloadManager {
     this.refreshSource = options.refreshSource;
     this.onChange = options.onChange;
     this.clock = options.clock ?? Date.now;
+    this.maxActive = options.maxActive ?? Number.POSITIVE_INFINITY;
   }
 
   private emit(): void {
@@ -48,14 +55,31 @@ export class DownloadManager {
     return this.store.list();
   }
 
-  /** Converts any interrupted `downloading` entries back to `paused` on startup (DL-3, T4.3). */
-  recover(): number {
-    const count = this.store.recoverInterrupted(this.clock());
-    if (count > 0) this.emit();
-    return count;
+  /** Converts any interrupted downloads back to `paused` on startup, and returns their IDs (DL-3, T4.3). */
+  recover(): string[] {
+    const ids = this.store.recoverInterrupted(this.clock());
+    if (ids.length > 0) this.emit();
+    return ids;
   }
 
-  async enqueue(title: string, source: StreamSource): Promise<DownloadRecord> {
+  /** Corrects the size of finished downloads from what is actually on disk. */
+  repairSizes(measure: (record: DownloadRecord) => number | null): void {
+    for (const record of this.store.list()) {
+      if (record.status !== 'completed' || !record.localPath || !this.executor.fileExists(record.localPath)) continue;
+      const size = measure(record);
+      // The folder also holds the small playlists, so only a clear shortfall is corrected.
+      if (size && size > record.bytesDownloaded * 1.05) {
+        this.update(record.id, { bytesDownloaded: size, totalBytes: size });
+      }
+    }
+  }
+
+  async enqueue(
+    title: string,
+    source: StreamSource,
+    mediaRef: MediaRef | null = null,
+    meta: DownloadMeta | null = null,
+  ): Promise<DownloadRecord> {
     if (source.drm) {
       throw new DownloadValidationError('DRM_UNSUPPORTED', 'DRM-protected streams cannot be downloaded.');
     }
@@ -100,6 +124,11 @@ export class DownloadManager {
       totalBytes: source.sizeBytes ?? null,
       refreshAttempted: false,
       error: null,
+      quality: source.quality ?? null,
+      sourceTitle: source.title ?? null,
+      mediaRef,
+      meta,
+      subtitles: source.subtitles,
       createdAt: now,
       updatedAt: now,
     };
@@ -110,81 +139,81 @@ export class DownloadManager {
     return this.store.get(id)!;
   }
 
-  async pause(id: string): Promise<void> {
-    const record = this.store.get(id);
-    if (!record) return;
+  /** Detaches the running task, so its result is ignored, and waits until it has stopped. */
+  private async stopTask(id: string, how: 'pause' | 'cancel'): Promise<void> {
     const handle = this.handles.get(id);
     if (handle) {
       this.handles.delete(id);
-      await handle.pause();
+      const stopped = handle[how]().catch(() => undefined);
+      this.stopping.set(id, stopped);
+      await stopped;
+      if (this.stopping.get(id) === stopped) this.stopping.delete(id);
+      this.startNext();
+    } else {
+      await this.stopping.get(id);
     }
-    this.store.upsert({
-      ...record,
-      status: 'paused',
-      updatedAt: this.clock(),
-    });
+  }
+
+  /** Starts the longest-waiting downloads while there is room. */
+  private startNext(): void {
+    const waiting = this.store
+      .list()
+      .filter((r) => r.status === 'queued' && !this.handles.has(r.id))
+      .sort((a, b) => a.createdAt - b.createdAt);
+    for (const record of waiting) {
+      if (this.handles.size >= this.maxActive) return;
+      void this.startInternal(record.id);
+    }
+  }
+
+  private update(id: string, changes: Partial<DownloadRecord>): DownloadRecord | null {
+    const record = this.store.get(id);
+    if (!record) return null;
+    const next = { ...record, ...changes, updatedAt: this.clock() };
+    this.store.upsert(next);
     this.emit();
+    return next;
+  }
+
+  async pause(id: string): Promise<void> {
+    const record = this.store.get(id);
+    if (!record || (record.status !== 'downloading' && record.status !== 'queued')) return;
+    this.update(id, { status: 'paused' });
+    await this.stopTask(id, 'pause');
   }
 
   async resume(id: string): Promise<void> {
     const record = this.store.get(id);
-    if (!record) return;
-    if (record.status === 'completed') return;
-    this.store.upsert({
-      ...record,
-      status: 'queued',
-      error: null,
-      updatedAt: this.clock(),
-    });
-    this.emit();
+    if (!record || record.status === 'completed' || this.handles.has(id)) return;
+    // A link may expire again long after it was first refreshed, so each start may refresh once.
+    this.update(id, { status: 'queued', error: null, refreshAttempted: false });
     await this.startInternal(id);
   }
 
   async retry(id: string): Promise<void> {
-    const record = this.store.get(id);
-    if (!record) return;
-    this.store.upsert({
-      ...record,
-      status: 'queued',
-      error: null,
-      updatedAt: this.clock(),
-    });
-    this.emit();
-    await this.startInternal(id);
+    await this.resume(id);
   }
 
   async cancel(id: string): Promise<void> {
     const record = this.store.get(id);
     if (!record) return;
-    const handle = this.handles.get(id);
-    if (handle) {
-      this.handles.delete(id);
-      await handle.cancel();
-    }
+    this.update(id, { status: 'canceled' });
+    await this.stopTask(id, 'cancel');
     await this.executor.deleteSafely(record.tempPath);
-    this.store.upsert({
-      ...record,
-      status: 'canceled',
-      localPath: null,
-      tempPath: null,
-      error: null,
-      updatedAt: this.clock(),
-    });
-    this.emit();
+    this.update(id, { localPath: null, tempPath: null, bytesDownloaded: 0, error: null });
   }
 
   async delete(id: string): Promise<void> {
     const record = this.store.get(id);
     if (!record) return;
-    const handle = this.handles.get(id);
-    if (handle) {
-      this.handles.delete(id);
-      await handle.cancel();
-    }
-    await this.executor.deleteSafely(record.tempPath);
-    await this.executor.deleteSafely(record.localPath);
     this.store.delete(id);
     this.emit();
+    await this.stopTask(id, 'cancel');
+    await this.executor.deleteSafely(record.tempPath);
+    await this.executor.deleteSafely(record.localPath);
+    if (record.status === 'completed') {
+      for (const track of record.subtitles) await this.executor.deleteSafely(track.url);
+    }
   }
 
   /** Builds a playable offline `StreamSource` for a completed download (DL-7, T4.7). */
@@ -202,99 +231,80 @@ export class DownloadManager {
       type: record.streamType,
       sizeBytes: record.totalBytes ?? undefined,
       headers: {},
-      subtitles: [],
+      subtitles: record.subtitles,
       drm: false,
       downloadable: false,
     };
   }
 
   async startInternal(id: string): Promise<void> {
+    await this.stopping.get(id);
     const current = this.store.get(id);
-    if (!current || current.status === 'completed' || current.status === 'canceled') return;
-    if (this.handles.has(id)) return;
+    if (!current || current.status !== 'queued' || this.handles.has(id)) return;
+    if (this.handles.size >= this.maxActive) return;
 
     const tempPath = current.tempPath ?? this.executor.createTempPath(id, current.streamType);
-    const active: DownloadRecord = {
-      ...current,
-      tempPath,
-      status: 'downloading',
-      error: null,
-      updatedAt: this.clock(),
-    };
-    this.store.upsert(active);
-    this.emit();
+    const active = this.update(id, { tempPath, status: 'downloading', error: null })!;
 
-    const handle = this.executor.createTask(active, (bytesDownloaded, totalBytes) => {
+    let handle: DownloadTaskHandle;
+    // Pausing, canceling or deleting detaches the handle, so a late result cannot change anything.
+    const isCurrent = () => this.handles.get(id) === handle;
+    handle = this.executor.createTask(active, (bytesDownloaded, totalBytes) => {
+      if (!isCurrent()) return;
       const latest = this.store.get(id);
-      if (!latest || latest.status !== 'downloading') return;
-      this.store.upsert({
-        ...latest,
-        bytesDownloaded,
-        totalBytes: totalBytes ?? latest.totalBytes,
-        updatedAt: this.clock(),
-      });
-      this.emit();
+      if (latest) this.update(id, { bytesDownloaded, totalBytes: totalBytes ?? latest.totalBytes });
     });
-
     this.handles.set(id, handle);
+
     try {
       const result = await handle.start();
-      // If paused or canceled while running, do not overwrite state or mark complete.
-      const after = this.store.get(id);
-      if (!after || after.status !== 'downloading') return;
-
-      const finalPath = this.executor.createFinalPath(id, after.streamType);
+      if (!isCurrent()) return;
+      const finalPath = this.executor.createFinalPath(id, active.streamType);
       await this.executor.moveToFinal(tempPath, finalPath);
-      this.store.upsert({
-        ...after,
+      // Missing subtitles should not fail a finished video.
+      const subtitles = (await this.executor.saveSubtitles?.(id, active.subtitles).catch(() => [])) ?? [];
+      const saved = this.update(id, {
         status: 'completed',
         localPath: finalPath,
         tempPath: null,
         bytesDownloaded: result.bytesDownloaded,
         totalBytes: result.totalBytes ?? result.bytesDownloaded,
+        subtitles,
         error: null,
-        updatedAt: this.clock(),
       });
-      this.emit();
-    } catch (err) {
-      const after = this.store.get(id);
-      if (!after || after.status === 'paused' || after.status === 'canceled') return;
-
-      // DL-4 / T4.4: refresh expired link exactly once.
-      if (isExpiredLinkError(err) && !after.refreshAttempted && this.refreshSource) {
-        this.handles.delete(id);
-        this.store.upsert({
-          ...after,
-          refreshAttempted: true,
-          updatedAt: this.clock(),
-        });
-        const refreshed = await this.refreshSource(after).catch(() => null);
-        if (refreshed) {
-          this.store.upsert({
-            ...after,
-            url: refreshed.url,
-            headers: refreshed.headers,
-            refreshAttempted: true,
-            status: 'queued',
-            error: null,
-            updatedAt: this.clock(),
-          });
-          this.emit();
-          await this.startInternal(id);
-          return;
-        }
+      if (!saved) {
+        // Deleted while the finished file was being moved.
+        await this.executor.deleteSafely(finalPath);
+        for (const track of subtitles) await this.executor.deleteSafely(track.url);
       }
-
-      const msg = err instanceof Error ? err.message : String(err);
-      this.store.upsert({
-        ...after,
-        status: 'failed',
-        error: msg,
-        updatedAt: this.clock(),
-      });
-      this.emit();
+    } catch (err) {
+      if (!isCurrent()) return;
+      if (await this.refreshAndRestart(id, err, isCurrent)) return;
+      if (!isCurrent()) return;
+      this.update(id, { status: 'failed', error: err instanceof Error ? err.message : String(err) });
     } finally {
-      this.handles.delete(id);
+      if (isCurrent()) {
+        this.handles.delete(id);
+        this.startNext();
+      }
     }
+  }
+
+  /** DL-4 / T4.4: resolves an expired link again, once per start. Finished parts are kept. */
+  private async refreshAndRestart(id: string, err: unknown, isCurrent: () => boolean): Promise<boolean> {
+    const record = this.store.get(id);
+    if (!record || record.refreshAttempted || !this.refreshSource || !isExpiredLinkError(err)) return false;
+    this.update(id, { refreshAttempted: true });
+    const refreshed = await this.refreshSource(record).catch(() => null);
+    if (!refreshed || !isCurrent()) return false;
+    this.handles.delete(id);
+    this.update(id, {
+      url: refreshed.url,
+      headers: refreshed.headers,
+      subtitles: refreshed.subtitles.length > 0 ? refreshed.subtitles : record.subtitles,
+      status: 'queued',
+    });
+    await this.startInternal(id);
+    return true;
   }
 }

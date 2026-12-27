@@ -1,0 +1,39 @@
+diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoRequestInterceptors.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoRequestInterceptors.kt
+new file mode 100644
+index 0000000..a507a02
+--- /dev/null
++++ b/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoRequestInterceptors.kt
+@@ -0,0 +1,21 @@
++package expo.modules.video
++
++import okhttp3.Interceptor
++
++/** OkHttp interceptors that other native modules want applied when a given video URL is played. */
++object VideoRequestInterceptors {
++  private const val MAX_ENTRIES = 500
++  private val byUrl = object : LinkedHashMap<String, Interceptor>() {
++    override fun removeEldestEntry(eldest: Map.Entry<String, Interceptor>) = size > MAX_ENTRIES
++  }
++
++  /** Remembers [interceptor] for [url], or forgets the previous one when it is null. */
++  @Synchronized
++  fun set(url: String, interceptor: Interceptor?) {
++    byUrl.remove(url)
++    if (interceptor != null) byUrl[url] = interceptor
++  }
++
++  @Synchronized
++  fun get(url: String?): Interceptor? = byUrl[url]
++}
+diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
+index 0f1207c..3a279e9 100644
+--- a/node_modules/expo-video/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
++++ b/node_modules/expo-video/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
+@@ -44,6 +44,7 @@ fun buildOkHttpDataSourceFactory(
+   cacheStorageKey: String? = null
+ ): OkHttpDataSource.Factory {
+   val clientBuilder = OkHttpClient.Builder()
++  VideoRequestInterceptors.get(videoSource.uri?.toString())?.let { clientBuilder.addInterceptor(it) }
+   if (videoSource.useCaching) {
+     clientBuilder.addNetworkInterceptor(buildCacheVariantRecorder(context, videoSource, cacheStorageKey))
+   }

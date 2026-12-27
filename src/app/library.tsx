@@ -1,0 +1,152 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+
+import { Button, EmptyState, Notice } from '@/components/ui';
+import { formatBytes, groupDownloads, percent } from '@/features/downloads/library';
+import { getDownloadManager, saveToPhone } from '@/features/downloads/platform';
+import { playDownload } from '@/features/downloads/playDownload';
+import type { DownloadRecord } from '@/features/downloads/types';
+import { useDownloads } from '@/features/downloads/useDownloads';
+import { useColors } from '@/theme';
+
+/** The files of one movie or series. Long-press to select several. */
+export default function LibraryScreen() {
+  const colors = useColors();
+  const { key } = useLocalSearchParams<{ key: string }>();
+  const group = groupDownloads(useDownloads()).find((g) => g.key === key);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [notice, setNotice] = useState<{ text: string; tone: 'error' | 'info' } | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
+
+  const act = async (fn: () => Promise<unknown>) => {
+    setNotice(null);
+    try {
+      await fn();
+    } catch (err) {
+      setNotice({ text: err instanceof Error ? err.message : String(err), tone: 'error' });
+    }
+  };
+
+  const remove = (ids: string[]) =>
+    Alert.alert('Delete downloads', `Delete ${ids.length} ${ids.length === 1 ? 'file' : 'files'} from this app?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () =>
+          void act(async () => {
+            const dm = await getDownloadManager();
+            for (const id of ids) await dm.delete(id);
+            setSelected([]);
+          }),
+      },
+    ]);
+
+  const save = (record: DownloadRecord) =>
+    act(async () => {
+      setSaving(record.id);
+      try {
+        setNotice({ text: `Saved to ${await saveToPhone(record)}`, tone: 'info' });
+      } finally {
+        setSaving(null);
+      }
+    });
+
+  const toggle = (id: string) =>
+    setSelected((old) => (old.includes(id) ? old.filter((i) => i !== id) : [...old, id]));
+
+  if (!group) return <EmptyState title="Nothing here" detail="These downloads have been deleted." />;
+
+  let season: number | null | undefined;
+  return (
+    <View className="flex-1 bg-screen">
+      <Stack.Screen options={{ headerTitle: group.title }} />
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 40 }}>
+        <Text className="font-t3-regular text-sm text-foreground-muted">
+          {`${group.items.length} ${group.items.length === 1 ? 'file' : 'files'} · ${formatBytes(group.bytes)} · Long-press to select`}
+        </Text>
+        {selected.length > 0 ? (
+          <View className="flex-row flex-wrap gap-2">
+            <Button label={`Delete ${selected.length}`} onPress={() => remove(selected)} />
+            <Button label="Select all" variant="secondary" onPress={() => setSelected(group.items.map((i) => i.id))} />
+            <Button label="Done" variant="plain" onPress={() => setSelected([])} />
+          </View>
+        ) : null}
+        {notice ? <Notice text={notice.text} tone={notice.tone} /> : null}
+
+        {group.items.map((item) => {
+          const header =
+            group.kind === 'series' && item.meta?.season !== season ? (season = item.meta?.season) : undefined;
+          const pct = percent(item);
+          const marked = selected.includes(item.id);
+          const name =
+            group.kind === 'series' && item.meta
+              ? [`E${item.meta.episode}`, item.meta.episodeName].filter(Boolean).join(' · ')
+              : item.title;
+          return (
+            <View key={item.id} className="gap-2">
+              {header ? <Text className="pt-2 font-t3-bold text-base text-foreground">{`Season ${header}`}</Text> : null}
+              <Pressable
+                onPress={() => (selected.length > 0 ? toggle(item.id) : undefined)}
+                onLongPress={() => toggle(item.id)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: marked }}
+                className={`gap-2 rounded-2xl border p-3 ${marked ? 'border-primary bg-grouped-card' : 'border-border'}`}
+              >
+                <View className="flex-row items-center gap-2">
+                  <Text className="flex-1 font-t3-bold text-sm text-foreground" numberOfLines={2}>
+                    {name}
+                  </Text>
+                  {marked ? <MaterialIcons name="check-circle" size={20} color={colors.primary} /> : null}
+                </View>
+                <Text className="font-t3-regular text-xs text-foreground-muted">
+                  {[
+                    item.provider,
+                    item.status,
+                    item.status !== 'completed' && pct !== null ? `${pct}%` : null,
+                    formatBytes(item.bytesDownloaded),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+                {item.error ? <Text className="font-t3-regular text-xs text-danger-foreground">{item.error}</Text> : null}
+                {pct !== null && item.status !== 'completed' ? (
+                  <View className="h-1.5 overflow-hidden rounded-full bg-grouped-card">
+                    <View className="h-full bg-primary" style={{ width: `${pct}%` }} />
+                  </View>
+                ) : null}
+                {selected.length === 0 ? (
+                  <View className="flex-row flex-wrap gap-2">
+                    {item.status === 'completed' ? (
+                      <>
+                        <Button label="Play" onPress={() => void act(() => playDownload(item))} />
+                        <Button
+                          label={saving === item.id ? 'Saving…' : 'Save to phone'}
+                          variant="secondary"
+                          disabled={saving !== null}
+                          onPress={() => void save(item)}
+                        />
+                      </>
+                    ) : null}
+                    {item.status === 'downloading' || item.status === 'queued' ? (
+                      <Button label="Pause" variant="secondary" onPress={() => void act(async () => (await getDownloadManager()).pause(item.id))} />
+                    ) : null}
+                    {item.status === 'paused' || item.status === 'failed' || item.status === 'canceled' ? (
+                      <Button
+                        label={item.status === 'paused' ? 'Resume' : 'Retry'}
+                        onPress={() => void act(async () => (await getDownloadManager()).resume(item.id))}
+                      />
+                    ) : null}
+                    <Button label="Delete" variant="plain" onPress={() => remove([item.id])} />
+                  </View>
+                ) : null}
+              </Pressable>
+            </View>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}

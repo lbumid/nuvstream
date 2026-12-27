@@ -1,65 +1,176 @@
+import engine from '@engine';
 import { drizzle } from 'drizzle-orm/expo-sqlite';
-import { Directory, File, Paths } from 'expo-file-system';
+import { Directory, DownloadTask, File, Paths } from 'expo-file-system';
 import * as SQLite from 'expo-sqlite';
+import ky from 'ky';
+import { PermissionsAndroid, Platform } from 'react-native';
 
+import { loadSubtitleText } from '../player/loadSubtitle';
 import { migrateDatabase } from '../plugins/database';
+import { getPluginManager } from '../plugins/platform';
 import { schema } from '../plugins/schema';
-import type { StreamType } from '../sources/types';
+import { createSourceResolverRuntime } from '../sources/platform';
+import { resolveSources } from '../sources/sourceResolver';
+import type { StreamSource, StreamType } from '../sources/types';
 import { DownloadManager } from './downloadManager';
 import { DownloadStore } from './downloadStore';
+import { type ExportPlan, planDashExport, planHlsExport } from './exportPlan';
+import { pickRefreshedSource } from './refreshSource';
+import { type SegmentedIo, createSegmentedTask } from './segmented/segmentedTask';
 import type { DownloadExecutor, DownloadRecord, DownloadTaskHandle } from './types';
+
+const isSegmented = (type: StreamType) => type === 'hls' || type === 'dash';
 
 function safeId(id: string): string {
   return id.replace(/[^a-zA-Z0-9._-]/g, '_');
 }
 
-function extForStreamType(streamType: StreamType): string {
-  if (streamType === 'hls') return 'm3u8';
-  if (streamType === 'dash') return 'mpd';
-  return 'mp4';
+const segmentedIo: SegmentedIo = {
+  async fetchText(url, headers, signal) {
+    // Timers do not run while the app is in the background, so ky's timeout and retry are off.
+    const response = await ky.get(url, { headers, signal, timeout: false, retry: 0, throwHttpErrors: false });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return { text: await response.text(), url: response.url || url };
+  },
+  async downloadFile(url, path, headers, signal) {
+    const partial = new File(`${path}.tmp`);
+    await File.downloadFileAsync(url, partial, { headers, signal, idempotent: true });
+    const size = partial.size;
+    await partial.move(new File(path), { overwrite: true });
+    return size;
+  },
+  fileSize(path) {
+    const file = new File(path);
+    return file.exists ? file.size : null;
+  },
+  async readText(path) {
+    const file = new File(path);
+    return file.exists ? file.text() : null;
+  },
+  async writeText(path, text) {
+    const file = new File(path);
+    file.create({ intermediates: true, overwrite: true });
+    await file.write(text);
+  },
+  async resetFolder(path) {
+    const folder = new Directory(path);
+    if (folder.exists) folder.delete();
+    folder.create({ intermediates: true });
+  },
+  getFreeDiskBytes,
+};
+
+async function getFreeDiskBytes(): Promise<number | null> {
+  try {
+    const free = Paths.availableDiskSpace;
+    return Number.isFinite(free) && free >= 0 ? free : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Downloads one file, continuing a partial one when the server allows it. */
+function createFileTask(
+  record: DownloadRecord,
+  onProgress: (bytesDownloaded: number, totalBytes: number | null) => void,
+): DownloadTaskHandle {
+  const dest = new File(record.tempPath!);
+  let total: number | null = null;
+  let changed = false;
+  let task: DownloadTask;
+
+  const run = async (offset: number) => {
+    const options = {
+      headers: record.headers,
+      onProgress({ bytesWritten, totalBytes }: { bytesWritten: number; totalBytes: number }) {
+        if (totalBytes > 0) total = totalBytes;
+        // A different length means the server's file changed, so the partial file is useless.
+        if (offset > 0 && total !== null && record.totalBytes !== null && total !== record.totalBytes) {
+          changed = true;
+          task.cancel();
+          return;
+        }
+        onProgress(bytesWritten, total);
+      },
+    };
+    task =
+      offset > 0
+        ? DownloadTask.fromSavable(
+            { url: record.url, fileUri: dest.uri, isDirectory: false, resumeData: String(offset) },
+            options,
+          )
+        : File.createDownloadTask(record.url, dest, options);
+    const file = offset > 0 ? await task.resumeAsync() : await task.downloadAsync();
+    if (!file) throw new Error('Download paused');
+    return file.size;
+  };
+
+  return {
+    async start() {
+      const offset = dest.exists ? dest.size : 0;
+      let size: number;
+      try {
+        size = await run(offset);
+      } catch (err) {
+        // 416: the partial file is already as long as the server's file, or longer.
+        if (offset === 0 || !(changed || /\b416\b/.test(String(err)))) throw err;
+        size = await run(0);
+      }
+      return { bytesDownloaded: size, totalBytes: size };
+    },
+    async pause() {
+      await task.pauseAsync();
+    },
+    async cancel() {
+      task.cancel();
+    },
+  };
 }
 
 function createExpoDownloadExecutor(): DownloadExecutor {
   const rootDir = new Directory(Paths.document, 'downloads');
   const tmpDir = new Directory(rootDir, 'part');
   const doneDir = new Directory(rootDir, 'files');
+  const subsDir = new Directory(rootDir, 'subtitles');
 
   const ensureDirs = () => {
-    rootDir.create({ intermediates: true, idempotent: true });
-    tmpDir.create({ intermediates: true, idempotent: true });
-    doneDir.create({ intermediates: true, idempotent: true });
+    for (const dir of [rootDir, tmpDir, doneDir, subsDir]) dir.create({ intermediates: true, idempotent: true });
   };
   ensureDirs();
 
   return {
-    async getFreeDiskBytes() {
-      try {
-        const free = Paths.availableDiskSpace;
-        return Number.isFinite(free) && free >= 0 ? free : null;
-      } catch {
-        return null;
-      }
-    },
+    getFreeDiskBytes,
     createTempPath(id, streamType) {
       ensureDirs();
-      return new File(tmpDir, `${safeId(id)}.${extForStreamType(streamType)}.part`).uri;
+      // A segmented stream is a folder; anything else is a single file.
+      return isSegmented(streamType)
+        ? new Directory(tmpDir, `${safeId(id)}.${streamType}`).uri
+        : new File(tmpDir, `${safeId(id)}.mp4.part`).uri;
     },
     createFinalPath(id, streamType) {
       ensureDirs();
-      return new File(doneDir, `${safeId(id)}.${extForStreamType(streamType)}`).uri;
+      return isSegmented(streamType)
+        ? new File(doneDir, safeId(id), streamType === 'dash' ? 'index.mpd' : 'index.m3u8').uri
+        : new File(doneDir, `${safeId(id)}.mp4`).uri;
     },
     async moveToFinal(tempPath, finalPath) {
       ensureDirs();
-      const src = new File(tempPath);
-      const dst = new File(finalPath);
-      if (dst.exists) dst.delete();
-      await src.move(dst, { overwrite: true });
+      const final = new File(finalPath);
+      if (/\/index\.(m3u8|mpd)$/.test(finalPath)) {
+        const folder = final.parentDirectory;
+        if (folder.exists) folder.delete();
+        await new Directory(tempPath).move(folder);
+      } else {
+        await new File(tempPath).move(final, { overwrite: true });
+      }
     },
     async deleteSafely(path) {
       if (!path) return;
       try {
         const file = new File(path);
-        if (file.exists) file.delete();
+        const folder = /\/index\.(m3u8|mpd)$/.test(path) ? file.parentDirectory : new Directory(path);
+        if (folder.exists) folder.delete();
+        else if (file.exists) file.delete();
       } catch {
         // Best-effort cleanup.
       }
@@ -72,39 +183,108 @@ function createExpoDownloadExecutor(): DownloadExecutor {
         return false;
       }
     },
-    createTask(record, onProgress): DownloadTaskHandle {
+    async saveSubtitles(id, tracks) {
       ensureDirs();
-      const dest = new File(record.tempPath ?? new File(tmpDir, `${safeId(record.id)}.part`).uri);
-      let lastBytes = record.bytesDownloaded;
-      let lastTotal: number | null = record.totalBytes;
-
-      const task = File.createDownloadTask(record.url, dest, {
-        headers: record.headers,
-        onProgress({ bytesWritten, totalBytes }) {
-          lastBytes = bytesWritten;
-          lastTotal = totalBytes > 0 ? totalBytes : lastTotal;
-          onProgress(lastBytes, lastTotal);
-        },
-      });
-
-      return {
-        async start() {
-          const result = await task.downloadAsync();
-          if (!result) {
-            throw new Error('Download paused');
+      const saved = await Promise.all(
+        tracks.map(async (track, i) => {
+          try {
+            const file = new File(subsDir, `${safeId(id)}_${i}.txt`);
+            const text = await loadSubtitleText(track);
+            file.create({ intermediates: true, overwrite: true });
+            await file.write(text);
+            return { url: file.uri, language: track.language };
+          } catch {
+            return null;
           }
-          const finalBytes = result.size > 0 ? result.size : lastBytes;
-          return { bytesDownloaded: finalBytes, totalBytes: lastTotal ?? finalBytes };
-        },
-        async pause() {
-          await task.pauseAsync().catch(() => undefined);
-        },
-        async cancel() {
-          task.cancel();
-        },
-      };
+        }),
+      );
+      return saved.filter((t) => t !== null);
+    },
+    createTask(record, onProgress) {
+      ensureDirs();
+      return isSegmented(record.streamType)
+        ? createSegmentedTask(record, segmentedIo, onProgress)
+        : createFileTask(record, onProgress);
     },
   };
+}
+
+/** Free space left on the phone, for the Downloads screen. */
+export const getFreeSpace = getFreeDiskBytes;
+
+/** Where the parts of a finished download are, with paths the native side can open. */
+async function planExport(record: DownloadRecord): Promise<ExportPlan> {
+  const local = record.localPath!;
+  if (!isSegmented(record.streamType)) {
+    // The saved file is always named .mp4, so the source's own extension is preferred.
+    const extension = /\.(mkv|webm|avi)(?=$|\?)/i.exec(record.url)?.[1]?.toLowerCase() ?? 'mp4';
+    return { tracks: [[{ path: local }]], extension };
+  }
+  const folder = new File(local).parentDirectory;
+  const read = (name: string) => new File(folder, name).text();
+  const plan =
+    record.streamType === 'hls'
+      ? await planHlsExport(read)
+      : planDashExport(await read('index.mpd'), folder.list().map((entry) => entry.name));
+  const uri = (name: string) => new File(folder, name).uri;
+  return {
+    ...plan,
+    tracks: plan.tracks.map((track) =>
+      track.map((part) => ({
+        ...part,
+        path: uri(part.path),
+        key: part.key && !part.key.startsWith('data:') ? uri(part.key) : part.key,
+      })),
+    ),
+  };
+}
+
+/** Copies a finished download to the phone's Downloads folder and returns where it went. */
+export async function saveToPhone(record: DownloadRecord): Promise<string> {
+  if (record.status !== 'completed' || !record.localPath) throw new Error('This download is not finished.');
+  if (Platform.OS === 'android' && Number(Platform.Version) < 29) {
+    const answer = await PermissionsAndroid.request('android.permission.WRITE_EXTERNAL_STORAGE');
+    if (answer !== PermissionsAndroid.RESULTS.GRANTED) throw new Error('Allow storage access to save to the phone.');
+  }
+  const plan = await planExport(record);
+  // Joining video and audio needs a working copy as well as the saved file.
+  const needed = record.bytesDownloaded * (plan.tracks.length > 1 ? 2.2 : 1.05);
+  const free = await getFreeDiskBytes();
+  if (free !== null && free < needed) throw new Error('Not enough free storage space to save this.');
+  const { extension } = plan;
+  const mime = { mkv: 'video/x-matroska', webm: 'video/webm', avi: 'video/x-msvideo', ts: 'video/mp2t' }[extension];
+  return engine.saveToDownloads(plan.tracks, `${record.title}.${extension}`, mime ?? 'video/mp4');
+}
+
+async function refreshSource(record: DownloadRecord): Promise<StreamSource | null> {
+  if (!record.mediaRef) return null;
+  const plugins = (await getPluginManager()).listInstalledPlugins().filter((p) => p.id === record.pluginId);
+  const { sources } = await resolveSources(record.mediaRef, {
+    plugins,
+    runtime: await createSourceResolverRuntime(),
+    onEvent: () => undefined,
+  });
+  return pickRefreshedSource(record, sources);
+}
+
+let keepAliveTitle: string | null = null;
+
+/** Keeps Android from stopping the app while downloads run with the screen off (DL-3). */
+function updateKeepAlive(records: DownloadRecord[]): void {
+  if (Platform.OS !== 'android') return;
+  const active = records.filter((r) => r.status === 'downloading' || r.status === 'queued');
+  const title = active.length === 0 ? null : active.length === 1 ? active[0]!.title : `${active.length} downloads`;
+  if (title === keepAliveTitle) return;
+  keepAliveTitle = title;
+  // Android may refuse to start the service, for example from the background. Downloads still run.
+  void (title ? engine.startDownloadService(title) : engine.stopDownloadService()).catch(() => undefined);
+}
+
+/** Asks to show download progress; downloads work without it. */
+export async function requestDownloadNotifications(): Promise<void> {
+  if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
+    await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS').catch(() => undefined);
+  }
 }
 
 let singleton: DownloadManager | null = null;
@@ -126,11 +306,19 @@ export async function getDownloadManager(): Promise<DownloadManager> {
     singleton = new DownloadManager({
       store,
       executor: createExpoDownloadExecutor(),
+      maxActive: 2,
+      refreshSource,
       onChange(records) {
+        updateKeepAlive(records);
         listeners.forEach((cb) => cb(records));
       },
     });
-    singleton.recover();
+    const manager = singleton;
+    // Downloads made by earlier builds recorded only part of their size.
+    manager.repairSizes((record) =>
+      isSegmented(record.streamType) ? new File(record.localPath!).parentDirectory.size : null,
+    );
+    for (const id of manager.recover()) void manager.resume(id);
   }
   return singleton;
 }

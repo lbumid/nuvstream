@@ -17,6 +17,10 @@ android {
 
 // Keep versions in step with modules/engine/tests/gradle/libs.versions.toml.
 dependencies {
+  // Built from source with patches/expo-video+*.patch, which adds VideoRequestInterceptors.
+  implementation project(':expo-video')
+  // Torrent engine, fetched by scripts/fetch-nuvio-engine.mjs and wrapped by Expo autolinking.
+  implementation project(":${project.name}\$nuvio-engine")
   implementation('com.github.recloudstream.cloudstream:library-android:dce18a3020') {
     // NiceHttp names the JVM build, which duplicates the Android build below.
     exclude group: 'com.squareup.okhttp3', module: 'okhttp-jvm'

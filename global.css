@@ -1,2 +1,56 @@
 @import 'tailwindcss';
 @import 'uniwind';
+
+/* Palette and type follow the T3 Code mobile app (github.com/pingdotgg/t3code, MIT). */
+@layer theme {
+  :root {
+    @variant light {
+      --color-screen: #fcfcfc;
+      --color-card: #ffffff;
+      --color-grouped-card: #f4f4f5;
+      --color-foreground: #27272a;
+      --color-foreground-muted: #6f6f79;
+      --color-border: #e4e4e7;
+      --color-input: #ffffff;
+      --color-input-border: #d4d4d8;
+      --color-primary: #1b4ed8;
+      --color-primary-foreground: #ffffff;
+      --color-primary-text: #1b4ed8;
+      --color-secondary: #fafafa;
+      --color-danger: #fcebec;
+      --color-danger-border: rgba(251, 44, 54, 0.32);
+      --color-danger-foreground: #c10007;
+      --color-update: #e0e6f7;
+      --color-update-foreground: #1b4ed8;
+    }
+    @variant dark {
+      --color-screen: #0a0a0a;
+      --color-card: #111111;
+      --color-grouped-card: #1a1b1b;
+      --color-foreground: #f5f5f5;
+      --color-foreground-muted: #838383;
+      --color-border: #191919;
+      --color-input: #111111;
+      --color-input-border: #1e1e1e;
+      --color-primary: #346bf1;
+      --color-primary-foreground: #ffffff;
+      --color-primary-text: #4b7cf3;
+      --color-secondary: #111111;
+      --color-danger: #301214;
+      --color-danger-border: rgba(251, 65, 74, 0.32);
+      --color-danger-foreground: #ff6467;
+      --color-update: #121b34;
+      --color-update-foreground: #51a2ff;
+    }
+  }
+}
+
+@utility font-t3-regular {
+  font-family: DMSans_400Regular;
+}
+@utility font-t3-medium {
+  font-family: DMSans_500Medium;
+}
+@utility font-t3-bold {
+  font-family: DMSans_700Bold;
+}

@@ -1,4 +1,5 @@
 import type { Origin } from '../plugins/types.ts';
+import type { TorrentInfo } from '../torrent/magnet.ts';
 
 export type StreamType = 'file' | 'hls' | 'dash' | 'torrent' | 'unknown';
 
@@ -22,6 +23,8 @@ export type StreamSource = {
   subtitles: SubtitleTrack[];
   drm: boolean;
   downloadable: boolean;
+  /** Set for torrent sources, whose `url` only identifies them. */
+  torrent?: TorrentInfo;
 };
 
 export type MediaRef =
@@ -31,6 +34,10 @@ export type MediaRef =
       type: 'movie' | 'tv';
       season?: number;
       episode?: number;
+      /** Needed to find the same title in CloudStream extensions. */
+      title?: string;
+      year?: number | null;
+      alternativeTitles?: string[];
     }
   | {
       kind: 'cloudstream';

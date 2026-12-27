@@ -4,7 +4,9 @@
   "version": "0.0.1",
   "main": "expo-router/entry",
   "dependencies": {
+    "@expo-google-fonts/dm-sans": "^0.4.2",
     "@expo/ui": "~58.2.1",
+    "@expo/vector-icons": "^15.0.2",
     "drizzle-orm": "^0.45.4",
     "expo": "~58.1.5",
     "expo-build-properties": "~58.0.12",
@@ -12,6 +14,7 @@
     "expo-crypto": "~58.0.9",
     "expo-dev-client": "~58.0.23",
     "expo-file-system": "~58.0.18",
+    "expo-font": "~58.0.12",
     "expo-linking": "~58.0.18",
     "expo-router": "~58.1.2",
     "expo-sqlite": "~58.0.20",
@@ -31,6 +34,10 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "cheerio-without-node-native": "^0.20.2",
+    "crypto-js": "^4.2.0",
+    "esbuild": "^0.28.2",
+    "patch-package": "^8.0.1",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -40,8 +47,19 @@
     "build:apk:clean": "node scripts/build-android.mjs --prebuild",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-concurrency=1 src/features/plugins/__tests__/pluginManager.test.ts src/features/sources/__tests__/phase2.test.ts src/features/search/__tests__/phase3.test.ts src/features/downloads/__tests__/phase4.test.ts src/features/matching/__tests__/phase5.test.ts",
-    "test:engine": "cd modules/engine/tests && ./gradlew test"
+    "test": "node --test --test-concurrency=1 src/features/plugins/__tests__/pluginManager.test.ts src/features/sources/__tests__/phase2.test.ts src/features/search/__tests__/phase3.test.ts src/features/downloads/__tests__/phase4.test.ts src/features/matching/__tests__/phase5.test.ts src/features/downloads/__tests__/segmented.test.ts src/features/downloads/__tests__/library.test.ts src/features/player/__tests__/subtitles.test.ts src/features/torrent/__tests__/torrent.test.ts",
+    "test:engine": "cd modules/engine/tests && ./gradlew test",
+    "build:nuvio-runtime": "node scripts/build-nuvio-runtime.mjs",
+    "postinstall": "patch-package && node scripts/fetch-nuvio-engine.mjs"
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-video"
+        ]
+      }
+    }
+  }
 }

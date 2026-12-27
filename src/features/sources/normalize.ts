@@ -1,3 +1,4 @@
+import { type TorrentInfo, parseTorrent, torrentUrl } from '../torrent/magnet.ts';
 import type {
   CloudstreamLinksResponse,
   SourceFilter,
@@ -90,6 +91,15 @@ function simpleId(prefix: string, url: string, idx: number): string {
   return `${prefix}:${(hash >>> 0).toString(16)}:${idx}`;
 }
 
+const torrentFields = (torrent: TorrentInfo) => ({
+  url: torrentUrl(torrent),
+  type: 'torrent' as const,
+  headers: {},
+  drm: false,
+  downloadable: false,
+  torrent,
+});
+
 /** Normalizes raw Nuvio `getStreams()` JSON output into valid `StreamSource` items (SR-3). */
 export function normalizeNuvioStreams(
   pluginId: string,
@@ -111,6 +121,21 @@ export function normalizeNuvioStreams(
     const entry = parsed[i];
     if (!entry || typeof entry !== 'object') continue;
     const obj = entry as Record<string, unknown>;
+    const torrent = parseTorrent(obj);
+    if (torrent) {
+      out.push({
+        id: simpleId(pluginId, torrentUrl(torrent), i),
+        origin: 'nuvio',
+        pluginId,
+        provider: typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : provider,
+        title: typeof obj.title === 'string' ? obj.title : undefined,
+        quality: parseQualityHeight(obj.quality ?? obj.title ?? obj.name),
+        sizeBytes: typeof obj.size === 'number' && obj.size > 0 ? obj.size : undefined,
+        subtitles: normalizeSubtitles(obj.subtitles),
+        ...torrentFields(torrent),
+      });
+      continue;
+    }
     if (!isValidHttpUrl(obj.url)) continue;
     const url = obj.url.trim();
     const type = inferStreamType(url, typeof obj.type === 'string' ? obj.type : undefined);
@@ -153,6 +178,20 @@ export function normalizeCloudstreamLinks(
   const out: StreamSource[] = [];
   for (let i = 0; i < response.links.length; i++) {
     const link = response.links[i]!;
+    const torrent = parseTorrent({ url: link.url });
+    if (torrent) {
+      out.push({
+        id: simpleId(pluginId, torrentUrl(torrent), i),
+        origin: 'cloudstream',
+        pluginId,
+        provider: link.source?.trim() || response.provider,
+        title: link.name || undefined,
+        quality: parseQualityHeight(link.quality),
+        subtitles: sharedSubs,
+        ...torrentFields(torrent),
+      });
+      continue;
+    }
     if (!isValidHttpUrl(link.url)) continue;
     const url = link.url.trim();
     const type = inferStreamType(url, link.type);

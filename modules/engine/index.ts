@@ -15,6 +15,24 @@ export type SafeModeState = {
   triggeredAt: number | null;
 };
 
+export type TorrentOptions = {
+  profile: 'soft' | 'balanced' | 'fast';
+  cache: 'memory' | 'none' | '2gb' | '5gb' | '10gb';
+  /** Bytes per second; 0 turns uploading off and -1 removes the limit. */
+  uploadLimit: number;
+};
+
+export type TorrentStats = {
+  phase: 'idle' | 'starting_engine' | 'fetching_metadata' | 'preparing_stream' | 'streaming';
+  error: string | null;
+  peers: number;
+  seeds: number;
+  downloadSpeed: number;
+  uploadSpeed: number;
+  downloadedBytes: number;
+  bufferProgress: number;
+};
+
 type NuvstreamEngine = {
   getNuvioStreams(
     code: string,
@@ -22,14 +40,35 @@ type NuvstreamEngine = {
     mediaType: string,
     season: number | null,
     episode: number | null,
-    settingsJson?: string | null
+    settingsJson: string,
+    host: { scraperId: string; tmdbApiKey: string }
   ): Promise<string>;
   testLoadNuvio(code: string): Promise<boolean>;
+  /** Makes one new file in the phone's Downloads folder from the tracks, and returns where it is. */
+  saveToDownloads(
+    tracks: { path: string; offset?: number; length?: number; key?: string; iv?: string }[][],
+    fileName: string,
+    mimeType: string
+  ): Promise<string>;
+  getNuvioSettings(code: string): Promise<string>;
   testLoadCloudstream(pathOrUri: string): Promise<string[]>;
   cloudstreamHome(pathOrUri: string, page: number): Promise<string>;
   cloudstreamSearch(pathOrUri: string, query: string, page: number): Promise<string>;
   cloudstreamLoad(pathOrUri: string, url: string): Promise<string>;
   cloudstreamLoadLinks(pathOrUri: string, data: string): Promise<string>;
+  /** Resolves with the local address that serves the torrent's video. */
+  torrentStart(
+    magnet: string,
+    fileIndex: number | null,
+    fileName: string | null,
+    options: TorrentOptions
+  ): Promise<string>;
+  torrentStats(): Promise<TorrentStats>;
+  torrentShutdown(): Promise<void>;
+  /** Resolves with the bytes still cached. */
+  torrentClearCache(options: TorrentOptions): Promise<number>;
+  startDownloadService(title: string): Promise<void>;
+  stopDownloadService(): Promise<void>;
   setFileReadOnly(pathOrUri: string): Promise<boolean>;
   getSafeModeState(): Promise<SafeModeState>;
   exitSafeMode(): Promise<SafeModeState>;

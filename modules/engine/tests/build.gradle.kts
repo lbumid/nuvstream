@@ -4,6 +4,7 @@ plugins { alias(libs.plugins.kotlin.jvm) }
 kotlin {
     compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     sourceSets.main { kotlin.srcDir("../android/src/main/java"); kotlin.include("nuvstream/**") }
+    sourceSets.main { resources.srcDir("../android/src/main/resources") }
 }
 java { targetCompatibility = JavaVersion.VERSION_17 }
 

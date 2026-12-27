@@ -53,8 +53,13 @@ export async function createSourceResolverRuntime(): Promise<SourceResolverRunti
   return {
     async runNuvio(plugin, tmdbId, mediaType, season, episode, settingsJson) {
       const code = await manager.fileStore.readText(plugin.activePath);
-      return engine.getNuvioStreams(code, tmdbId, mediaType, season, episode, settingsJson);
+      return engine.getNuvioStreams(code, tmdbId, mediaType, season, episode, settingsJson, {
+        scraperId: plugin.internalName,
+        tmdbApiKey: tmdbKey ?? '',
+      });
     },
+    searchCloudstream: (plugin, query) => cloudstreamSearch(plugin, query),
+    loadCloudstream: (plugin, url) => cloudstreamLoad(plugin, url),
     loadCloudstreamLinks(plugin, data) {
       return cloudstreamLoadLinks(plugin, data);
     },
@@ -66,4 +71,22 @@ export async function createSourceResolverRuntime(): Promise<SourceResolverRunti
     },
     resolveImdbId: tmdbClient ? (imdbId) => tmdbClient.findByImdbId(imdbId) : undefined,
   };
+}
+
+export type PluginSettingField = {
+  type: 'header' | 'info' | 'text' | 'select' | 'toggle';
+  key?: string;
+  label?: string;
+  description?: string;
+  placeholder?: string;
+  defaultValue?: string | boolean;
+  options?: { label: string; value: string }[];
+};
+
+/** The settings form a Nuvio plugin describes with `onSettings()`; empty when it has none. */
+export async function getNuvioSettingFields(plugin: InstalledPlugin): Promise<PluginSettingField[]> {
+  const manager = await getPluginManager();
+  const code = await manager.fileStore.readText(plugin.activePath);
+  const layout: unknown = JSON.parse(await engine.getNuvioSettings(code));
+  return Array.isArray(layout) ? (layout as PluginSettingField[]) : [];
 }
