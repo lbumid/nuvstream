@@ -2,7 +2,7 @@
   "expo": {
     "name": "Nuvstream",
     "slug": "nuvstream",
-    "version": "1.0.0",
+    "version": "0.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -19,19 +19,20 @@
       "predictiveBackGestureEnabled": false,
       "package": "app.nuvstream"
     },
-    "web": {
-      "favicon": "./assets/favicon.png"
-    },
     "plugins": [
       [
         "expo-build-properties",
         {
           "android": {
+            "cmakeVersion": "3.31.6",
             "kotlinVersion": "2.4.10",
             "usesCleartextTraffic": true
           }
         }
-      ]
-    ]
+      ],
+      "expo-router",
+      "expo-sqlite"
+    ],
+    "scheme": "nuvstream"
   }
 }

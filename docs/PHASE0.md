@@ -4,7 +4,7 @@ Last updated 2026-12-27.
 
 | Assumption | Status | Evidence |
 |---|---|---|
-| A1: CloudStream JARs run on a desktop JVM | **Proven** | `InternetArchiveLiveTest` passed: search, details and a 1080p `video/mp4` link answering HTTP 206 |
+| A1: CloudStream JARs run on a desktop JVM (no longer needed: there is no server) | **Proven** | `InternetArchiveLiveTest` passed: search, details and a 1080p `video/mp4` link answering HTTP 206 |
 | A2: `quickjs-kt` runs Nuvio-format plugins on JVM and Android | **Runs on both** | JVM: 3 tests passed. Android: reported passing on a phone. Identical output (T0.2) not compared |
 | A3: Expo 58 works with Kotlin 2.4.10 and OkHttp 5.3.2 | **Partly proven** | Minified release build succeeded and the `.cs3` check was reported passing on a phone. React Native `fetch` result not yet confirmed |
 | A4: A clean checkout builds from pinned versions | **Not tested** | |
@@ -26,9 +26,8 @@ The phone results were reported by the project owner using `dist/nuvstream-phase
 ## Commands
 
 ```bash
-cd engine && ./gradlew test            # offline tests
-cd engine && ./gradlew test -Plive     # includes the internet test
-node scripts/phase0-android.mjs   # device checks, needs an x86_64 or matching APK
+cd modules/engine/tests && ./gradlew test   # JVM tests
+node scripts/phase0-android.mjs             # device checks
 ```
 
 ## Findings

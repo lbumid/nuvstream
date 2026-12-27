@@ -13,11 +13,9 @@ android {
     versionName '0.1.0'
     consumerProguardFiles 'consumer-rules.pro'
   }
-  // The Nuvio runtime is the same source the desktop engine uses.
-  sourceSets.main.java.srcDir file('../../../engine/runtime-nuvio/src/main/kotlin')
 }
 
-// Keep versions in step with engine/gradle/libs.versions.toml.
+// Keep versions in step with modules/engine/tests/gradle/libs.versions.toml.
 dependencies {
   implementation('com.github.recloudstream.cloudstream:library-android:dce18a3020') {
     // NiceHttp names the JVM build, which duplicates the Android build below.
