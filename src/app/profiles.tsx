@@ -3,14 +3,14 @@ import { useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ArrowLeftIcon, CheckIcon, PencilIcon, PlusIcon } from '@/components/icons';
-import { ProfileAvatar } from '@/components/ProfileAvatar';
-import { Button, Chip, Input, Notice } from '@/components/ui';
-import { AVATAR_CATEGORIES, CHARACTER_AVATARS, DEFAULT_AVATAR_ID } from '@/features/profiles/avatars';
-import { MAX_PROFILE_NAME_LENGTH, MAX_PROFILES } from '@/features/profiles/profileStore';
-import type { AvatarCategory, Profile } from '@/features/profiles/types';
-import { useProfiles } from '@/features/profiles/useProfiles';
-import { useColors } from '@/theme';
+import { ArrowLeftIcon, CheckIcon, PencilIcon, PlusIcon } from '@/shared/ui/icons';
+import { ProfileAvatar } from '@/shared/ui/profile-avatar';
+import { Button, Chip, Input, Notice } from '@/shared/ui/controls';
+import { AVATAR_CATEGORIES, CHARACTER_AVATARS, DEFAULT_AVATAR_ID } from '@/shared/services/profiles/avatars';
+import { MAX_PROFILE_NAME_LENGTH, MAX_PROFILES } from '@/shared/services/profiles/profile-store';
+import type { AvatarCategory, Profile } from '@/shared/services/profiles/types';
+import { useProfiles } from '@/shared/services/profiles/use-profiles';
+import { useColors } from '@/shared/theme/index';
 
 export default function ProfilesScreen() {
   const colors = useColors();

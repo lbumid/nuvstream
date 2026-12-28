@@ -1,17 +1,47 @@
-diff --git a/node_modules/expo-video/android/build.gradle b/node_modules/expo-video/android/build.gradle
-index dcbcd7a..24020f6 100644
---- a/node_modules/expo-video/android/build.gradle
-+++ b/node_modules/expo-video/android/build.gradle
-@@ -25,6 +25,9 @@ dependencies {
-   implementation "androidx.media3:media3-exoplayer-hls:${androidxMedia3Version}"
-   implementation "androidx.media3:media3-ui:${androidxMedia3Version}"
-   implementation "androidx.media3:media3-datasource-okhttp:${androidxMedia3Version}"
-+  // Software audio decoders for codecs a device lacks (AC-3, E-AC-3, DTS, TrueHD). GPL-3.0.
-+  // The part before the dash must match androidxMedia3Version.
-+  implementation "io.github.anilbeesetti:nextlib-media3ext:${androidxMedia3Version}-0.11.0"
- 
-   def fragment_version = "1.8.9"
-   implementation "androidx.fragment:fragment:$fragment_version"
+diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoPlayerHooks.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoPlayerHooks.kt
+new file mode 100644
+index 0000000..41692d8
+--- /dev/null
++++ b/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoPlayerHooks.kt
+@@ -0,0 +1,38 @@
++package expo.modules.video
++
++import android.content.Context
++import androidx.media3.common.util.UnstableApi
++import androidx.media3.datasource.DataSource
++import androidx.media3.exoplayer.DefaultRenderersFactory
++import androidx.media3.exoplayer.ExoPlayer
++import androidx.media3.exoplayer.RenderersFactory
++import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
++import androidx.media3.exoplayer.source.MediaSource
++import androidx.media3.ui.PlayerView
++import expo.modules.video.player.VideoPlayer
++import expo.modules.video.records.VideoSource
++
++/** What another native module may change about one player. Everything runs on the main thread, except [renderersFactory]. */
++@UnstableApi
++open class VideoPlayerHook {
++  open fun renderersFactory(context: Context): RenderersFactory =
++    DefaultRenderersFactory(context).forceEnableMediaCodecAsynchronousQueueing().setEnableDecoderFallback(true)
++
++  open fun mediaSourceFactory(context: Context, source: VideoSource, dataSourceFactory: DataSource.Factory): MediaSource.Factory =
++    DefaultMediaSourceFactory(context).setDataSourceFactory(dataSourceFactory)
++
++  open fun onCreated(owner: VideoPlayer, player: ExoPlayer) = Unit
++
++  open fun onViewChanged(view: PlayerView?) = Unit
++
++  /** Called after the player itself has been released. */
++  open fun onReleased() = Unit
++}
++
++@UnstableApi
++object VideoPlayerHooks {
++  @Volatile
++  var factory: (() -> VideoPlayerHook)? = null
++
++  internal fun create(): VideoPlayerHook = factory?.invoke() ?: VideoPlayerHook()
++}
 diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoRequestInterceptors.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoRequestInterceptors.kt
 new file mode 100644
 index 0000000..a507a02
@@ -40,60 +70,113 @@ index 0000000..a507a02
 +  fun get(url: String?): Interceptor? = byUrl[url]
 +}
 diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayer.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
-index 7ccce96..cfb27cc 100644
+index 7ccce96..3b1ca17 100644
 --- a/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
 +++ b/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
-@@ -18,6 +18,11 @@ import androidx.media3.common.Tracks
+@@ -17,7 +17,6 @@ import androidx.media3.common.TrackSelectionParameters
+ import androidx.media3.common.Tracks
  import androidx.media3.common.util.UnstableApi
  import androidx.media3.exoplayer.DecoderReuseEvaluation
- import androidx.media3.exoplayer.DefaultRenderersFactory
-+import androidx.media3.exoplayer.Renderer
-+import androidx.media3.exoplayer.audio.AudioRendererEventListener
-+import androidx.media3.exoplayer.audio.AudioSink
-+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
-+import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegAudioRenderer
+-import androidx.media3.exoplayer.DefaultRenderersFactory
  import androidx.media3.exoplayer.ExoPlayer
  import androidx.media3.exoplayer.analytics.AnalyticsListener
  import androidx.media3.exoplayer.hls.HlsManifest
-@@ -57,11 +62,32 @@ import java.io.FileInputStream
- import java.lang.ref.WeakReference
- import kotlin.time.DurationUnit
- 
-+// Puts FFmpeg ahead of the platform audio decoders. It can't go after them: ExoPlayer hands a whole track
-+// group to one renderer, and an HLS group mixing AAC with AC-3 would go to the platform one, which then
-+// fails on AC-3. NextLib's own factory also replaces the video and subtitle renderers, which we don't want.
-+@UnstableApi
-+private class FfmpegAudioRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
-+  override fun buildAudioRenderers(
-+    context: Context,
-+    extensionRendererMode: Int,
-+    mediaCodecSelector: MediaCodecSelector,
-+    enableDecoderFallback: Boolean,
-+    audioSink: AudioSink,
-+    eventHandler: android.os.Handler,
-+    eventListener: AudioRendererEventListener,
-+    out: java.util.ArrayList<Renderer>
-+  ) {
-+    val first = out.size
-+    super.buildAudioRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, audioSink, eventHandler, eventListener, out)
-+    out.add(first, FfmpegAudioRenderer(eventHandler, eventListener, audioSink))
-+  }
-+}
-+
- // https://developer.android.com/guide/topics/media/media3/getting-started/migration-guide#improvements_in_media3
+@@ -29,6 +28,7 @@ import expo.modules.kotlin.exception.Exceptions
+ import expo.modules.kotlin.sharedobjects.SharedObject
+ import expo.modules.video.IntervalUpdateClock
+ import expo.modules.video.IntervalUpdateEmitter
++import expo.modules.video.VideoPlayerHooks
+ import expo.modules.video.VideoView
+ import expo.modules.video.managers.VideoManager
+ import expo.modules.video.delegates.IgnoreSameSet
+@@ -61,9 +61,8 @@ import kotlin.time.DurationUnit
  @UnstableApi
  class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSource?, playerBuilderOptions: expo.modules.video.records.PlayerBuilderOptions? = null) : AutoCloseable, SharedObject(appContext), IntervalUpdateEmitter {
    // This improves the performance of playing DRM-protected content
 -  private var renderersFactory = DefaultRenderersFactory(context)
-+  private var renderersFactory = FfmpegAudioRenderersFactory(context)
-     .forceEnableMediaCodecAsynchronousQueueing()
-     .setEnableDecoderFallback(true)
+-    .forceEnableMediaCodecAsynchronousQueueing()
+-    .setEnableDecoderFallback(true)
++  private val hook = VideoPlayerHooks.create()
++  private var renderersFactory = hook.renderersFactory(context)
    private val listeners: MutableList<WeakReference<VideoPlayerListener>> = mutableListOf()
+   private val currentVideoViewRef = MutableWeakReference<VideoView?>(null) { new, old ->
+     sendEvent(PlayerEvent.TargetViewChanged(new, old))
+@@ -388,6 +387,7 @@ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSou
+     // ExoPlayer will enable subtitles automatically at the start, we want them disabled by default
+     appContext.mainQueue.launch {
+       subtitles.setSubtitlesEnabled(false)
++      hook.onCreated(this@VideoPlayer, player)
+     }
+   }
+ 
+@@ -417,6 +417,7 @@ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSou
+       player.removeListener(playerListener)
+       player.removeAnalyticsListener(analyticsListener)
+       player.release()
++      hook.onReleased()
+     }
+     uncommittedSource = null
+     commitedSource = null
+@@ -435,11 +436,13 @@ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSou
+       throw IllegalStateException("The player has been notified of disconnection from the player view, even though it's still connected.")
+     }
+     currentVideoView = null
++    hook.onViewChanged(null)
+   }
+ 
+   fun changeVideoView(videoView: VideoView?) {
+     PlayerView.switchTargetView(player, currentVideoView?.playerView, videoView?.playerView)
+     currentVideoView = videoView
++    hook.onViewChanged(videoView?.playerView)
+   }
+ 
+   fun prepare() {
+@@ -447,7 +450,7 @@ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSou
+     currentVideoTrack = null
+ 
+     val newSource = uncommittedSource
+-    val mediaSource = newSource?.toMediaSource(context)
++    val mediaSource = newSource?.toMediaSource(context, hook)
+ 
+     mediaSource?.let {
+       player.setMediaSource(it)
+diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/records/VideoSource.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/records/VideoSource.kt
+index b0bfb49..cdbcb14 100644
+--- a/node_modules/expo-video/android/src/main/java/expo/modules/video/records/VideoSource.kt
++++ b/node_modules/expo-video/android/src/main/java/expo/modules/video/records/VideoSource.kt
+@@ -15,6 +15,7 @@ import androidx.media3.exoplayer.source.MediaSource
+ import expo.modules.kotlin.records.Field
+ import expo.modules.kotlin.records.Record
+ import expo.modules.video.UnsupportedDRMTypeException
++import expo.modules.video.VideoPlayerHook
+ import expo.modules.video.buildExpoVideoMediaSource
+ import expo.modules.video.enums.ContentType
+ import java.io.Serializable
+@@ -44,9 +45,9 @@ class VideoSource(
+       "ContentType:${this.contentType.value}"
+   }
+ 
+-  fun toMediaSource(context: Context): MediaSource? {
++  fun toMediaSource(context: Context, hook: VideoPlayerHook = VideoPlayerHook()): MediaSource? {
+     this.uri ?: return null
+-    return buildExpoVideoMediaSource(context, this)
++    return buildExpoVideoMediaSource(context, this, hook)
+   }
+ 
+   fun toMediaItem(context: Context) = MediaItem
 diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
-index 0f1207c..3a279e9 100644
+index 0f1207c..c1b05b9 100644
 --- a/node_modules/expo-video/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
 +++ b/node_modules/expo-video/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
-@@ -44,6 +44,7 @@ fun buildOkHttpDataSourceFactory(
+@@ -9,7 +9,6 @@ import androidx.media3.datasource.DataSource
+ import androidx.media3.datasource.DefaultDataSource
+ import androidx.media3.datasource.cache.CacheDataSource
+ import androidx.media3.datasource.okhttp.OkHttpDataSource
+-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+ import androidx.media3.exoplayer.source.MediaSource
+ import expo.modules.video.cache.CachePolicy
+ import expo.modules.video.cache.CacheVariantIndex
+@@ -44,6 +43,7 @@ fun buildOkHttpDataSourceFactory(
    cacheStorageKey: String? = null
  ): OkHttpDataSource.Factory {
    val clientBuilder = OkHttpClient.Builder()
@@ -101,3 +184,36 @@ index 0f1207c..3a279e9 100644
    if (videoSource.useCaching) {
      clientBuilder.addNetworkInterceptor(buildCacheVariantRecorder(context, videoSource, cacheStorageKey))
    }
+@@ -176,10 +176,12 @@ private fun evictCacheEntry(url: String, storageKey: String) {
+ @OptIn(UnstableApi::class)
+ fun buildMediaSourceFactory(
+   context: Context,
++  videoSource: VideoSource,
++  hook: VideoPlayerHook,
+   dataSourceFactory: DataSource.Factory,
+   fallbackOnTransportError: Boolean = false
+ ): MediaSource.Factory {
+-  val factory = DefaultMediaSourceFactory(context).setDataSourceFactory(dataSourceFactory)
++  val factory = hook.mediaSourceFactory(context, videoSource, dataSourceFactory)
+   if (fallbackOnTransportError) {
+     factory.setLoadErrorHandlingPolicy(TransportFallbackLoadErrorHandlingPolicy())
+   }
+@@ -189,7 +191,8 @@ fun buildMediaSourceFactory(
+ @OptIn(UnstableApi::class)
+ fun buildExpoVideoMediaSource(
+   context: Context,
+-  videoSource: VideoSource
++  videoSource: VideoSource,
++  hook: VideoPlayerHook
+ ): MediaSource {
+   val dataSourceFactory = if (videoSource.useCaching) {
+     buildCacheDataSourceFactory(context, videoSource)
+@@ -200,6 +203,8 @@ fun buildExpoVideoMediaSource(
+   // Let a rendition that cannot be reached fall back to another one instead of failing playback.
+   val mediaSourceFactory = buildMediaSourceFactory(
+     context,
++    videoSource,
++    hook,
+     dataSourceFactory,
+     fallbackOnTransportError = videoSource.useCaching
+   )

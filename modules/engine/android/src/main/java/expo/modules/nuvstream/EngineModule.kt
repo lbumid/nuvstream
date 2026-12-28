@@ -27,6 +27,14 @@ import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.nuvstream.player.AudioOutput
+import expo.modules.nuvstream.player.ExoPlayerHook
+import expo.modules.nuvstream.player.MpvPlayer
+import expo.modules.nuvstream.player.MpvSource
+import expo.modules.nuvstream.player.MpvView
+import expo.modules.nuvstream.player.PlayerOptions
+import expo.modules.nuvstream.player.PlayerOptionsRecord
+import expo.modules.video.VideoPlayerHooks
 import expo.modules.video.VideoRequestInterceptors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,11 +57,16 @@ import kotlin.math.roundToInt
  * - Running/test-loading Nuvio JS plugins via QuickJS
  * - Marking plugin files read-only inside app-private storage (Android 14+ DEX rule)
  * - Giving extensions' network interceptors to the video player
+ * - Sound, subtitle and decryption features of the video player, and the MPV player
  * - Keeping the app alive while downloads run
  * - Opening Android's installer for app updates
  * - Recording uncaught native/Kotlin crashes for safe mode (2 crashes within 60s)
  */
 class EngineModule : Module() {
+  private val audioOutput by lazy {
+    AudioOutput(appContext.reactContext ?: throw Exceptions.ReactContextLost()) { sendEvent("onAudioOutputChange", mapOf("output" to it)) }
+  }
+
   /** Passes the download notifications' buttons on to TypeScript, which runs the downloads. */
   private val downloadActions = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -66,10 +79,11 @@ class EngineModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("NuvstreamEngine")
 
-    Events("onDownloadAction")
+    Events("onDownloadAction", "onAudioOutputChange")
 
     OnCreate {
       installCrashHandler()
+      VideoPlayerHooks.factory = ::ExoPlayerHook
       appContext.reactContext?.let {
         ContextCompat.registerReceiver(
           it,
@@ -80,7 +94,67 @@ class EngineModule : Module() {
       }
     }
 
+    OnActivityEntersBackground { MpvPlayer.pauseActive() }
+
+    OnStartObserving("onAudioOutputChange") { audioOutput.start() }
+    OnStopObserving("onAudioOutputChange") { audioOutput.stop() }
+
+    Function("getAudioOutput") { audioOutput.key() }
+
+    Function("setPlayerOptions") { options: PlayerOptionsRecord ->
+      PlayerOptions.set(options)
+      ExoPlayerHook.optionsChanged()
+      MpvPlayer.optionsChanged()
+    }
+
+    Function("setClearKeys") { url: String, keys: String? ->
+      if (keys == null) PlayerOptions.clearKeys.remove(url) else PlayerOptions.clearKeys[url] = keys
+      Unit
+    }
+
+    Function("getPlayerErrorCode") { PlayerOptions.errorCode }
+
+    Function("getEmbeddedCueTimes") { ExoPlayerHook.cueTimes() }
+
+    Function("setStyledSubtitle") { text: String? -> ExoPlayerHook.setStyledSubtitle(text) }
+
+    Class(MpvPlayer::class) {
+      Constructor { MpvPlayer(appContext.reactContext ?: throw Exceptions.ReactContextLost(), appContext) }
+
+      Property("status") { player: MpvPlayer -> player.status }
+      Property("playing") { player: MpvPlayer -> player.playing }
+      Property("duration") { player: MpvPlayer -> player.duration }
+      Property("bufferedPosition") { player: MpvPlayer -> player.buffered }
+      Property("videoTrack") { player: MpvPlayer -> player.videoTrack }
+      Property("availableAudioTracks") { player: MpvPlayer -> player.audioTracks }
+      Property("availableSubtitleTracks") { player: MpvPlayer -> player.subtitleTracks }
+      Property("currentTime")
+        .get { player: MpvPlayer -> player.position }
+        .set { player: MpvPlayer, seconds: Double -> player.seekTo(seconds) }
+      Property("playbackRate")
+        .get { player: MpvPlayer -> player.rate }
+        .set { player: MpvPlayer, rate: Double -> player.setRate(rate) }
+      Property("audioTrack")
+        .get { player: MpvPlayer -> player.audioTrack }
+        .set { player: MpvPlayer, track: Map<String, Any?>? -> player.selectAudio(track?.get("id") as? String) }
+      Property("subtitleTrack")
+        .get { player: MpvPlayer -> player.subtitleTrack }
+        .set { player: MpvPlayer, track: Map<String, Any?>? -> player.selectSubtitle(track?.get("id") as? String) }
+
+      Function("load") { player: MpvPlayer, source: MpvSource? -> player.load(source) }
+      Function("play") { player: MpvPlayer -> player.play() }
+      Function("pause") { player: MpvPlayer -> player.pause() }
+      Function("seekBy") { player: MpvPlayer, seconds: Double -> player.seekTo(player.position + seconds) }
+      Function("setStyledSubtitle") { player: MpvPlayer, text: String? -> player.setStyledSubtitle(text) }
+    }
+
+    View(MpvView::class) {
+      Prop("player") { view: MpvView, player: MpvPlayer? -> view.player = player }
+      Prop("contentFit") { view: MpvView, fit: String -> view.fit = fit }
+    }
+
     OnDestroy {
+      VideoPlayerHooks.factory = null
       appContext.reactContext?.let {
         runCatching { it.unregisterReceiver(downloadActions) }
         DownloadNotifications.dismissAll(it)
@@ -253,7 +327,9 @@ class EngineModule : Module() {
                 .put("quality", link.quality)
                 .put("type", link.type.name)
                 .put("headers", headers)
-                .put("drm", link is DrmExtractorLink),
+                .put("drm", link is DrmExtractorLink)
+                .put("kid", (link as? DrmExtractorLink)?.kid)
+                .put("key", (link as? DrmExtractorLink)?.key),
             )
           }
 

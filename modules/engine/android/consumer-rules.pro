@@ -15,6 +15,13 @@
 # QuickJS calls these from native code.
 -keep class com.dokar.quickjs.** { *; }
 
+# Native code calls these by name.
+-keep class com.nuvio.tv.libass.** { *; }
+-keep class is.xyz.mpv.** { *; }
+-keep class androidx.media3.decoder.** { *; }
+# The libass extractor reads these private fields by reflection.
+-keepclassmembers class androidx.media3.extractor.mkv.MatroskaExtractor { *; }
+
 # Desktop Java classes that Android does not have.
 -dontwarn java.beans.**
 -dontwarn javax.script.**

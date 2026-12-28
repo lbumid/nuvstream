@@ -1,0 +1,23 @@
+import { Pressable, Text, View } from 'react-native';
+
+type Props = {
+  title: string;
+  action?: { label: string; onPress: () => void };
+  className?: string;
+};
+
+/** The one heading style for a section of a content page. */
+export function SectionHeader({ title, action, className = 'mb-3.5' }: Props) {
+  return (
+    <View className={`flex-row items-center justify-between ${className}`}>
+      <Text className="flex-1 font-t3-bold text-lg text-foreground" numberOfLines={1}>
+        {title}
+      </Text>
+      {action ? (
+        <Pressable onPress={action.onPress} hitSlop={8} className="px-1 py-0.5 active:opacity-70">
+          <Text className="font-t3-medium text-sm text-primary-text">{action.label}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}

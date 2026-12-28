@@ -2,16 +2,16 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 
-import { CircleCheckIcon } from '@/components/icons';
-import { DownloadProgress } from '@/components/DownloadProgress';
-import { Screen } from '@/components/Screen';
-import { Button, EmptyState, Notice } from '@/components/ui';
-import { formatBytes, groupDownloads } from '@/features/downloads/library';
-import { getDownloadManager, saveToPhone } from '@/features/downloads/platform';
-import { playDownload } from '@/features/downloads/playDownload';
-import type { DownloadRecord } from '@/features/downloads/types';
-import { useDownloads } from '@/features/downloads/useDownloads';
-import { useColors } from '@/theme';
+import { CircleCheckIcon } from '@/shared/ui/icons';
+import { DownloadProgress } from '@/shared/ui/download-progress';
+import { Screen } from '@/shared/ui/screen';
+import { Button, EmptyState, Notice } from '@/shared/ui/controls';
+import { formatBytes, groupDownloads } from '@/shared/services/downloads/library';
+import { getDownloadManager, saveToPhone } from '@/shared/services/downloads/platform';
+import { playDownload } from '@/shared/services/downloads/play-download';
+import type { DownloadRecord } from '@/shared/services/downloads/types';
+import { useDownloads } from '@/shared/services/downloads/use-downloads';
+import { useColors } from '@/shared/theme/index';
 
 /** The files of one movie or series. Tap to play, pause or resume; long-press to select several. */
 export default function LibraryScreen() {

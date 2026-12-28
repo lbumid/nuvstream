@@ -1,8 +1,8 @@
 import { Text, View } from 'react-native';
 
-import { ListSection, SettingsPage } from '@/components/list';
-import { Screen } from '@/components/Screen';
-import { DISCLAIMER, TMDB_NOTICE } from '@/features/legal/disclaimer';
+import { ListSection, SettingsPage } from '@/shared/ui/list';
+import { Screen } from '@/shared/ui/screen';
+import { DISCLAIMER, TMDB_NOTICE } from '@/shared/services/legal/disclaimer';
 
 const T3_NOTICE = 'Theme, headers and settings design from T3 Code (MIT License, © 2026 T3 Tools Inc.).';
 

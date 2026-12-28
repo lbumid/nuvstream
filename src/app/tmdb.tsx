@@ -2,11 +2,12 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
-import { ListSection, SettingsPage } from '@/components/list';
-import { Screen } from '@/components/Screen';
-import { Button, Input, Notice } from '@/components/ui';
-import { getPluginManager } from '@/features/plugins/platform';
-import { getTmdbApiKey, setTmdbApiKey } from '@/features/sources/pluginSettings';
+import { ListSection, SettingsPage } from '@/shared/ui/list';
+import { Screen } from '@/shared/ui/screen';
+import { Button, Input, Notice } from '@/shared/ui/controls';
+import { queryClient } from '@/shared/query/client';
+import { getPluginManager } from '@/shared/services/plugins/platform';
+import { getTmdbApiKey, setTmdbApiKey } from '@/shared/services/sources/plugin-settings';
 
 export default function TmdbScreen() {
   const [key, setKey] = useState('');
@@ -20,6 +21,8 @@ export default function TmdbScreen() {
 
   const save = async () => {
     setTmdbApiKey((await getPluginManager()).store, key);
+    // Pages fetched with the old key, or failed for lack of one, are asked for again.
+    void queryClient.resetQueries();
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   };

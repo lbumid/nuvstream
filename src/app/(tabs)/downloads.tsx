@@ -2,16 +2,16 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, FlatList, Image, Pressable, Text, View } from 'react-native';
 
-import { CheckIcon, ChevronRightIcon } from '@/components/icons';
-import { DownloadProgress, ProgressBar } from '@/components/DownloadProgress';
-import { Screen } from '@/components/Screen';
-import { toast } from '@/components/toast';
-import { Button, EmptyState } from '@/components/ui';
-import { formatBytes, groupDownloads, type LibraryGroup } from '@/features/downloads/library';
-import { getDownloadManager, getFreeSpace } from '@/features/downloads/platform';
-import { overallProgress } from '@/features/downloads/progress';
-import { useDownloads } from '@/features/downloads/useDownloads';
-import { useColors } from '@/theme';
+import { CheckIcon, ChevronRightIcon } from '@/shared/ui/icons';
+import { DownloadProgress, ProgressBar } from '@/shared/ui/download-progress';
+import { Screen } from '@/shared/ui/screen';
+import { toast } from '@/shared/ui/toast';
+import { Button, EmptyState } from '@/shared/ui/controls';
+import { formatBytes, groupDownloads, type LibraryGroup } from '@/shared/services/downloads/library';
+import { getDownloadManager, getFreeSpace } from '@/shared/services/downloads/platform';
+import { overallProgress } from '@/shared/services/downloads/progress';
+import { useDownloads } from '@/shared/services/downloads/use-downloads';
+import { useColors } from '@/shared/theme/index';
 
 function summary(group: LibraryGroup): string {
   // A single file's state is shown with its progress bar.

@@ -2,17 +2,17 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 
-import { CheckIcon, XIcon } from '@/components/icons';
-import { Screen } from '@/components/Screen';
-import { ThemedSwitch } from '@/components/ThemedSwitch';
-import { Button, EmptyState, Notice } from '@/components/ui';
-import { toast } from '@/components/toast';
-import { recordErrorReport, sendReportToAiAgent } from '@/features/errorReports/platform';
-import { createPlaybackSession } from '@/features/player/playbackSession';
-import { setPendingPlaybackSession } from '@/features/player/sessionBridge';
-import { usePluginManager } from '@/features/plugins/usePluginManager';
-import { runProviderTest, testSummary, useProviderTests } from '@/features/providers/testStore';
-import { useColors } from '@/theme';
+import { CheckIcon, XIcon } from '@/shared/ui/icons';
+import { Screen } from '@/shared/ui/screen';
+import { ThemedSwitch } from '@/shared/ui/themed-switch';
+import { Button, EmptyState, Notice } from '@/shared/ui/controls';
+import { toast } from '@/shared/ui/toast';
+import { recordErrorReport, sendReportToAiAgent } from '@/shared/services/errorReports/platform';
+import { createPlaybackSession } from '@/shared/services/player/playback-session';
+import { setPendingPlaybackSession } from '@/shared/services/player/session-bridge';
+import { usePluginManager } from '@/shared/services/plugins/use-plugin-manager';
+import { runProviderTest, testSummary, useProviderTests } from '@/shared/services/providers/test-store';
+import { useColors } from '@/shared/theme/index';
 
 /** One provider: its switch, a test that runs it for real, and everything else done to it. */
 export default function ProviderScreen() {

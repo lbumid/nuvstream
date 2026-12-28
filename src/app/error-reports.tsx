@@ -3,10 +3,10 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 
-import { Screen } from '@/components/Screen';
-import { Button, Chip, EmptyState, Input, Notice } from '@/components/ui';
-import { formatErrorReportForAiAgent } from '@/features/errorReports/formatForAiAgent';
-import { normalizeGithubRepo } from '@/features/errorReports/githubIssues';
+import { Screen } from '@/shared/ui/screen';
+import { Button, Chip, EmptyState, Input, Notice } from '@/shared/ui/controls';
+import { formatErrorReportForAiAgent } from '@/shared/services/errorReports/format-for-ai-agent';
+import { normalizeGithubRepo } from '@/shared/services/errorReports/github-issues';
 import {
   errorReportStore,
   getErrorReportConfig,
@@ -14,8 +14,8 @@ import {
   sendBatchToAiAgent,
   sendReportToAiAgent,
   useErrorReports,
-} from '@/features/errorReports/platform';
-import type { ErrorCategory, ErrorReport } from '@/features/errorReports/types';
+} from '@/shared/services/errorReports/platform';
+import type { ErrorCategory, ErrorReport } from '@/shared/services/errorReports/types';
 
 const CATEGORY_FILTERS: [ErrorCategory | 'all', string][] = [
   ['all', 'All'],

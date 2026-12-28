@@ -3,9 +3,9 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { ListRow, ListSection, ListToggleRow, SettingsPage } from '@/components/list';
-import { Screen } from '@/components/Screen';
-import { Button, Input, Notice } from '@/components/ui';
+import { ListRow, ListSection, ListToggleRow, SettingsPage } from '@/shared/ui/list';
+import { Screen } from '@/shared/ui/screen';
+import { Button, Input, Notice } from '@/shared/ui/controls';
 import {
   hasEnvClientId,
   pollDeviceSignIn,
@@ -16,8 +16,8 @@ import {
   syncPlaybackNow,
   toggleServiceEnabled,
   useSyncState,
-} from '@/features/sync/service';
-import type { DeviceCodeChallenge, ServiceSettings, SyncService } from '@/features/sync/types';
+} from '@/shared/services/sync/service';
+import type { DeviceCodeChallenge, ServiceSettings, SyncService } from '@/shared/services/sync/types';
 
 function formatTimestamp(ms: number | null): string {
   if (!ms) return 'Never synced';

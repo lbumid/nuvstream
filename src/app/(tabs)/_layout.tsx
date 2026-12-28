@@ -1,11 +1,12 @@
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import type { ImageSourcePropType } from 'react-native';
 
-import { type TabName, useAppTheme, useColors, useTypography } from '@/theme';
+import { type TabName, useAppTheme, useColors, useTypography } from '@/shared/theme/index';
 
 // Lucide icons drawn to PNG, as the native bar takes images rather than views.
 const TABS: Record<TabName | 'settings', [string, ImageSourcePropType]> = {
   index: ['Home', require('../../../assets/tabs/home.png')],
+  search: ['Search', require('../../../assets/tabs/search.png')],
   downloads: ['Downloads', require('../../../assets/tabs/downloads.png')],
   extensions: ['Extensions', require('../../../assets/tabs/extensions.png')],
   settings: ['Settings', require('../../../assets/tabs/settings.png')],

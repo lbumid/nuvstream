@@ -1,0 +1,72 @@
+import { Image } from 'expo-image';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+
+import { PlayIcon } from '@/shared/ui/icons';
+import { routes } from '@/shared/navigation/routes';
+import { listContinueWatching, percentWatched, type WatchProgress } from '@/shared/services/library/watch-progress.repository';
+import { getDatabase } from '@/shared/services/plugins/platform';
+import { PosterRow } from '@/shared/ui/poster-row';
+import { SectionHeader } from '@/shared/ui/section-header';
+import { useColors } from '@/shared/theme/index';
+
+/** The details page the entry came from, or null when there is none to return to. */
+function pageOf(item: WatchProgress) {
+  const tmdb = /^tmdb:(movie|tv):(\d+)$/.exec(item.mediaKey);
+  if (tmdb) return routes.details(tmdb[1] === 'tv' ? 'tv' : 'movie', Number(tmdb[2]));
+  return item.pluginId && item.pageUrl ? routes.extensionDetails(item.pluginId, item.pageUrl, item.title) : null;
+}
+
+export function ContinueWatchingSection() {
+  const colors = useColors();
+  const [items, setItems] = useState<WatchProgress[]>([]);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void getDatabase().then((db) => active && setItems(listContinueWatching(db)));
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
+
+  const shown = items.filter(pageOf);
+  if (shown.length === 0) return null;
+
+  return (
+    <View className="mb-2 mt-3">
+      <View className="px-4">
+        <SectionHeader title="Continue Watching" className="mb-3" />
+      </View>
+      <PosterRow padded>
+        {shown.map((item) => (
+          <Pressable
+            key={item.mediaKey}
+            onPress={() => router.push(pageOf(item)!)}
+            accessibilityRole="button"
+            accessibilityLabel={`Continue ${item.title}`}
+            className="w-[270px] flex-row rounded-[14px] border border-border bg-card p-2.5 active:opacity-85"
+          >
+            <View className="h-[78px] w-[60px] overflow-hidden rounded-lg bg-grouped-card">
+              {item.posterUrl ? <Image source={item.posterUrl} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : null}
+            </View>
+            <View className="flex-1 justify-center pl-3">
+              <Text numberOfLines={1} className="mb-0.5 font-t3-bold text-[15px] text-foreground">
+                {item.title}
+              </Text>
+              <Text numberOfLines={1} className="font-t3-regular text-[13px] text-foreground-muted">
+                {item.episodeLine ?? 'Movie'}
+              </Text>
+              <View className="mt-2.5 h-[3px] overflow-hidden rounded-full bg-grouped-card">
+                <View className="h-full bg-primary" style={{ width: `${percentWatched(item)}%` }} />
+              </View>
+              <Text className="mt-1 font-t3-regular text-[11px] text-foreground-muted">{percentWatched(item)}% watched</Text>
+            </View>
+          </Pressable>
+        ))}
+      </PosterRow>
+    </View>
+  );
+}

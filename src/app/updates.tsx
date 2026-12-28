@@ -1,8 +1,8 @@
 import { View } from 'react-native';
 
-import { UpdatesSection } from '@/components/AppUpdate';
-import { ListSection, SettingsPage } from '@/components/list';
-import { Screen } from '@/components/Screen';
+import { UpdatesSection } from '@/shared/ui/app-update';
+import { ListSection, SettingsPage } from '@/shared/ui/list';
+import { Screen } from '@/shared/ui/screen';
 
 export default function UpdatesScreen() {
   return (
