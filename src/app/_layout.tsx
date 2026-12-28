@@ -4,16 +4,17 @@ import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold, useFonts } from '@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { useColorScheme } from 'react-native';
 
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { getDownloadManager } from '@/features/downloads/platform';
+import { installGlobalErrorHandlers } from '@/features/errorReports/platform';
 import { getPluginManager } from '@/features/plugins/platform';
 import { startUpdater } from '@/features/updates/updater';
-import { fonts, useColors } from '@/theme';
+import { AppThemeProvider, useAppTheme, useColors } from '@/theme';
+
+installGlobalErrorHandlers();
 
 export default function RootLayout() {
-  const colors = useColors();
-  const base = useColorScheme() === 'dark' ? DarkTheme : DefaultTheme;
   const [fontsLoaded, fontError] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_700Bold });
   // Creating the manager continues downloads that were cut off when the app stopped.
   useEffect(() => {
@@ -28,6 +29,17 @@ export default function RootLayout() {
   if (!fontsLoaded && !fontError) return null;
 
   return (
+    <AppThemeProvider>
+      <Navigation />
+    </AppThemeProvider>
+  );
+}
+
+function Navigation() {
+  const colors = useColors();
+  const { appearance } = useAppTheme();
+  const base = appearance === 'dark' ? DarkTheme : DefaultTheme;
+  return (
     <ThemeProvider
       value={{
         ...base,
@@ -41,23 +53,14 @@ export default function RootLayout() {
         },
       }}
     >
-      <StatusBar style="auto" />
-      <Stack
-        screenOptions={{
-          headerTitle: 'Nuvstream',
-          headerTitleStyle: { fontFamily: fonts.bold },
-          headerShadowVisible: false,
-        }}
-      >
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="details" options={{ headerTitle: 'Details' }} />
-      <Stack.Screen name="library" options={{ headerTitle: 'Downloads' }} />
-      <Stack.Screen name="browse" options={{ headerTitle: 'Browse' }} />
-      <Stack.Screen name="provider" options={{ headerTitle: 'Provider' }} />
-      <Stack.Screen name="plugin-settings" options={{ headerTitle: 'Plugin settings' }} />
-      <Stack.Screen name="player" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
-      <Stack.Screen name="phase0" options={{ headerTitle: 'Phase 0 Diagnostics' }} />
-      </Stack>
+      <StatusBar style={appearance === 'dark' ? 'light' : 'dark'} />
+      <ErrorBoundary>
+        {/* Screens draw their own header (components/Screen). */}
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="player" options={{ presentation: 'fullScreenModal' }} />
+        </Stack>
+      </ErrorBoundary>
     </ThemeProvider>
   );
 }

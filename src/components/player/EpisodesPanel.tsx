@@ -5,6 +5,7 @@ import { findSources, listEpisodes } from '@/features/player/episodes';
 import { type EpisodeItem, episodeLine, type SeriesContext } from '@/features/player/series';
 import type { StreamSource } from '@/features/sources/types';
 
+import { ArrowLeftIcon, XIcon } from '../icons';
 import { IconButton } from './parts';
 
 /** Seasons and episodes of the show, then the sources of the one picked. */
@@ -60,7 +61,7 @@ export function EpisodesPanel(props: {
         <View className="flex-row items-center">
           {picked ? (
             <IconButton
-              icon="arrow-back"
+              icon={ArrowLeftIcon}
               label="Back to episodes"
               onPress={() => {
                 search.current?.abort();
@@ -71,7 +72,7 @@ export function EpisodesPanel(props: {
           <Text className="flex-1 font-t3-bold text-lg text-white" numberOfLines={1}>
             {picked ? episodeLine(picked) : 'Episodes'}
           </Text>
-          <IconButton icon="close" label="Close" onPress={props.onClose} />
+          <IconButton icon={XIcon} label="Close" onPress={props.onClose} />
         </View>
 
         {!picked && series.kind === 'tmdb' && series.seasons.length > 1 ? (

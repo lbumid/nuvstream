@@ -1,6 +1,6 @@
 import BottomSheet, { BottomSheetScrollView } from '@expo/ui/community/bottom-sheet';
 import { useState } from 'react';
-import { Switch, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { useDownloads } from '@/features/downloads/useDownloads';
 import type { AppUpdate } from '@/features/updates/releases';
@@ -16,6 +16,7 @@ import {
 } from '@/features/updates/updater';
 import { useColors } from '@/theme';
 
+import { ThemedSwitch } from './ThemedSwitch';
 import { Button, Notice, SegmentedControl } from './ui';
 
 function UpdateSheet({ update, onClose }: { update: AppUpdate; onClose: () => void }) {
@@ -72,7 +73,6 @@ export function UpdateCard() {
 
 /** The version, channel and update check in Settings. */
 export function UpdatesSection() {
-  const colors = useColors();
   const { settings, checking, error } = useUpdater();
   const [open, setOpen] = useState(false);
 
@@ -103,11 +103,9 @@ export function UpdatesSection() {
       </Text>
       <View className="flex-row items-center gap-3">
         <Text className="flex-1 font-t3-medium text-base text-foreground">Check automatically</Text>
-        <Switch
+        <ThemedSwitch
           value={settings.autoCheck}
           accessibilityLabel="Check for app updates automatically"
-          trackColor={{ true: colors.primary }}
-          thumbColor="#ffffff"
           onValueChange={(value) => void setAutoCheck(value)}
         />
       </View>

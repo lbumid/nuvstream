@@ -1,8 +1,9 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, ScrollView, Text, View } from 'react-native';
 
 import { MediaCard } from '@/components/MediaCard';
+import { Screen } from '@/components/Screen';
 import { Button, Input } from '@/components/ui';
 import { useColors } from '@/theme';
 import { getPluginManager } from '@/features/plugins/platform';
@@ -59,8 +60,7 @@ export default function BrowseScreen() {
   };
 
   return (
-    <View className="flex-1 bg-screen">
-      <Stack.Screen options={{ headerTitle: selected?.name ?? 'Browse' }} />
+    <Screen title={selected?.name ?? 'Browse'}>
           {selected ? (
             <View className="flex-row items-center gap-2 border-b border-border px-4 py-2.5">
               <Input
@@ -83,8 +83,8 @@ export default function BrowseScreen() {
                 <Text className="font-t3-regular mt-3 text-sm text-foreground-muted">Loading {selected?.name}…</Text>
               </View>
             ) : error ? (
-              <View className="m-4 rounded-2xl border border-red-200 bg-red-50 p-4">
-                <Text className="font-t3-regular text-sm text-red-800">{error}</Text>
+              <View className="m-4 rounded-2xl border border-danger-border bg-danger p-4">
+                <Text className="font-t3-regular text-sm text-danger-foreground">{error}</Text>
               </View>
             ) : sections.length === 0 ? (
               <View className="items-center py-16">
@@ -125,6 +125,6 @@ export default function BrowseScreen() {
               ))
             )}
           </ScrollView>
-    </View>
+    </Screen>
   );
 }

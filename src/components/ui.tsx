@@ -1,7 +1,8 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Pressable, Text, TextInput, type TextInputProps, View } from 'react-native';
 
 import { useColors } from '@/theme';
+
+import { SearchIcon } from './icons';
 
 type ButtonProps = {
   label: string;
@@ -86,7 +87,7 @@ export function Input({ className = '', ...props }: TextInputProps) {
       autoCapitalize="none"
       autoCorrect={false}
       {...props}
-      className={`rounded-full border border-input-border bg-input px-4 py-2.5 font-t3-regular text-base text-foreground ${className}`}
+      className={`min-h-13.5 rounded-2xl border border-input-border bg-input px-3.5 py-3 font-t3-regular text-base text-foreground ${className}`}
     />
   );
 }
@@ -95,7 +96,7 @@ export function SearchField(props: TextInputProps) {
   const colors = useColors();
   return (
     <View className="flex-row items-center gap-2 rounded-full border border-input-border bg-input px-4">
-      <MaterialIcons name="search" size={20} color={colors.muted} />
+      <SearchIcon size={18} color={colors.muted} />
       <TextInput
         placeholderTextColor={colors.muted}
         returnKeyType="search"

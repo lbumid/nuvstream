@@ -1,7 +1,7 @@
 import engine from '@engine';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Switch, Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 
 import { getPluginManager } from '@/features/plugins/platform';
 import {
@@ -11,8 +11,7 @@ import {
   getTorrentSettings,
   saveTorrentSettings,
 } from '@/features/torrent/settings';
-import { useColors } from '@/theme';
-
+import { ListSection, ListToggleRow } from './list';
 import { Button, Chip, Notice } from './ui';
 
 const PROFILES = [['soft', 'Soft'], ['balanced', 'Balanced'], ['fast', 'Fast']] as const;
@@ -39,7 +38,6 @@ function Choices<T extends string | number>(props: {
 
 /** Torrent streaming settings. */
 export function P2pSection() {
-  const colors = useColors();
   const [settings, setSettings] = useState<TorrentSettings>(DEFAULT_TORRENT_SETTINGS);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -72,35 +70,25 @@ export function P2pSection() {
     }
   };
 
-  const row = (label: string, value: boolean, onChange: (value: boolean) => void) => (
-    <View className="flex-row items-center gap-3">
-      <Text className="flex-1 font-t3-medium text-base text-foreground">{label}</Text>
-      <Switch
-        value={value}
-        accessibilityLabel={label}
-        trackColor={{ true: colors.primary }}
-        thumbColor="#ffffff"
-        onValueChange={onChange}
-      />
-    </View>
-  );
-
   return (
-    <View className="gap-3">
-      {row('Torrent streaming', settings.enabled, toggle)}
-      <Text className="font-t3-regular text-sm text-foreground-muted">
-        Plays magnet and torrent sources. Other peers can see your IP address.
-      </Text>
+    <>
+      <ListSection footer="Plays magnet and torrent sources. Other peers can see your IP address.">
+        <ListToggleRow label="Torrent streaming" value={settings.enabled} onValueChange={toggle} />
+      </ListSection>
       {settings.enabled ? (
         <>
-          <Choices label="Upload limit" options={UPLOADS} value={settings.uploadLimit} onChange={(uploadLimit) => void change({ uploadLimit })} />
-          <Choices label="Torrent profile" options={PROFILES} value={settings.profile} onChange={(profile) => void change({ profile })} />
-          <Choices label="Cache size" options={CACHES} value={settings.cache} onChange={(cache) => void change({ cache })} />
-          {row('Hide torrent stats', settings.hideStats, (hideStats) => void change({ hideStats }))}
+          <ListSection>
+            <View className="gap-4 p-4">
+              <Choices label="Upload limit" options={UPLOADS} value={settings.uploadLimit} onChange={(uploadLimit) => void change({ uploadLimit })} />
+              <Choices label="Torrent profile" options={PROFILES} value={settings.profile} onChange={(profile) => void change({ profile })} />
+              <Choices label="Cache size" options={CACHES} value={settings.cache} onChange={(cache) => void change({ cache })} />
+            </View>
+            <ListToggleRow label="Hide torrent stats" value={settings.hideStats} onValueChange={(hideStats) => void change({ hideStats })} />
+          </ListSection>
           <Button label="Clear torrent cache" variant="secondary" onPress={() => void clear()} />
           {notice ? <Notice text={notice} tone="info" /> : null}
         </>
       ) : null}
-    </View>
+    </>
   );
 }

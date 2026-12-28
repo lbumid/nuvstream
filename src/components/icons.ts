@@ -1,0 +1,47 @@
+// Every Lucide icon the app draws. Imported one by one so the bundle only carries these.
+import type { LucideIcon } from 'lucide-react-native';
+
+export type Icon = LucideIcon;
+
+export { default as ArrowDownIcon } from 'lucide-react-native/icons/arrow-down';
+export { default as ArrowLeftIcon } from 'lucide-react-native/icons/arrow-left';
+export { default as ArrowUpDownIcon } from 'lucide-react-native/icons/arrow-up-down';
+export { default as ArrowUpIcon } from 'lucide-react-native/icons/arrow-up';
+export { default as AudioLinesIcon } from 'lucide-react-native/icons/audio-lines';
+export { default as BookmarkIcon } from 'lucide-react-native/icons/bookmark';
+export { default as CheckIcon } from 'lucide-react-native/icons/check';
+export { default as ChevronRightIcon } from 'lucide-react-native/icons/chevron-right';
+export { default as CircleAlertIcon } from 'lucide-react-native/icons/circle-alert';
+export { default as CircleCheckIcon } from 'lucide-react-native/icons/circle-check';
+export { default as CirclePauseIcon } from 'lucide-react-native/icons/circle-pause';
+export { default as ClockIcon } from 'lucide-react-native/icons/clock';
+export { default as DownloadIcon } from 'lucide-react-native/icons/download';
+export { default as EyeIcon } from 'lucide-react-native/icons/eye';
+export { default as EyeOffIcon } from 'lucide-react-native/icons/eye-off';
+export { default as GaugeIcon } from 'lucide-react-native/icons/gauge';
+export { default as InfoIcon } from 'lucide-react-native/icons/info';
+export { default as KeyRoundIcon } from 'lucide-react-native/icons/key-round';
+export { default as LayersIcon } from 'lucide-react-native/icons/layers';
+export { default as ListVideoIcon } from 'lucide-react-native/icons/list-video';
+export { default as LoaderIcon } from 'lucide-react-native/icons/loader';
+export { default as LockIcon } from 'lucide-react-native/icons/lock';
+export { default as LockOpenIcon } from 'lucide-react-native/icons/lock-open';
+export { default as MoonIcon } from 'lucide-react-native/icons/moon';
+export { default as PaletteIcon } from 'lucide-react-native/icons/palette';
+export { default as PanelBottomIcon } from 'lucide-react-native/icons/panel-bottom';
+export { default as PauseIcon } from 'lucide-react-native/icons/pause';
+export { default as PlayIcon } from 'lucide-react-native/icons/play';
+export { default as PuzzleIcon } from 'lucide-react-native/icons/puzzle';
+export { default as RatioIcon } from 'lucide-react-native/icons/ratio';
+export { default as RefreshCwIcon } from 'lucide-react-native/icons/refresh-cw';
+export { default as RotateCcwIcon } from 'lucide-react-native/icons/rotate-ccw';
+export { default as RotateCwIcon } from 'lucide-react-native/icons/rotate-cw';
+export { default as SearchIcon } from 'lucide-react-native/icons/search';
+export { default as SettingsIcon } from 'lucide-react-native/icons/settings';
+export { default as ShieldPlusIcon } from 'lucide-react-native/icons/shield-plus';
+export { default as SkipForwardIcon } from 'lucide-react-native/icons/skip-forward';
+export { default as SunIcon } from 'lucide-react-native/icons/sun';
+export { default as XIcon } from 'lucide-react-native/icons/x';
+export { default as BugIcon } from 'lucide-react-native/icons/bug';
+export { default as SendIcon } from 'lucide-react-native/icons/send';
+export { default as RocketIcon } from 'lucide-react-native/icons/rocket';
