@@ -71,6 +71,8 @@ type NuvstreamEngine = {
   torrentClearCache(options: TorrentOptions): Promise<number>;
   /** The phone's media volume, from 0 to 1. */
   getMediaVolume(): number;
+  /** How many steps the phone's media volume has. */
+  getMediaVolumeSteps(): number;
   setMediaVolume(level: number): void;
   startDownloadService(title: string): Promise<void>;
   stopDownloadService(): Promise<void>;

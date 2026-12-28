@@ -310,6 +310,8 @@ class EngineModule : Module() {
       audio.getStreamVolume(AudioManager.STREAM_MUSIC).toDouble() / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
     }
 
+    Function("getMediaVolumeSteps") { audioManager().getStreamMaxVolume(AudioManager.STREAM_MUSIC) }
+
     Function("setMediaVolume") { level: Double ->
       val audio = audioManager()
       val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)

@@ -3,9 +3,10 @@ import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { CircleCheckIcon } from '@/components/icons';
+import { DownloadProgress } from '@/components/DownloadProgress';
 import { Screen } from '@/components/Screen';
 import { Button, EmptyState, Notice } from '@/components/ui';
-import { formatBytes, groupDownloads, percent } from '@/features/downloads/library';
+import { formatBytes, groupDownloads } from '@/features/downloads/library';
 import { getDownloadManager, saveToPhone } from '@/features/downloads/platform';
 import { playDownload } from '@/features/downloads/playDownload';
 import type { DownloadRecord } from '@/features/downloads/types';
@@ -85,7 +86,6 @@ export default function LibraryScreen() {
         {group.items.map((item) => {
           const header =
             group.kind === 'series' && item.meta?.season !== season ? (season = item.meta?.season) : undefined;
-          const pct = percent(item);
           const marked = selected.includes(item.id);
           const name =
             group.kind === 'series' && item.meta
@@ -110,19 +110,13 @@ export default function LibraryScreen() {
                 <Text className="font-t3-regular text-xs text-foreground-muted">
                   {[
                     item.provider,
-                    item.status,
-                    item.status !== 'completed' && pct !== null ? `${pct}%` : null,
-                    formatBytes(item.bytesDownloaded),
+                    item.status === 'completed' ? formatBytes(item.bytesDownloaded) : item.status === 'canceled' ? 'Canceled' : null,
                   ]
                     .filter(Boolean)
                     .join(' · ')}
                 </Text>
                 {item.error ? <Text className="font-t3-regular text-xs text-danger-foreground">{item.error}</Text> : null}
-                {pct !== null && item.status !== 'completed' ? (
-                  <View className="h-1.5 overflow-hidden rounded-full bg-grouped-card">
-                    <View className="h-full bg-primary" style={{ width: `${pct}%` }} />
-                  </View>
-                ) : null}
+                {item.status !== 'completed' && item.status !== 'canceled' ? <DownloadProgress record={item} /> : null}
                 {selected.length === 0 ? (
                   <View className="flex-row flex-wrap gap-2">
                     {item.status === 'completed' ? (

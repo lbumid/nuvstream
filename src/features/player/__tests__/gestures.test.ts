@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { classifyDrag, draggedLevel, nextResizeMode, nextSpeed, swipeSeconds, tapZone } from '../gestures.ts';
+import { classifyDrag, draggedLevel, nextResizeMode, nextSpeed, swipeSeconds, tapZone, volumeStart } from '../gestures.ts';
 
 const W = 800;
 const H = 360;
@@ -18,7 +18,8 @@ describe('player gestures', () => {
     assert.equal(classifyDrag(400, 180, 5, 60, W, H), null);
     assert.equal(classifyDrag(10, 180, 40, 0, W, H), null); // back-gesture edge
     assert.equal(classifyDrag(100, 20, 0, 60, W, H), null); // top strip
-    assert.equal(classifyDrag(100, 180, 0, 30, W, H), null); // not far enough yet
+    assert.equal(classifyDrag(100, 180, 0, 12, W, H), null); // not far enough yet
+    assert.equal(classifyDrag(100, 60, 0, 20, W, H), 'brightness'); // most of the height works
   });
 
   it('scales a swipe by the length of the video and stays inside it', () => {
@@ -29,9 +30,15 @@ describe('player gestures', () => {
     assert.equal(swipeSeconds(W, W, 600, 590), 10);
   });
 
-  it('changes a level by 65% over the full height', () => {
-    assert.ok(Math.abs(draggedLevel(0.2, -H, H) - 0.85) < 1e-9);
+  it('covers every level in three quarters of the height', () => {
+    assert.ok(Math.abs(draggedLevel(0.2, -H * 0.375, H) - 0.7) < 1e-9);
     assert.equal(draggedLevel(0.2, H, H), 0);
+  });
+
+  it('continues a volume swipe between the steps of the phone', () => {
+    assert.equal(volumeStart(7 / 15, 0.48, 15), 0.48);
+    assert.equal(volumeStart(10 / 15, 0.48, 15), 10 / 15); // changed with the volume keys
+    assert.equal(volumeStart(0.4, null, 15), 0.4);
   });
 
   it('cycles speed and resize', () => {

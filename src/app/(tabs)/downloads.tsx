@@ -3,23 +3,39 @@ import { useCallback, useState } from 'react';
 import { FlatList, Image, Pressable, Text, View } from 'react-native';
 
 import { ChevronRightIcon } from '@/components/icons';
+import { DownloadProgress, ProgressBar } from '@/components/DownloadProgress';
 import { Screen } from '@/components/Screen';
 import { EmptyState } from '@/components/ui';
-import { formatBytes, groupDownloads, type LibraryGroup, percent } from '@/features/downloads/library';
+import { formatBytes, groupDownloads, type LibraryGroup } from '@/features/downloads/library';
 import { getFreeSpace } from '@/features/downloads/platform';
+import { overallProgress } from '@/features/downloads/progress';
 import { useDownloads } from '@/features/downloads/useDownloads';
 import { useColors } from '@/theme';
 
 function summary(group: LibraryGroup): string {
-  const running = group.items.find((i) => i.status === 'downloading');
-  const count =
-    group.kind === 'series' ? `${group.completed} of ${group.items.length} episodes` : (group.completed ? 'Downloaded' : null);
-  const state = running
-    ? `Downloading ${percent(running) ?? 0}%`
-    : group.unfinished > 0
-      ? (group.items.find((i) => i.status !== 'completed')?.status ?? null)
-      : null;
-  return [count, state, formatBytes(group.bytes)].filter(Boolean).join(' · ');
+  // A single file's state is shown with its progress bar.
+  if (group.items.length === 1) {
+    if (group.completed) return `Downloaded · ${formatBytes(group.bytes)}`;
+    const item = group.items[0]!;
+    return item.status === 'canceled' ? 'Canceled' : item.provider;
+  }
+  const running = group.items.filter((i) => i.status === 'downloading').length;
+  const waiting = group.items.find((i) => i.status !== 'completed' && i.status !== 'canceled')?.status;
+  return [
+    `${group.completed} of ${group.items.length} ${group.kind === 'series' ? 'episodes' : 'files'}`,
+    running > 0 ? `Downloading ${running}` : waiting,
+    formatBytes(group.bytes),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** One download shows its own progress; a season shows how much of it is done. */
+function GroupProgress({ group }: { group: LibraryGroup }) {
+  const open = group.items.filter((i) => i.status !== 'completed' && i.status !== 'canceled');
+  if (open.length === 0) return null;
+  if (group.items.length === 1) return <DownloadProgress record={open[0]!} />;
+  return <ProgressBar value={overallProgress(group.items)} active={open.some((i) => i.status === 'downloading')} />;
 }
 
 export default function DownloadsTab() {
@@ -72,6 +88,7 @@ export function DownloadsScreen({ back = true }: { back?: boolean }) {
               {item.title}
             </Text>
             <Text className="font-t3-regular text-xs text-foreground-muted">{summary(item)}</Text>
+            <GroupProgress group={item} />
           </View>
           <ChevronRightIcon size={20} color={colors.muted} />
         </Pressable>

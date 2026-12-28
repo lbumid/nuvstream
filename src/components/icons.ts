@@ -26,6 +26,8 @@ export { default as ListVideoIcon } from 'lucide-react-native/icons/list-video';
 export { default as LoaderIcon } from 'lucide-react-native/icons/loader';
 export { default as LockIcon } from 'lucide-react-native/icons/lock';
 export { default as LockOpenIcon } from 'lucide-react-native/icons/lock-open';
+export { default as VolumeIcon } from 'lucide-react-native/icons/volume-2';
+export { default as VolumeOffIcon } from 'lucide-react-native/icons/volume-x';
 export { default as MoonIcon } from 'lucide-react-native/icons/moon';
 export { default as PaletteIcon } from 'lucide-react-native/icons/palette';
 export { default as PanelBottomIcon } from 'lucide-react-native/icons/panel-bottom';
