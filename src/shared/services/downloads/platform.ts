@@ -6,9 +6,10 @@ import ky from 'ky';
 import { PermissionsAndroid, Platform } from 'react-native';
 
 import { loadSubtitleText } from '@/shared/services/player/load-subtitle';
-import { migrateDatabase } from '@/shared/services/plugins/database';
+import { migrateDatabase, PluginStore } from '@/shared/services/plugins/database';
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import { recordErrorReport } from '@/shared/services/errorReports/platform';
+import { getDownloadViewer } from '@/shared/services/profiles/profile-store';
 import { schema } from '@/shared/services/plugins/schema';
 import { createSourceResolverRuntime } from '@/shared/services/sources/platform';
 import { resolveSources } from '@/shared/services/sources/source-resolver';
@@ -340,11 +341,13 @@ export async function getDownloadManager(): Promise<DownloadManager> {
     const db = drizzle(sqlite, { schema });
     migrateDatabase(db);
     const store = new DownloadStore(db);
+    const settings = new PluginStore(db);
     const reportedFailedIds = new Set<string>();
     singleton = new DownloadManager({
       store,
       executor: createExpoDownloadExecutor(),
       maxActive: 2,
+      getViewer: () => getDownloadViewer(settings),
       refreshSource,
       findAlternative,
       onChange(records) {
