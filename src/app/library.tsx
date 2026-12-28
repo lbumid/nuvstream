@@ -3,13 +3,13 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 
-import { Button, EmptyState, Notice } from '@/components/ui';
-import { formatBytes, groupDownloads, percent } from '@/features/downloads/library';
-import { getDownloadManager, saveToPhone } from '@/features/downloads/platform';
-import { playDownload } from '@/features/downloads/playDownload';
-import type { DownloadRecord } from '@/features/downloads/types';
-import { useDownloads } from '@/features/downloads/useDownloads';
-import { useColors } from '@/theme';
+import { Button, EmptyState, Notice } from '@/shared/ui/controls';
+import { formatBytes, groupDownloads, percent } from '@/shared/services/downloads/library';
+import { getDownloadManager, saveToPhone } from '@/shared/services/downloads/platform';
+import { playDownload } from '@/shared/services/downloads/play-download';
+import type { DownloadRecord } from '@/shared/services/downloads/types';
+import { useDownloads } from '@/shared/services/downloads/use-downloads';
+import { useColors } from '@/shared/ui/theme';
 
 /** The files of one movie or series. Long-press to select several. */
 export default function LibraryScreen() {

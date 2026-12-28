@@ -1,0 +1,332 @@
+import { redactSecrets } from '../../utils/redact.ts';
+import type { CatalogPlugin, InstalledPlugin } from '../plugins/types.ts';
+import type { ResolvedTmdbRef } from '../metadata/types.ts';
+import {
+  normalizeCloudstreamLinks,
+  normalizeNuvioStreams,
+  sourceDedupeKey,
+} from './normalize.ts';
+import { type CloudstreamTarget, linkData, rankCandidates } from '../matching/cloudstream-match.ts';
+import type {
+  CloudstreamLinksResponse,
+  CloudstreamLoadResponse,
+  CloudstreamSearchResponse,
+  MediaRef,
+  ProviderState,
+  SourceEvent,
+  StreamSource,
+} from './types.ts';
+
+export type SourceResolverRuntime = {
+  runNuvio(
+    plugin: InstalledPlugin,
+    tmdbId: string,
+    mediaType: string,
+    season: number | null,
+    episode: number | null,
+    settingsJson: string,
+  ): Promise<string>;
+  loadCloudstreamLinks(plugin: InstalledPlugin, data: string): Promise<CloudstreamLinksResponse>;
+  getPluginSettings(pluginId: string): Record<string, unknown>;
+  searchCloudstream?(plugin: InstalledPlugin, query: string): Promise<CloudstreamSearchResponse>;
+  loadCloudstream?(plugin: InstalledPlugin, url: string): Promise<CloudstreamLoadResponse>;
+  getCatalogMetadata?(pluginId: string): CatalogPlugin | null;
+  resolveImdbId?(imdbId: string): Promise<ResolvedTmdbRef | null>;
+};
+
+export type ResolveOptions = {
+  plugins: InstalledPlugin[];
+  runtime: SourceResolverRuntime;
+  onEvent: (event: SourceEvent) => void;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  knownSecrets?: readonly string[];
+};
+
+export type ResolveResult = {
+  sources: StreamSource[];
+  providers: ProviderState[];
+};
+
+function isTimeoutError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  return (
+    err.name === 'TimeoutError' ||
+    err.message.toLowerCase().includes('timed out') ||
+    err.message.toLowerCase().includes('timeout')
+  );
+}
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string,
+  signal?: AbortSignal,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error('Cancelled'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      const err = new Error(`${label} timed out after ${timeoutMs}ms`);
+      err.name = 'TimeoutError';
+      reject(err);
+    }, timeoutMs);
+
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error('Cancelled'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
+function resolveNuvioMediaType(
+  refType: 'movie' | 'tv',
+  catalog: CatalogPlugin | null | undefined,
+): string {
+  if (refType === 'movie') return 'movie';
+  const types = (catalog?.types ?? []).map((t) => t.toLowerCase());
+  if (types.includes('series') && !types.includes('tv')) {
+    return 'series';
+  }
+  return 'tv';
+}
+
+function supportsMediaType(
+  refType: 'movie' | 'tv',
+  catalog: CatalogPlugin | null | undefined,
+): boolean {
+  const types = (catalog?.types ?? []).map((t) => t.toLowerCase());
+  if (types.length === 0) return true;
+  if (refType === 'movie') return types.includes('movie');
+  return types.includes('tv') || types.includes('series');
+}
+
+/**
+ * Resolves streams from enabled plugins in parallel, emitting provider status and
+ * deduplicated `StreamSource` events as each provider finishes (SR-1..SR-6, DS-4, NF-2, SEC-5).
+ */
+export async function resolveSources(
+  ref: MediaRef,
+  options: ResolveOptions,
+): Promise<ResolveResult> {
+  const timeoutMs = options.timeoutMs ?? 60_000;
+  const knownSecrets = options.knownSecrets ?? [];
+  const seenKeys = new Set<string>();
+  const allSources: StreamSource[] = [];
+  const providerStates: ProviderState[] = [];
+
+  const emitProvider = (state: ProviderState) => {
+    const idx = providerStates.findIndex((p) => p.pluginId === state.pluginId);
+    if (idx >= 0) providerStates[idx] = state;
+    else providerStates.push(state);
+    options.onEvent({ kind: 'provider', state });
+  };
+
+  const emitSources = (sources: StreamSource[]): number => {
+    let added = 0;
+    for (const source of sources) {
+      const key = sourceDedupeKey(source);
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      allSources.push(source);
+      added++;
+      options.onEvent({ kind: 'source', source });
+    }
+    return added;
+  };
+
+  if (ref.kind === 'cloudstream') {
+    const plugin = options.plugins.find((p) => p.id === ref.pluginId && p.enabled);
+    if (!plugin) {
+      return { sources: [], providers: [] };
+    }
+    emitProvider({
+      pluginId: plugin.id,
+      provider: ref.provider || plugin.name,
+      origin: 'cloudstream',
+      status: 'searching',
+      count: 0,
+    });
+    try {
+      const response = await withTimeout(
+        options.runtime.loadCloudstreamLinks(plugin, ref.data),
+        timeoutMs,
+        plugin.name,
+        options.signal,
+      );
+      const normalized = normalizeCloudstreamLinks(plugin.id, response);
+      const count = emitSources(normalized);
+      emitProvider({
+        pluginId: plugin.id,
+        provider: response.provider || plugin.name,
+        origin: 'cloudstream',
+        status: count > 0 ? 'found' : 'empty',
+        count,
+      });
+    } catch (err) {
+      const message = redactSecrets(err instanceof Error ? err.message : String(err), knownSecrets);
+      emitProvider({
+        pluginId: plugin.id,
+        provider: ref.provider || plugin.name,
+        origin: 'cloudstream',
+        status: isTimeoutError(err) ? 'timeout' : 'failed',
+        count: 0,
+        error: message,
+      });
+    }
+    return { sources: allSources, providers: providerStates };
+  }
+
+  // TMDB ref: resolve IMDb ID to TMDB ID first if needed (SR-6).
+  let tmdbId = String(ref.id).trim();
+  let mediaType: 'movie' | 'tv' = ref.type;
+  if (/^tt\d+$/i.test(tmdbId)) {
+    if (!options.runtime.resolveImdbId) {
+      throw new Error(`Cannot resolve IMDb ID ${tmdbId}: no TMDB client configured`);
+    }
+    const resolved = await options.runtime.resolveImdbId(tmdbId);
+    if (!resolved) {
+      throw new Error(`IMDb ID ${tmdbId} did not match any TMDB title`);
+    }
+    tmdbId = String(resolved.id);
+    mediaType = resolved.mediaType;
+  }
+
+  const targets = options.plugins.filter((plugin) => {
+    if (!plugin.enabled || plugin.origin !== 'nuvio') return false;
+    const catalog = options.runtime.getCatalogMetadata?.(plugin.id);
+    return supportsMediaType(mediaType, catalog);
+  });
+
+  // CloudStream extensions have their own catalogues, so the title is looked up in each one.
+  const canSearch = Boolean(ref.title && options.runtime.searchCloudstream && options.runtime.loadCloudstream);
+  const searchable = canSearch
+    ? options.plugins.filter((p) => p.enabled && p.origin === 'cloudstream')
+    : [];
+  const query: CloudstreamTarget = {
+    id: Number(tmdbId),
+    mediaType,
+    title: ref.title ?? '',
+    year: ref.year ?? null,
+    alternativeTitles: ref.alternativeTitles,
+    season: mediaType === 'tv' ? ref.season : undefined,
+    episode: mediaType === 'tv' ? ref.episode : undefined,
+  };
+
+  const findInCloudstream = async (plugin: InstalledPlugin): Promise<StreamSource[]> => {
+    const { items } = await options.runtime.searchCloudstream!(plugin, query.title);
+    for (const item of rankCandidates(query, items)) {
+      if (options.signal?.aborted) break;
+      const loaded = await options.runtime.loadCloudstream!(plugin, item.url);
+      const data = linkData(query, item, loaded);
+      if (data === null) continue;
+      const links = await options.runtime.loadCloudstreamLinks(plugin, data);
+      // The matched name is shown so a wrong match is easy to spot.
+      return normalizeCloudstreamLinks(plugin.id, links).map((s) => ({
+        ...s,
+        title: s.title ? `${item.name} · ${s.title}` : item.name,
+      }));
+    }
+    return [];
+  };
+
+  const searchAll = async () => {
+    const waiting = [...searchable];
+    const worker = async () => {
+      for (let plugin = waiting.shift(); plugin && !options.signal?.aborted; plugin = waiting.shift()) {
+        const state = { pluginId: plugin.id, provider: plugin.name, origin: 'cloudstream' as const };
+        emitProvider({ ...state, status: 'searching', count: 0 });
+        try {
+          const found = await withTimeout(findInCloudstream(plugin), timeoutMs, plugin.name, options.signal);
+          const count = emitSources(found);
+          emitProvider({ ...state, status: count > 0 ? 'found' : 'empty', count });
+        } catch (err) {
+          if (options.signal?.aborted) return;
+          const error = redactSecrets(err instanceof Error ? err.message : String(err), knownSecrets);
+          emitProvider({ ...state, status: isTimeoutError(err) ? 'timeout' : 'failed', count: 0, error });
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+  };
+  const cloudstreamDone = searchAll();
+
+  // Emit initial waiting status immediately (NF-1).
+  for (const plugin of targets) {
+    emitProvider({
+      pluginId: plugin.id,
+      provider: plugin.name,
+      origin: 'nuvio',
+      status: 'waiting',
+      count: 0,
+    });
+  }
+
+  await Promise.all(
+    targets.map(async (plugin) => {
+      if (options.signal?.aborted) return;
+      emitProvider({
+        pluginId: plugin.id,
+        provider: plugin.name,
+        origin: 'nuvio',
+        status: 'searching',
+        count: 0,
+      });
+
+      const catalog = options.runtime.getCatalogMetadata?.(plugin.id);
+      const pluginMediaType = resolveNuvioMediaType(mediaType, catalog);
+      const season = mediaType === 'tv' && typeof ref.season === 'number' ? ref.season : null;
+      const episode = mediaType === 'tv' && typeof ref.episode === 'number' ? ref.episode : null;
+      const settingsObj = options.runtime.getPluginSettings(plugin.id);
+      const settingsJson = JSON.stringify(settingsObj);
+
+      try {
+        const rawJson = await withTimeout(
+          options.runtime.runNuvio(plugin, tmdbId, pluginMediaType, season, episode, settingsJson),
+          timeoutMs,
+          plugin.name,
+          options.signal,
+        );
+        const normalized = normalizeNuvioStreams(plugin.id, plugin.name, rawJson);
+        const count = emitSources(normalized);
+        emitProvider({
+          pluginId: plugin.id,
+          provider: plugin.name,
+          origin: 'nuvio',
+          status: count > 0 ? 'found' : 'empty',
+          count,
+        });
+      } catch (err) {
+        if (options.signal?.aborted) return;
+        const message = redactSecrets(err instanceof Error ? err.message : String(err), knownSecrets);
+        emitProvider({
+          pluginId: plugin.id,
+          provider: plugin.name,
+          origin: 'nuvio',
+          status: isTimeoutError(err) ? 'timeout' : 'failed',
+          count: 0,
+          error: message,
+        });
+      }
+    }),
+  );
+  await cloudstreamDone;
+
+  return { sources: allSources, providers: providerStates };
+}

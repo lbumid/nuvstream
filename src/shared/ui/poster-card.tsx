@@ -1,0 +1,69 @@
+import { Image } from 'expo-image';
+import { Star } from 'lucide-react-native';
+import { Pressable, Text, View } from 'react-native';
+
+import { STAR } from './theme';
+
+type Props = {
+  title: string;
+  posterUrl: string | null;
+  subtitle?: string | null;
+  /** Shown in the primary color above the subtitle, such as the role someone played. */
+  detail?: string | null;
+  rating?: number | null;
+  badge?: string;
+  selected?: boolean;
+  onPress: () => void;
+  width?: number;
+};
+
+export function PosterCard({ title, posterUrl, subtitle, detail, rating, badge, selected, onPress, width = 114 }: Props) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
+      style={{ width }}
+      className="active:opacity-80"
+    >
+      <View
+        style={{ width, height: Math.round(width * 1.5) }}
+        className={`overflow-hidden rounded-[14px] bg-grouped-card ${selected ? 'border-2 border-primary' : 'border border-border'}`}
+      >
+        {posterUrl ? (
+          <Image source={posterUrl} transition={200} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+        ) : (
+          <View className="flex-1 items-center justify-center p-2">
+            <Text className="text-center font-t3-medium text-xs text-foreground-muted" numberOfLines={3}>
+              {title}
+            </Text>
+          </View>
+        )}
+        {badge ? (
+          <View className="absolute left-1.5 top-1.5 rounded bg-black/80 px-1.5 py-0.5">
+            <Text className="font-t3-bold text-[10px] text-white">{badge}</Text>
+          </View>
+        ) : null}
+        {rating ? (
+          <View className="absolute right-1.5 top-1.5 flex-row items-center gap-0.5 rounded bg-black/80 px-1.5 py-0.5">
+            <Star size={9} color={STAR} fill={STAR} />
+            <Text className="font-t3-bold text-[10px] text-white">{rating.toFixed(1)}</Text>
+          </View>
+        ) : null}
+      </View>
+      <Text numberOfLines={1} className={`mt-1.5 font-t3-medium text-[13px] ${selected ? 'text-primary-text' : 'text-foreground'}`}>
+        {title}
+      </Text>
+      {detail ? (
+        <Text numberOfLines={1} className="mt-0.5 font-t3-regular text-[11px] text-primary-text">
+          {detail}
+        </Text>
+      ) : null}
+      {subtitle ? (
+        <Text numberOfLines={1} className="mt-0.5 font-t3-regular text-xs text-foreground-muted">
+          {subtitle}
+        </Text>
+      ) : null}
+    </Pressable>
+  );
+}

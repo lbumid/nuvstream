@@ -2,12 +2,12 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useCallback } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Switch, Text, View } from 'react-native';
 
-import { Button, EmptyState, Notice } from '@/components/ui';
-import { createPlaybackSession } from '@/features/player/playbackSession';
-import { setPendingPlaybackSession } from '@/features/player/sessionBridge';
-import { usePluginManager } from '@/features/plugins/usePluginManager';
-import { runProviderTest, testSummary, useProviderTests } from '@/features/providers/testStore';
-import { useColors } from '@/theme';
+import { Button, EmptyState, Notice } from '@/shared/ui/controls';
+import { createPlaybackSession } from '@/shared/services/player/playback-session';
+import { setPendingPlaybackSession } from '@/shared/services/player/session-bridge';
+import { usePluginManager } from '@/shared/services/plugins/use-plugin-manager';
+import { runProviderTest, testSummary, useProviderTests } from '@/shared/services/providers/test-store';
+import { useColors } from '@/shared/ui/theme';
 
 /** One provider: its switch, a test that runs it for real, and everything else done to it. */
 export default function ProviderScreen() {

@@ -1,0 +1,41 @@
+import { X } from 'lucide-react-native';
+import type { ReactNode } from 'react';
+import { Modal, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useColors } from './theme';
+
+/** A full-screen overlay with a title bar and a close button. */
+export function FullScreenModal({
+  visible,
+  title,
+  onClose,
+  children,
+}: {
+  visible: boolean;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  const colors = useColors();
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <View className="flex-1 bg-screen" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
+        <View className="flex-row items-center justify-between border-b border-border px-4 py-3">
+          <Text className="font-t3-bold text-base text-foreground">{title}</Text>
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            hitSlop={8}
+            className="h-9 w-9 items-center justify-center rounded-full bg-grouped-card active:opacity-70"
+          >
+            <X size={20} color={colors.foreground} />
+          </Pressable>
+        </View>
+        {children}
+      </View>
+    </Modal>
+  );
+}

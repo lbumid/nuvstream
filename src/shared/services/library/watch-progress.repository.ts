@@ -1,0 +1,49 @@
+import { desc, eq } from 'drizzle-orm';
+
+import type { PluginDrizzleDb } from '../plugins/database.ts';
+import { watchProgress } from './schema.ts';
+
+export type WatchProgress = typeof watchProgress.$inferSelect;
+
+/** From this far in, a movie or episode counts as watched. */
+export const COMPLETED_AT = 0.9;
+
+export const isCompleted = (p: Pick<WatchProgress, 'position' | 'duration'>) =>
+  p.duration > 0 && p.position / p.duration >= COMPLETED_AT;
+
+export const percentWatched = (p: Pick<WatchProgress, 'position' | 'duration'>) =>
+  p.duration > 0 ? Math.min(100, Math.round((p.position / p.duration) * 100)) : 0;
+
+/** The show or movie behind a resume key: "tmdb:tv:1:s2e3" belongs to "tmdb:tv:1". */
+export function tmdbMediaKey(resumeKey: string): string | null {
+  return /^tmdb:(movie|tv):\d+/.exec(resumeKey)?.[0] ?? null;
+}
+
+export function saveWatchProgress(db: PluginDrizzleDb, progress: WatchProgress): void {
+  const { resumeKey, pluginId, pageUrl, ...rest } = progress;
+  const values = { ...rest, position: Math.floor(progress.position), duration: Math.floor(progress.duration) };
+  // Playing a download does not know the extension's page, so that must not erase it.
+  const page = pluginId && pageUrl ? { pluginId, pageUrl } : {};
+  db.insert(watchProgress)
+    .values({ resumeKey, pluginId, pageUrl, ...values })
+    .onConflictDoUpdate({ target: watchProgress.resumeKey, set: { ...values, ...page } })
+    .run();
+}
+
+/** One entry for each unfinished title, from whichever episode was watched last. */
+export function listContinueWatching(db: PluginDrizzleDb, limit = 20): WatchProgress[] {
+  const rows = db.select().from(watchProgress).orderBy(desc(watchProgress.updatedAt)).all();
+  const latest = new Map<string, WatchProgress>();
+  for (const row of rows) if (!latest.has(row.mediaKey)) latest.set(row.mediaKey, row);
+  return [...latest.values()].filter((p) => !isCompleted(p)).slice(0, limit);
+}
+
+/** Progress of every episode of a title, newest first. */
+export function listProgressFor(db: PluginDrizzleDb, mediaKey: string): WatchProgress[] {
+  return db
+    .select()
+    .from(watchProgress)
+    .where(eq(watchProgress.mediaKey, mediaKey))
+    .orderBy(desc(watchProgress.updatedAt))
+    .all();
+}

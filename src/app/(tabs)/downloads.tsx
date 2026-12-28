@@ -3,11 +3,11 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Image, Pressable, Text, View } from 'react-native';
 
-import { EmptyState } from '@/components/ui';
-import { formatBytes, groupDownloads, type LibraryGroup, percent } from '@/features/downloads/library';
-import { getFreeSpace } from '@/features/downloads/platform';
-import { useDownloads } from '@/features/downloads/useDownloads';
-import { useColors } from '@/theme';
+import { EmptyState } from '@/shared/ui/controls';
+import { formatBytes, groupDownloads, type LibraryGroup, percent } from '@/shared/services/downloads/library';
+import { getFreeSpace } from '@/shared/services/downloads/platform';
+import { useDownloads } from '@/shared/services/downloads/use-downloads';
+import { useColors } from '@/shared/ui/theme';
 
 function summary(group: LibraryGroup): string {
   const running = group.items.find((i) => i.status === 'downloading');

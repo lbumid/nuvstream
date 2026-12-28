@@ -1,0 +1,87 @@
+import { LegendList } from '@legendapp/list/react-native';
+import { router } from 'expo-router';
+import { ActivityIndicator, useWindowDimensions, View } from 'react-native';
+
+import { routes } from '@/shared/navigation/routes';
+import type { CatalogItem, MediaType } from '@/shared/services/metadata/catalog.types';
+import { titleOf, yearOf } from '@/shared/services/metadata/metadata.utils';
+import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
+
+import type { ViewMode } from './filter-sort-bar';
+import { MediaCard } from './media-card';
+import { PosterCard } from './poster-card';
+import { useColors } from './theme';
+
+const GAP = 12;
+
+/** Poster columns that fit the screen, and the width of one. */
+export function usePosterGrid(): { columns: number; itemWidth: number } {
+  const { width } = useWindowDimensions();
+  const columns = width >= 600 ? 5 : 3;
+  return { columns, itemWidth: Math.floor((width - 32 - GAP * (columns - 1)) / columns) };
+}
+
+type Props = {
+  items: CatalogItem[];
+  mediaType: MediaType;
+  viewMode: ViewMode;
+  onEndReached?: () => void;
+  loadingMore?: boolean;
+  footer?: React.ReactElement | null;
+};
+
+/** The paged results of search and of a "see all" page, as a grid or as wide cards. */
+export function CatalogList({ items, mediaType, viewMode, onEndReached, loadingMore, footer }: Props) {
+  const colors = useColors();
+  const { columns, itemWidth } = usePosterGrid();
+  const grid = viewMode === 'grid';
+  const typeOf = (item: CatalogItem): MediaType =>
+    item.media_type === 'movie' || item.media_type === 'tv' ? item.media_type : mediaType;
+
+  return (
+    <LegendList
+      key={`${viewMode}-${columns}`}
+      data={items}
+      numColumns={grid ? columns : 1}
+      recycleItems={false}
+      keyboardShouldPersistTaps="handled"
+      keyExtractor={(item: CatalogItem) => `${typeOf(item)}-${item.id}`}
+      estimatedItemSize={grid ? itemWidth * 1.5 + 60 : 260}
+      contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 32 }}
+      showsVerticalScrollIndicator={false}
+      onEndReached={onEndReached}
+      onEndReachedThreshold={0.5}
+      ListFooterComponent={
+        <View className="gap-4">
+          {loadingMore ? <ActivityIndicator color={colors.primary} className="py-4" /> : null}
+          {footer}
+        </View>
+      }
+      renderItem={({ item, index }: { item: CatalogItem; index: number }) => {
+        const type = typeOf(item);
+        const open = () => router.push(routes.details(type, item.id));
+        if (!grid) {
+          return (
+            <View className="pb-4">
+              <MediaCard item={item} mediaType={type} onPress={open} />
+            </View>
+          );
+        }
+        const column = index % columns;
+        const spread = column === 0 ? 'items-start' : column === columns - 1 ? 'items-end' : 'items-center';
+        return (
+          <View className={`w-full pb-4 ${spread}`}>
+            <PosterCard
+              width={itemWidth}
+              title={titleOf(item)}
+              posterUrl={tmdbImageUrl(item.poster_path)}
+              subtitle={yearOf(item)}
+              rating={item.vote_average}
+              onPress={open}
+            />
+          </View>
+        );
+      }}
+    />
+  );
+}

@@ -2,12 +2,13 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, Switch, Text, View } from 'react-native';
 
-import { P2pSection } from '@/components/P2pSection';
-import { Button, Input, Notice } from '@/components/ui';
-import { DISCLAIMER, TMDB_NOTICE } from '@/features/legal/disclaimer';
-import { getPluginManager } from '@/features/plugins/platform';
-import { getTmdbApiKey, setTmdbApiKey } from '@/features/sources/pluginSettings';
-import { useColors } from '@/theme';
+import { P2pSection } from '@/app/(tabs)/_components/p2p-section';
+import { Button, Input, Notice } from '@/shared/ui/controls';
+import { DISCLAIMER, TMDB_NOTICE } from '@/shared/services/legal/disclaimer';
+import { queryClient } from '@/shared/query/client';
+import { getPluginManager } from '@/shared/services/plugins/platform';
+import { getTmdbApiKey, setTmdbApiKey } from '@/shared/services/sources/plugin-settings';
+import { useColors } from '@/shared/ui/theme';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -41,6 +42,8 @@ export default function SettingsScreen() {
   const handleSaveKey = async () => {
     const manager = await getPluginManager();
     setTmdbApiKey(manager.store, tmdbKey);
+    // Pages fetched with the old key, or failed for lack of one, are asked for again.
+    void queryClient.resetQueries();
     setSavedNotice('TMDB API key saved.');
     setTimeout(() => setSavedNotice(null), 2500);
   };

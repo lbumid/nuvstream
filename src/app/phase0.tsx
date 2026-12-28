@@ -2,8 +2,8 @@ import { Button, Host, List } from '@expo/ui';
 import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 
-import { CheckRow } from '@/components/CheckRow';
-import { useChecks } from '@/features/phase0/useChecks';
+import { CheckRow } from '@/shared/ui/check-row';
+import { useChecks } from '@/shared/services/phase0/use-checks';
 
 export default function HomeScreen() {
   const { names, results } = useChecks();

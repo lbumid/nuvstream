@@ -1,14 +1,16 @@
 import '../../global.css';
 
+import { QueryClientProvider } from '@tanstack/react-query';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold, useFonts } from '@expo-google-fonts/dm-sans';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
-import { getDownloadManager } from '@/features/downloads/platform';
-import { getPluginManager } from '@/features/plugins/platform';
-import { fonts, useColors } from '@/theme';
+import { queryClient } from '@/shared/query/client';
+import { getDownloadManager } from '@/shared/services/downloads/platform';
+import { getPluginManager } from '@/shared/services/plugins/platform';
+import { fonts, useColors } from '@/shared/ui/theme';
 
 export default function RootLayout() {
   const colors = useColors();
@@ -39,6 +41,7 @@ export default function RootLayout() {
         },
       }}
     >
+      <QueryClientProvider client={queryClient}>
       <StatusBar style="auto" />
       <Stack
         screenOptions={{
@@ -48,14 +51,18 @@ export default function RootLayout() {
         }}
       >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="details" options={{ headerTitle: 'Details' }} />
+      <Stack.Screen name="details/[type]/[id]/index" options={{ headerShown: false }} />
+      <Stack.Screen name="person/[id]/index" options={{ headerShown: false }} />
+      <Stack.Screen name="person/[id]/all" options={{ headerShown: false }} />
+      <Stack.Screen name="catalog/[type]/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="library" options={{ headerTitle: 'Downloads' }} />
       <Stack.Screen name="browse" options={{ headerTitle: 'Browse' }} />
       <Stack.Screen name="provider" options={{ headerTitle: 'Provider' }} />
       <Stack.Screen name="plugin-settings" options={{ headerTitle: 'Plugin settings' }} />
-      <Stack.Screen name="player" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
+      <Stack.Screen name="player/index" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
       <Stack.Screen name="phase0" options={{ headerTitle: 'Phase 0 Diagnostics' }} />
       </Stack>
+      </QueryClientProvider>
     </ThemeProvider>
   );
 }

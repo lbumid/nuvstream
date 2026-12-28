@@ -2,13 +2,13 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, ScrollView, Text, View } from 'react-native';
 
-import { MediaCard } from '@/components/MediaCard';
-import { Button, Input } from '@/components/ui';
-import { useColors } from '@/theme';
-import { getPluginManager } from '@/features/plugins/platform';
-import type { InstalledPlugin } from '@/features/plugins/types';
-import { cloudstreamHome, cloudstreamSearch } from '@/features/sources/platform';
-import type { CloudstreamHomeSection } from '@/features/sources/types';
+import { PosterCard } from '@/shared/ui/poster-card';
+import { Button, Input } from '@/shared/ui/controls';
+import { useColors } from '@/shared/ui/theme';
+import { getPluginManager } from '@/shared/services/plugins/platform';
+import type { InstalledPlugin } from '@/shared/services/plugins/types';
+import { cloudstreamHome, cloudstreamSearch } from '@/shared/services/sources/platform';
+import type { CloudstreamHomeSection } from '@/shared/services/sources/types';
 
 export default function BrowseScreen() {
   const colors = useColors();
@@ -103,7 +103,7 @@ export default function BrowseScreen() {
                     keyExtractor={(item, idx) => `${sIdx}-${idx}-${item.url}`}
                     contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
                     renderItem={({ item }) => (
-                      <MediaCard
+                      <PosterCard
                         title={item.name}
                         subtitle={item.type ?? item.apiName}
                         posterUrl={item.posterUrl}
