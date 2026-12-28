@@ -1,9 +1,15 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, Switch, Text, View } from 'react-native';
 
 import { P2pSection } from '@/components/P2pSection';
 import { Button, Input, Notice } from '@/components/ui';
+import {
+  getErrorReportConfig,
+  setErrorReportConfig,
+  useErrorReports,
+} from '@/features/errorReports/platform';
+import { normalizeGithubRepo } from '@/features/errorReports/githubIssues';
 import { DISCLAIMER, TMDB_NOTICE } from '@/features/legal/disclaimer';
 import { getPluginManager } from '@/features/plugins/platform';
 import { getTmdbApiKey, setTmdbApiKey } from '@/features/sources/pluginSettings';
@@ -20,7 +26,13 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export default function SettingsScreen() {
   const colors = useColors();
+  const reports = useErrorReports();
+  const initialConfig = getErrorReportConfig();
   const [tmdbKey, setTmdbKey] = useState('');
+  const [githubRepo, setGithubRepo] = useState(initialConfig.githubRepo);
+  const [githubToken, setGithubToken] = useState(initialConfig.githubToken);
+  const [webhookUrl, setWebhookUrl] = useState(initialConfig.webhookUrl);
+  const [deliveryNotice, setDeliveryNotice] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [autoUpdate, setAutoUpdate] = useState(false);
   const [safeModeActive, setSafeModeActive] = useState(false);
@@ -55,6 +67,23 @@ export default function SettingsScreen() {
     const manager = await getPluginManager();
     await manager.exitSafeMode();
     setSafeModeActive(false);
+  };
+
+  const handleSaveDelivery = () => {
+    const trimmedRepo = githubRepo.trim();
+    if (trimmedRepo && !normalizeGithubRepo(trimmedRepo)) {
+      setDeliveryNotice('Enter GitHub repo as owner/repo or https://github.com/owner/repo.');
+      return;
+    }
+    setErrorReportConfig({ githubRepo: trimmedRepo, githubToken, webhookUrl });
+    setDeliveryNotice(
+      trimmedRepo
+        ? `GitHub Issues target saved (${normalizeGithubRepo(trimmedRepo)}).`
+        : webhookUrl.trim()
+          ? 'AI agent webhook saved.'
+          : 'Error report delivery settings cleared.',
+    );
+    setTimeout(() => setDeliveryNotice(null), 3000);
   };
 
   return (
@@ -98,6 +127,47 @@ export default function SettingsScreen() {
         {safeModeActive ? (
           <Button label="Exit safe mode" variant="secondary" onPress={() => void handleExitSafeMode()} />
         ) : null}
+      </Section>
+
+      <Section title="Error Reports & AI Fix">
+        <Text className="font-t3-regular text-sm text-foreground-muted">
+          {reports.length === 0
+            ? 'No errors captured yet. Provider failures, app crashes, and playback errors are saved here for AI agents.'
+            : `${reports.length} error ${reports.length === 1 ? 'report' : 'reports'} captured and ready to send to an AI agent.`}
+        </Text>
+        <View className="flex-row flex-wrap gap-2">
+          <Button
+            label={reports.length > 0 ? `Open Error Reports (${reports.length})` : 'Open Error Reports'}
+            onPress={() => router.push('/error-reports')}
+          />
+          <Button
+            label="Report an Issue"
+            variant="secondary"
+            onPress={() => router.push({ pathname: '/error-reports', params: { compose: '1' } })}
+          />
+        </View>
+        <Input
+          value={githubRepo}
+          onChangeText={setGithubRepo}
+          placeholder="GitHub Repo (owner/repo)"
+          accessibilityLabel="GitHub Repository"
+        />
+        <Input
+          value={githubToken}
+          onChangeText={setGithubToken}
+          placeholder="GitHub Token (optional, for 1-tap auto-submit)"
+          secureTextEntry
+          accessibilityLabel="GitHub Token"
+        />
+        <Input
+          value={webhookUrl}
+          onChangeText={setWebhookUrl}
+          placeholder="Optional AI Agent Webhook URL (https://...)"
+          keyboardType="url"
+          accessibilityLabel="AI Agent Webhook URL"
+        />
+        <Button label="Save delivery settings" variant="secondary" onPress={handleSaveDelivery} />
+        {deliveryNotice ? <Notice text={deliveryNotice} tone="info" /> : null}
       </Section>
 
       <Section title="Disclaimer">

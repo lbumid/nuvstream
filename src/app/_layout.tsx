@@ -6,9 +6,13 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { getDownloadManager } from '@/features/downloads/platform';
+import { installGlobalErrorHandlers } from '@/features/errorReports/platform';
 import { getPluginManager } from '@/features/plugins/platform';
 import { fonts, useColors } from '@/theme';
+
+installGlobalErrorHandlers();
 
 export default function RootLayout() {
   const colors = useColors();
@@ -40,22 +44,25 @@ export default function RootLayout() {
       }}
     >
       <StatusBar style="auto" />
-      <Stack
-        screenOptions={{
-          headerTitle: 'Nuvstream',
-          headerTitleStyle: { fontFamily: fonts.bold },
-          headerShadowVisible: false,
-        }}
-      >
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="details" options={{ headerTitle: 'Details' }} />
-      <Stack.Screen name="library" options={{ headerTitle: 'Downloads' }} />
-      <Stack.Screen name="browse" options={{ headerTitle: 'Browse' }} />
-      <Stack.Screen name="provider" options={{ headerTitle: 'Provider' }} />
-      <Stack.Screen name="plugin-settings" options={{ headerTitle: 'Plugin settings' }} />
-      <Stack.Screen name="player" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
-      <Stack.Screen name="phase0" options={{ headerTitle: 'Phase 0 Diagnostics' }} />
-      </Stack>
+      <ErrorBoundary>
+        <Stack
+          screenOptions={{
+            headerTitle: 'Nuvstream',
+            headerTitleStyle: { fontFamily: fonts.bold },
+            headerShadowVisible: false,
+          }}
+        >
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="details" options={{ headerTitle: 'Details' }} />
+        <Stack.Screen name="library" options={{ headerTitle: 'Downloads' }} />
+        <Stack.Screen name="browse" options={{ headerTitle: 'Browse' }} />
+        <Stack.Screen name="provider" options={{ headerTitle: 'Provider' }} />
+        <Stack.Screen name="plugin-settings" options={{ headerTitle: 'Plugin settings' }} />
+        <Stack.Screen name="error-reports" options={{ headerTitle: 'Error Reports' }} />
+        <Stack.Screen name="player" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="phase0" options={{ headerTitle: 'Phase 0 Diagnostics' }} />
+        </Stack>
+      </ErrorBoundary>
     </ThemeProvider>
   );
 }

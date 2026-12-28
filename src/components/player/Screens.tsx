@@ -76,7 +76,12 @@ export function PauseScreen({ info, provider, onPress }: { info: PlayerInfo; pro
   );
 }
 
-export function ErrorScreen(props: { message: string; onBack(): void; onNext: (() => void) | null }) {
+export function ErrorScreen(props: {
+  message: string;
+  onBack(): void;
+  onNext: (() => void) | null;
+  onReport?: (() => void) | null;
+}) {
   const button = (label: string, onPress: () => void) => (
     <Pressable accessibilityRole="button" onPress={onPress} className="rounded-full bg-white/15 px-6 py-3">
       <Text className="font-t3-medium text-sm text-white">{label}</Text>
@@ -88,8 +93,9 @@ export function ErrorScreen(props: { message: string; onBack(): void; onNext: ((
       <Text className="text-center font-t3-regular text-sm text-white/70" numberOfLines={4}>
         {props.message}
       </Text>
-      <View className="flex-row gap-3">
+      <View className="flex-row flex-wrap justify-center gap-3">
         {props.onNext ? button('Try next source', props.onNext) : null}
+        {props.onReport ? button('Send to AI Agent', props.onReport) : null}
         {button('Go back', props.onBack)}
       </View>
     </View>

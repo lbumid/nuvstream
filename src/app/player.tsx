@@ -18,6 +18,8 @@ import { SourcesPanel, type SubtitleRow } from '@/components/player/SourcesPanel
 import { ErrorScreen, OpeningScreen, PauseScreen } from '@/components/player/Screens';
 import { type InfoSection, StreamInfoPanel } from '@/components/player/StreamInfoPanel';
 import { Timeline } from '@/components/player/Timeline';
+import { toast } from '@/components/toast';
+import { recordErrorReport, sendReportToAiAgent } from '@/features/errorReports/platform';
 import {
   type Drag,
   HOLD_SPEED,
@@ -151,12 +153,24 @@ export default function PlayerScreen() {
 
   useEffect(() => {
     if (statusEvent.status === 'error') {
-      setErrorText(statusEvent.error?.message ?? 'Playback failed for this source.');
+      const msg = statusEvent.error?.message ?? 'Playback failed for this source.';
+      setErrorText(msg);
+      recordErrorReport({
+        category: 'playback_error',
+        error: statusEvent.error ?? msg,
+        context: {
+          screen: 'player',
+          operation: 'video_playback',
+          pluginId: source?.pluginId,
+          pluginName: source?.provider,
+          mediaTitle: info.title,
+        },
+      });
     } else if (statusEvent.status === 'readyToPlay') {
       setErrorText(null);
       setStarted(true);
     }
-  }, [statusEvent]);
+  }, [info.title, source?.pluginId, source?.provider, statusEvent]);
 
   // Landscape without system bars, and the brightness goes back to the phone's own afterwards.
   useEffect(() => {
@@ -842,7 +856,28 @@ export default function PlayerScreen() {
           ) : null}
 
           {failure !== null ? (
-            <ErrorScreen message={failure} onBack={close} onNext={session.sources.length > 1 ? handleNextSource : null} />
+            <ErrorScreen
+              message={failure}
+              onBack={close}
+              onNext={session.sources.length > 1 ? handleNextSource : null}
+              onReport={() => {
+                const report = recordErrorReport({
+                  category: 'playback_error',
+                  error: failure,
+                  context: {
+                    screen: 'player',
+                    operation: 'playback_error_screen',
+                    pluginId: source?.pluginId,
+                    pluginName: source?.provider,
+                    mediaTitle: info.title,
+                  },
+                });
+                void sendReportToAiAgent(report).then((res) => {
+                  if (res.ok && res.method === 'webhook') toast('Sent to AI agent');
+                  else if (!res.ok && res.error !== 'Share dismissed') toast(res.error);
+                });
+              }}
+            />
           ) : null}
 
           {torrent.needsConsent ? (

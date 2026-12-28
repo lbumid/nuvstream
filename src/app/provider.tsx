@@ -3,6 +3,8 @@ import { useCallback } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Switch, Text, View } from 'react-native';
 
 import { Button, EmptyState, Notice } from '@/components/ui';
+import { toast } from '@/components/toast';
+import { recordErrorReport, sendReportToAiAgent } from '@/features/errorReports/platform';
 import { createPlaybackSession } from '@/features/player/playbackSession';
 import { setPendingPlaybackSession } from '@/features/player/sessionBridge';
 import { usePluginManager } from '@/features/plugins/usePluginManager';
@@ -90,6 +92,38 @@ export default function ProviderScreen() {
       {plugin.lastError ? <Notice text={plugin.lastError} /> : null}
       {pm.error ? <Notice text={pm.error} /> : null}
       {pm.message ? <Notice text={pm.message} tone="info" /> : null}
+      {plugin.lastError || pm.error || (result && !result.running && result.status === 'error') ? (
+        <Button
+          label="Send Error to AI Agent"
+          variant="secondary"
+          onPress={() => {
+            const failedSteps =
+              result && !result.running
+                ? result.steps
+                    .filter((s) => !s.ok)
+                    .map((s) => `${s.label}: ${s.detail}`)
+                    .join(' | ')
+                : '';
+            const message = plugin.lastError || pm.error || failedSteps || 'Provider error';
+            const report = recordErrorReport({
+              category: 'provider_error',
+              error: message,
+              context: {
+                screen: 'provider',
+                operation: 'provider_screen',
+                pluginId: plugin.id,
+                pluginName: plugin.name,
+                pluginOrigin: plugin.origin,
+                pluginVersion: plugin.version,
+              },
+            });
+            void sendReportToAiAgent(report).then((res) => {
+              if (res.ok && res.method === 'webhook') toast('Sent to AI agent');
+              else if (!res.ok && res.error !== 'Share dismissed') toast(res.error);
+            });
+          }}
+        />
+      ) : null}
 
       <View className="flex-row flex-wrap gap-2">
         {plugin.origin === 'cloudstream' ? (
