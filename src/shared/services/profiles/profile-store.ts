@@ -59,13 +59,15 @@ function makeDefaultProfile(now = Date.now()): Profile {
 }
 
 function sanitizeProfile(raw: Partial<Profile>, index: number, now: number): Profile {
-  const avatar = getCharacterAvatar(typeof raw.avatarId === 'string' ? raw.avatarId : DEFAULT_AVATAR_ID);
+  // Keep an ID this build does not know: the next save writes the whole list, so replacing it here
+  // would destroy the choice. getCharacterAvatar picks what to draw instead.
+  const avatarId = typeof raw.avatarId === 'string' && raw.avatarId.trim() ? raw.avatarId : DEFAULT_AVATAR_ID;
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, MAX_PROFILE_NAME_LENGTH) : `Profile ${index + 1}`;
   const pin = typeof raw.pin === 'string' && /^\d{4}$/.test(raw.pin) ? raw.pin : null;
   return {
     id: typeof raw.id === 'string' && raw.id.trim() ? raw.id : `profile_${index + 1}`,
     name,
-    avatarId: avatar.id,
+    avatarId,
     isKids: Boolean(raw.isKids),
     pin,
     createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : now,
@@ -189,7 +191,11 @@ export function updateProfile(store: KeyValueStore, profileId: string, patch: Pa
   const updated: Profile = {
     ...current,
     name: patch.name !== undefined ? normalizeName(patch.name) : current.name,
-    avatarId: patch.avatarId !== undefined ? getCharacterAvatar(patch.avatarId).id : current.avatarId,
+    // The editor sends the stored ID back unchanged when only other fields are edited.
+    avatarId:
+      patch.avatarId !== undefined && patch.avatarId !== current.avatarId
+        ? getCharacterAvatar(patch.avatarId).id
+        : current.avatarId,
     isKids: patch.isKids !== undefined ? Boolean(patch.isKids) : current.isKids,
     pin: patch.pin !== undefined ? normalizePin(patch.pin) : current.pin,
     updatedAt: Date.now(),
