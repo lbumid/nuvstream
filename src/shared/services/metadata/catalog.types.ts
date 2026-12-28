@@ -38,6 +38,8 @@ export type CatalogDetails = CatalogItem & {
   imdb_id?: string;
   external_ids?: { imdb_id?: string };
   genres: CatalogGenre[];
+  original_language?: string;
+  original_name?: string;
   runtime?: number;
   episode_run_time?: number[];
   number_of_seasons?: number;

@@ -1,3 +1,4 @@
+import { parseClearKeys } from './clear-keys.ts';
 import { type TorrentInfo, parseTorrent, torrentUrl } from '../torrent/magnet.ts';
 import type {
   CloudstreamLinksResponse,
@@ -141,7 +142,8 @@ export function normalizeNuvioStreams(
     const type = inferStreamType(url, typeof obj.type === 'string' ? obj.type : undefined);
     const headers = normalizeHeaders(obj.headers);
     const subtitles = normalizeSubtitles(obj.subtitles);
-    const drm = Boolean(obj.drm);
+    const clearKeys = parseClearKeys(obj.clearKeys ?? (obj.behaviorHints as Record<string, unknown> | undefined)?.clearKeys);
+    const drm = Boolean(obj.drm) || clearKeys !== undefined;
     const quality = parseQualityHeight(obj.quality ?? obj.title ?? obj.name);
     const sizeBytes =
       typeof obj.sizeBytes === 'number' && Number.isFinite(obj.sizeBytes) && obj.sizeBytes > 0
@@ -163,6 +165,7 @@ export function normalizeNuvioStreams(
       headers,
       subtitles,
       drm,
+      ...(clearKeys ? { clearKeys } : {}),
       downloadable: !drm && (type === 'file' || type === 'hls' || type === 'dash'),
     });
   }
@@ -197,6 +200,7 @@ export function normalizeCloudstreamLinks(
     const type = inferStreamType(url, link.type);
     const headers = normalizeHeaders(link.headers);
     const drm = Boolean(link.drm);
+    const clearKeys = link.kid && link.key ? parseClearKeys({ [link.kid]: link.key }) : undefined;
     out.push({
       id: simpleId(pluginId, url, i),
       origin: 'cloudstream',
@@ -209,6 +213,7 @@ export function normalizeCloudstreamLinks(
       headers,
       subtitles: sharedSubs,
       drm,
+      ...(clearKeys ? { clearKeys } : {}),
       downloadable:
         response.hasDownloadSupport &&
         !drm &&

@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, Share, View } from 'react-native';
 
@@ -91,10 +92,11 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
     const timer = setTimeout(() => setAutoPlayTrailer(true), TRAILER_DELAY_MS);
     return () => clearTimeout(timer);
   }, []);
-  // Only one trailer plays at a time, and none while sources are being picked.
+  // Only one trailer plays at a time, and none while sources are being picked or another page is on top.
+  const focused = useIsFocused();
   const trailerTab = tab === 'trailers';
-  const background = useTrailerPlayback(autoPlayTrailer && !trailerTab && !picker.target ? mainTrailer : null);
-  const section = useTrailerPlayback(trailerTab ? (trailerKey ?? mainTrailer) : null);
+  const background = useTrailerPlayback(focused && autoPlayTrailer && !trailerTab && !picker.target ? mainTrailer : null);
+  const section = useTrailerPlayback(focused && trailerTab ? (trailerKey ?? mainTrailer) : null);
 
   const { lists, load, setMember } = useListsStore();
   useEffect(() => void load(), [load]);
@@ -118,6 +120,10 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
     year: tmdbRef.year,
     imdbId,
     library,
+    // Animation from Japan. TMDB has no other mark for anime.
+    ...(details.original_language === 'ja' && details.genres.some((genre) => genre.id === 16)
+      ? { animeTitles: [title, ...tmdbRef.alternativeTitles] }
+      : {}),
   };
 
   const movieTarget: PlayTarget = {

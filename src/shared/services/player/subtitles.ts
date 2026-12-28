@@ -71,6 +71,23 @@ export function parseSubtitles(text: string): Cue[] {
   return cues.filter((c) => c.text && c.end > c.start).sort((a, b) => a.start - b.start);
 }
 
+const SPEAKER = /^([ \t]*-[ \t]*)?(?:[A-Za-z0-9 ()'#.,]+|\[[^\]\r\n]*\]):(?=\s|$)[ \t]*/gm;
+const BRACKETS = /\[[^\]]*\][ \t]*/g;
+const PARENTHESES = /(?:\((?=[A-Za-z0-9 '#.,"\\\-\r\n]*\))(?![0-9]*\))[^)]*\)|（(?=[A-Za-z0-9 '#.,"\\\-\r\n]*）)(?![0-9]*）)[^）]*）)[ \t]*/g;
+
+/** Drops what is only there for hearing-impaired viewers: "[door slams]", "(sighs)" and "JOHN:". NuvioMobile's rules. */
+export function withoutSdh(text: string): string {
+  return text
+    .replace(SPEAKER, (_, dash?: string) => dash ?? '')
+    .replace(BRACKETS, '')
+    .replace(PARENTHESES, '')
+    .split('\n')
+    .filter((line) => /[^\s-]/.test(line))
+    .join('\n');
+}
+
+export const isStyledSubtitle = (text: string) => /^\[script info\]/im.test(text) && /^dialogue:/im.test(text);
+
 /** The text to show at `seconds`, or an empty string. Overlapping cues are stacked. */
 export function subtitleTextAt(cues: Cue[], seconds: number): string {
   let low = 0;

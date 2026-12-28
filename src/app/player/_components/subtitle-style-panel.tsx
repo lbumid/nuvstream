@@ -1,65 +1,56 @@
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, Text } from 'react-native';
 
 import type { PlayerPreferences } from '@/shared/services/player/preferences';
 
-import { XIcon } from '@/shared/ui/icons';
-import { IconButton } from './parts';
+import { PanelChip, PanelFrame, PanelRow, PanelStepper } from './parts';
 
 const COLORS = ['#ffffff', '#ffeb3b', '#4ade80', '#60a5fa', '#f87171'];
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-function Chip(props: { label: string; selected?: boolean; onPress(): void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: props.selected }}
-      onPress={props.onPress}
-      className={`rounded-full px-4 py-2 ${props.selected ? 'bg-white' : 'bg-white/15'}`}
-    >
-      <Text className={`font-t3-medium text-xs ${props.selected ? 'text-black' : 'text-white'}`}>{props.label}</Text>
-    </Pressable>
-  );
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <View className="gap-2">
-      <Text className="font-t3-medium text-xs text-white/70">{label}</Text>
-      <View className="flex-row flex-wrap items-center gap-2">{children}</View>
-    </View>
-  );
-}
-
-/** Looks and timing of subtitles that come with a source. Ones inside the video keep their own. */
+/** Looks and timing of subtitles, whether they come with the source or inside the video. */
 export function SubtitleStylePanel(props: {
   preferences: PlayerPreferences;
   onChange(change: Partial<PlayerPreferences>): void;
   /** Seconds the subtitles are shown late (or early, when negative). */
   delay: number;
   onDelay(seconds: number): void;
+  /** Works out the delay from the subtitles inside the video. Null when there is nothing to line up. */
+  onSync: (() => void) | null;
+  /** The subtitle showing brings its own look, so only its size and timing can be changed. */
+  styled: boolean;
   onClose(): void;
 }) {
   const { preferences: p, onChange, delay } = props;
-  const step = (label: string, value: string, less: () => void, more: () => void) => (
-    <Row label={label}>
-      <Chip label="−" onPress={less} />
-      <Text className="min-w-16 text-center font-t3-bold text-sm text-white">{value}</Text>
-      <Chip label="+" onPress={more} />
-    </Row>
-  );
-  const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
   return (
-    <View className="absolute inset-0 flex-row">
-      <Pressable className="flex-1" onPress={props.onClose} accessibilityLabel="Close panel" />
-      <View className="w-1/2 bg-black/90 p-4" style={{ maxWidth: 520, minWidth: 260 }}>
-        <View className="flex-row items-center">
-          <Text className="flex-1 font-t3-bold text-lg text-white">Subtitle style</Text>
-          <IconButton icon={XIcon} label="Close" onPress={props.onClose} />
-        </View>
-        <ScrollView contentContainerStyle={{ gap: 14, paddingVertical: 8 }}>
-          {step('Delay', `${delay > 0 ? '+' : ''}${delay.toFixed(2)}s`, () => props.onDelay(delay - 0.25), () => props.onDelay(delay + 0.25))}
-          {step('Size', String(p.subtitleSize), () => onChange({ subtitleSize: clamp(p.subtitleSize - 2, 12, 36) }), () => onChange({ subtitleSize: clamp(p.subtitleSize + 2, 12, 36) }))}
-          {step('Height', String(p.subtitleLift), () => onChange({ subtitleLift: clamp(p.subtitleLift - 12, 0, 180) }), () => onChange({ subtitleLift: clamp(p.subtitleLift + 12, 0, 180) }))}
-          <Row label="Color">
+    <PanelFrame title="Subtitle style" onClose={props.onClose}>
+      <PanelStepper
+        label="Delay"
+        value={`${delay > 0 ? '+' : ''}${delay.toFixed(2)}s`}
+        onLess={() => props.onDelay(delay - 0.25)}
+        onMore={() => props.onDelay(delay + 0.25)}
+      />
+      {props.onSync ? (
+        <PanelRow>
+          <PanelChip label="Sync automatically" onPress={props.onSync} />
+        </PanelRow>
+      ) : null}
+      <PanelStepper
+        label="Size"
+        value={String(p.subtitleSize)}
+        onLess={() => onChange({ subtitleSize: clamp(p.subtitleSize - 2, 12, 36) })}
+        onMore={() => onChange({ subtitleSize: clamp(p.subtitleSize + 2, 12, 36) })}
+      />
+      {props.styled ? (
+        <Text className="font-t3-regular text-xs text-white/70">This subtitle has its own fonts, colors and positions.</Text>
+      ) : (
+        <>
+          <PanelStepper
+            label="Height"
+            value={String(p.subtitleLift)}
+            onLess={() => onChange({ subtitleLift: clamp(p.subtitleLift - 12, 0, 180) })}
+            onMore={() => onChange({ subtitleLift: clamp(p.subtitleLift + 12, 0, 180) })}
+          />
+          <PanelRow label="Color">
             {COLORS.map((color) => (
               <Pressable
                 key={color}
@@ -71,22 +62,23 @@ export function SubtitleStylePanel(props: {
                 style={{ backgroundColor: color }}
               />
             ))}
-          </Row>
-          <Row label="Style">
-            <Chip label="Background" selected={p.subtitleBackground} onPress={() => onChange({ subtitleBackground: !p.subtitleBackground })} />
-            <Chip label="Bold" selected={p.subtitleBold} onPress={() => onChange({ subtitleBold: !p.subtitleBold })} />
-          </Row>
-          <Row label="">
-            <Chip
-              label="Reset"
-              onPress={() => {
-                props.onDelay(0);
-                onChange({ subtitleSize: 18, subtitleColor: '#ffffff', subtitleBackground: true, subtitleBold: false, subtitleLift: 0 });
-              }}
-            />
-          </Row>
-        </ScrollView>
-      </View>
-    </View>
+          </PanelRow>
+          <PanelRow label="Style">
+            <PanelChip label="Background" selected={p.subtitleBackground} onPress={() => onChange({ subtitleBackground: !p.subtitleBackground })} />
+            <PanelChip label="Bold" selected={p.subtitleBold} onPress={() => onChange({ subtitleBold: !p.subtitleBold })} />
+            <PanelChip label="Hide [sounds] and names" selected={p.hideSdh} onPress={() => onChange({ hideSdh: !p.hideSdh })} />
+          </PanelRow>
+        </>
+      )}
+      <PanelRow>
+        <PanelChip
+          label="Reset"
+          onPress={() => {
+            props.onDelay(0);
+            onChange({ subtitleSize: 18, subtitleColor: '#ffffff', subtitleBackground: true, subtitleBold: false, subtitleLift: 0 });
+          }}
+        />
+      </PanelRow>
+    </PanelFrame>
   );
 }

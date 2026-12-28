@@ -1,11 +1,11 @@
-import engine from '@engine';
-import { useEvent, useEventListener } from 'expo';
+import engine, { type ExoPlayerEvents, MpvView } from '@engine';
+import { type EventEmitter, useEvent, useEventListener } from 'expo';
 import * as Brightness from 'expo-brightness';
 import { NavigationBar } from 'expo-navigation-bar';
 import { router } from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer, type VideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -34,6 +34,7 @@ import {
   SkipForwardIcon,
   XIcon,
 } from '@/shared/ui/icons';
+import { AudioPanel } from '@/app/player/_components/audio-panel';
 import { ActionButton, type Choice, IconButton, SidePanel } from '@/app/player/_components/parts';
 import { EpisodesPanel } from '@/app/player/_components/episodes-panel';
 import { LevelBar, type LevelBarHandle } from '@/app/player/_components/level-bar';
@@ -64,9 +65,16 @@ import { findNextEpisode, findSourcesToPlay } from '@/shared/services/player/epi
 import { loadChapters } from '@/shared/services/player/load-chapters';
 import { fetchParentalWarnings, type ParentalWarning } from '@/shared/services/player/parental-guide';
 import { atEpisode, type EpisodeItem, episodeLine } from '@/shared/services/player/series';
+import { splitSeason } from '@/shared/services/player/anime-skip';
+import { loadAnimeSegments } from '@/shared/services/player/load-anime-segments';
 import { loadSegments } from '@/shared/services/player/load-segments';
+import { loadAddonSubtitles } from '@/shared/services/player/load-subtitle-addons';
 import { loadSubtitleText } from '@/shared/services/player/load-subtitle';
 import { activeSegment, chapterSegments, mergeSegments, nextEpisodeDue, type Segment, skipLabel } from '@/shared/services/player/skip';
+import type { PlayerPreferences } from '@/shared/services/player/preferences';
+import { getSubtitleAddons } from '@/shared/services/player/subtitle-addons';
+import { findSubtitleDelay } from '@/shared/services/player/subtitle-sync';
+import { useMpvPlayer } from '@/shared/services/player/use-mpv-player';
 import { usePreferences } from '@/shared/services/player/use-preferences';
 import {
   createPlaybackSession,
@@ -75,12 +83,12 @@ import {
   formatTime,
   type PlaybackSession,
 } from '@/shared/services/player/playback-session';
-import { LONG_STALL_MS, START_TIMEOUT_MS, addStall, fallbackSession, lowerQualityIndex } from '@/shared/services/player/recovery';
+import { LONG_STALL_MS, START_TIMEOUT_MS, addStall, fallbackSession, isNetworkError, lowerQualityIndex } from '@/shared/services/player/recovery';
 import { getResumePosition, saveResumePosition } from '@/shared/services/player/resume-store';
 import { takePendingPlaybackSession } from '@/shared/services/player/session-bridge';
 import { findLanguage, languageName, numberRepeats } from '@/shared/services/player/languages';
-import { SubtitleOverlay } from '@/app/player/_components/subtitle-overlay';
-import { type Cue, parseSubtitles } from '@/shared/services/player/subtitles';
+import { EmbeddedSubtitleOverlay, SubtitleOverlay } from '@/app/player/_components/subtitle-overlay';
+import { type Cue, isStyledSubtitle, parseSubtitles } from '@/shared/services/player/subtitles';
 import { saveWatchProgress, tmdbMediaKey } from '@/shared/services/library/watch-progress.repository';
 import { getDatabase, getPluginManager } from '@/shared/services/plugins/platform';
 import type { SubtitleTrack , StreamSource } from '@/shared/services/sources/types';
@@ -108,7 +116,32 @@ const SUBTITLES_OFF = 'off';
 /** `held` messages stay until the finger lifts. */
 type Message = { text: string; icon?: Icon; color?: string; held?: boolean; long?: boolean };
 
+/** Waits for the settings, because some only apply to a player as it is made. */
 export default function PlayerScreen() {
+  const [preferences, updatePreferences, loaded] = usePreferences();
+  return loaded ? <Player preferences={preferences} updatePreferences={updatePreferences} /> : <View className="flex-1 bg-black" />;
+}
+
+const playerOptions = (preferences: PlayerPreferences, audioDelay: number, subtitleDelay: number) => ({
+  gainDb: preferences.gainDb,
+  nightMode: preferences.nightMode,
+  audioDelayMs: audioDelay,
+  subtitleDelayMs: Math.round(subtitleDelay * 1000),
+  channels: preferences.channels,
+  styledSubtitles: preferences.styledSubtitles,
+  // Styled subtitles keep their own sizes, relative to one another.
+  styledSubtitleScale: preferences.subtitleSize / 18,
+  drawsCues: true,
+  bufferSeconds: preferences.bufferSeconds,
+});
+
+function Player({
+  preferences,
+  updatePreferences,
+}: {
+  preferences: PlayerPreferences;
+  updatePreferences(change: Partial<PlayerPreferences>): void;
+}) {
   const insets = useSafeAreaInsets();
   const [session, setSession] = useState<PlaybackSession | null>(() => takePendingPlaybackSession());
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -125,8 +158,12 @@ export default function PlayerScreen() {
   const [message, setMessage] = useState<Message | null>(null);
   const [scrub, setScrub] = useState<number | null>(null);
   const [remaining, setRemaining] = useState(false);
-  const [preferences, updatePreferences] = usePreferences();
   const [subtitleDelay, setSubtitleDelay] = useState(0);
+  /** The device the sound plays on, whose delay is remembered. */
+  const [audioOutput, setAudioOutput] = useState(() => engine.getAudioOutput() ?? 'unknown');
+  const audioDelay = preferences.audioDelays[audioOutput] ?? 0;
+  // Has to happen before the player below is made.
+  useState(() => engine.setPlayerOptions(playerOptions(preferences, audioDelay, 0)));
   const [moreActions, setMoreActions] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
   const [resize, setResize] = useState<ResizeMode>('contain');
@@ -151,20 +188,28 @@ export default function PlayerScreen() {
         ? { ...activeSource, url: torrent.url, type: 'unknown' as const }
         : null;
 
+  const slot = session ? `${session.resumeKey}:${session.activeIndex}` : '';
+  /** The source that the usual player could not play, so that the other one has a go. */
+  const [swappedFor, setSwappedFor] = useState<string | null>(null);
+  const usesMpv = (preferences.engine === 'mpv') !== (swappedFor === slot);
+  if (playable?.clearKeys) engine.setClearKeys(playable.url, playable.clearKeys);
+
   const videoSource = playable
     ? {
         ...buildExpoVideoSource(playable),
+        useCaching: preferences.cacheMb > 0 && !torrent.isTorrent && /^https?:/.test(playable.url),
         metadata: { title: session!.info.title, artist: session!.info.episodeLine ?? undefined, artwork: session!.info.posterUrl ?? undefined },
         // Two providers can return the same link. This still makes switching between them reload.
-        slot: `${session!.resumeKey}:${session!.activeIndex}`,
+        slot,
       }
     : null;
   /** Where the next source to load should start. */
   const resumeAt = useRef(session?.positionSeconds ?? 0);
 
-  const player = useVideoPlayer(
-    videoSource,
+  const exoPlayer = useVideoPlayer(
+    usesMpv ? null : videoSource,
     (p) => {
+      p.bufferOptions = { preferredForwardBufferDuration: preferences.bufferSeconds };
       p.timeUpdateEventInterval = 0.25;
       p.showNowPlayingNotification = true;
       p.playbackRate = speed;
@@ -172,6 +217,13 @@ export default function PlayerScreen() {
       p.play();
     },
   );
+  const mpvPlayer = useMpvPlayer(usesMpv && playable ? { url: playable.url, headers: playable.headers, slot } : null, () => {
+    const start = resumeAt.current;
+    resumeAt.current = 0;
+    return start;
+  });
+  // MPV's player has the same properties and events, as far as this screen uses them.
+  const player = (mpvPlayer ?? exoPlayer) as VideoPlayer;
 
   // Changing the source reuses the player, so the setup above does not run again.
   useEventListener(player, 'sourceLoad', () => {
@@ -197,8 +249,25 @@ export default function PlayerScreen() {
   const playing = session?.sources[session.activeIndex];
   const mediaTitle = session?.info.title;
 
+  const swapPlayer = () => {
+    resumeAt.current = currentPosition();
+    setStarted(false);
+    setSwappedFor(slot);
+    setMessage({ text: `Trying ${usesMpv ? 'ExoPlayer' : 'the MPV player'}…`, long: true });
+  };
+  useEventListener(exoPlayer as unknown as EventEmitter<ExoPlayerEvents>, 'videoUnsupported', () => {
+    if (preferences.engine === 'auto' && swappedFor !== slot) swapPlayer();
+  });
+
+  /** The status last acted on, so that a player's error is not blamed on the next one. */
+  const handledStatus = useRef<unknown>(null);
   useEffect(() => {
+    if (handledStatus.current === statusEvent) return;
+    handledStatus.current = statusEvent;
     if (statusEvent.status === 'error') {
+      // Another player cannot reach a dead link either, but may well read what this one cannot.
+      const mayHelp = usesMpv ? preferences.engine === 'mpv' : preferences.engine === 'auto' && !isNetworkError(engine.getPlayerErrorCode());
+      if (mayHelp && swappedFor !== slot) return swapPlayer();
       const msg = statusEvent.error?.message ?? 'Playback failed for this source.';
       setErrorText(msg);
       recordErrorReport({
@@ -216,22 +285,30 @@ export default function PlayerScreen() {
       setErrorText(null);
       setStarted(true);
     }
-  }, [mediaTitle, playing?.pluginId, playing?.provider, statusEvent]);
+  }, [mediaTitle, playing?.pluginId, playing?.provider, statusEvent, usesMpv, swappedFor, slot, preferences.engine]);
 
   // Landscape without system bars, and the brightness goes back to the phone's own afterwards.
   useEffect(() => {
     void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => undefined);
     NavigationBar.setHidden(true);
+    if (preferences.rememberBrightness && preferences.brightness >= 0) {
+      levels.current.brightness = preferences.brightness;
+      void Brightness.setBrightnessAsync(preferences.brightness).catch(() => undefined);
+    }
     // Read ahead, so the first brightness swipe can start at once.
     void Brightness.getBrightnessAsync()
       .then((level) => (levels.current.brightness ??= level))
       .catch(() => undefined);
+    const outputs = engine.addListener('onAudioOutputChange', ({ output }) => setAudioOutput(output ?? 'unknown'));
     void getPluginManager().then((m) => {
       const saved = m.store.getSetting(RESIZE_KEY) as ResizeMode | null;
       if (saved && RESIZE_MODES.includes(saved)) setResize(saved);
       setPreferred({ subtitle: m.store.getSetting(SUBTITLE_KEY), audio: m.store.getSetting(AUDIO_KEY) });
     });
     return () => {
+      outputs.remove();
+      // Trailers play without the viewer's sound and subtitle settings.
+      engine.setPlayerOptions({});
       void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => undefined);
       NavigationBar.setHidden(false);
       void Brightness.restoreSystemBrightnessAsync().catch(() => undefined);
@@ -278,15 +355,28 @@ export default function PlayerScreen() {
   }, [panel, locked]);
 
   useEffect(() => {
+    engine.setPlayerOptions(playerOptions(preferences, audioDelay, subtitleDelay));
+  }, [preferences, audioDelay, subtitleDelay]);
+
+  /** Whether a subtitle file is being drawn by the player itself, with its own look. */
+  const [styledFile, setStyledFile] = useState(false);
+  useEffect(() => {
     setCues([]);
+    setStyledFile(false);
     if (!subtitleTrack) return;
     let active = true;
+    let drawn = false;
     loadSubtitleText(subtitleTrack)
       .then((text) => {
         if (!active) return;
         const parsed = parseSubtitles(text);
         if (parsed.length === 0) throw new Error('unsupported format');
         setCues(parsed);
+        if (!preferences.styledSubtitles || !isStyledSubtitle(text)) return;
+        if (mpvPlayer) mpvPlayer.setStyledSubtitle(text);
+        else if (!engine.setStyledSubtitle(text)) return;
+        drawn = true;
+        setStyledFile(true);
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -295,8 +385,11 @@ export default function PlayerScreen() {
       });
     return () => {
       active = false;
+      if (!drawn) return;
+      if (mpvPlayer) mpvPlayer.setStyledSubtitle(null);
+      else engine.setStyledSubtitle(null);
     };
-  }, [subtitleTrack]);
+  }, [subtitleTrack, mpvPlayer, preferences.styledSubtitles]);
 
   const { availableSubtitleTracks } = useEvent(player, 'availableSubtitleTracksChange', {
     availableSubtitleTracks: player.availableSubtitleTracks,
@@ -304,22 +397,31 @@ export default function PlayerScreen() {
   const { availableAudioTracks } = useEvent(player, 'availableAudioTracksChange', {
     availableAudioTracks: player.availableAudioTracks,
   });
+  const { addonSubtitles, addonsDone } = useAddonSubtitles(session);
   useEffect(() => {
     if (!preferred || !started) return;
     if (!autoSelected.current.subtitle && preferred.subtitle) {
       const off = preferred.subtitle === SUBTITLES_OFF;
-      const external = off ? null : findLanguage(activeSource?.subtitles ?? [], preferred.subtitle);
-      const embedded = off || external ? null : findLanguage(availableSubtitleTracks, preferred.subtitle);
-      setSubtitleTrack(external);
-      player.subtitleTrack = embedded;
-      autoSelected.current.subtitle = off || external !== null || embedded !== null;
+      const find = (language: string) => {
+        const fromSource = findLanguage(activeSource?.subtitles ?? [], language);
+        const embedded = fromSource ? null : findLanguage(availableSubtitleTracks, language);
+        const external = fromSource ?? (embedded ? null : findLanguage(addonSubtitles, language));
+        return external || embedded ? { external, embedded } : null;
+      };
+      const none = { external: null, embedded: null };
+      // The second language waits until everything has been searched for the first.
+      const found = off ? none : (find(preferred.subtitle) ?? (addonsDone && preferences.secondSubtitle ? find(preferences.secondSubtitle) : null));
+      setSubtitleTrack((found ?? none).external);
+      player.subtitleTrack = (found ?? none).embedded;
+      autoSelected.current.subtitle = found !== null;
     }
     if (!autoSelected.current.audio && preferred.audio && availableAudioTracks.length > 0) {
-      const track = findLanguage(availableAudioTracks, preferred.audio);
+      const second = preferences.secondAudio ? findLanguage(availableAudioTracks, preferences.secondAudio) : null;
+      const track = findLanguage(availableAudioTracks, preferred.audio) ?? second;
       if (track) player.audioTrack = track;
       autoSelected.current.audio = true;
     }
-  }, [preferred, started, availableSubtitleTracks, availableAudioTracks, activeSource, player]);
+  }, [preferred, started, availableSubtitleTracks, availableAudioTracks, activeSource, addonSubtitles, addonsDone, preferences.secondSubtitle, preferences.secondAudio, player]);
 
   const [chapters, setChapters] = useState<Chapter[]>([]);
   // HLS and DASH have no chapters to read.
@@ -369,7 +471,9 @@ export default function PlayerScreen() {
     });
     return () => controller.abort();
   }, [imdbId, episodeNumbers]);
-  const segments = mergeSegments(introDb, chapterSegments(chapters, duration));
+  const animeTimes = useAnimeSegments(session, preferences.animeSkip, preferences.animeSkipClientId);
+  // The video's own chapters are exact, so they go before times made for another cut of it.
+  const segments = mergeSegments(introDb, chapterSegments(chapters, duration), animeTimes);
   const [nextEpisode, setNextEpisode] = useState<EpisodeItem | null>(null);
   /** The search for the next episode's sources, while one is running. */
   const nextSearch = useRef<AbortController | null>(null);
@@ -485,6 +589,7 @@ export default function PlayerScreen() {
   const onDragEnd = (kind: Drag) => {
     if (kind !== 'seek') {
       levelBar.current?.release();
+      if (kind === 'brightness' && preferences.rememberBrightness) updatePreferences({ brightness: levels.current.brightness ?? -1 });
       return;
     }
     setMessage((shown) => shown && { ...shown, held: false });
@@ -757,10 +862,12 @@ export default function PlayerScreen() {
   }
 
   const externalRows = activeSource.subtitles.map((track, i) => ({ key: `external-${i}`, language: track.language, detail: 'From the source', track }));
+  const addonRows = addonSubtitles.map((track, i) => ({ key: `addon-${i}`, language: track.language, detail: `From ${track.addon}`, track }));
+  const fileRows = [...externalRows, ...addonRows];
   const embeddedRows = availableSubtitleTracks.map((track, i) => ({ key: `embedded-${i}`, language: track.language, detail: track.label || 'In the video', track }));
-  const subtitleRows: SubtitleRow[] = [...externalRows, ...embeddedRows];
+  const subtitleRows: SubtitleRow[] = [...externalRows, ...embeddedRows, ...addonRows];
   const selectedSubtitle = subtitleTrack
-    ? (externalRows.find((row) => row.track.url === subtitleTrack.url)?.key ?? null)
+    ? (fileRows.find((row) => row.track.url === subtitleTrack.url)?.key ?? null)
     : (embeddedRows.find((row) => row.track.id === player.subtitleTrack?.id)?.key ?? null);
   const sourceRows = session.sources
     .map((source, index) => ({
@@ -774,11 +881,12 @@ export default function PlayerScreen() {
 
   const applySources = (sourceIndex: number, subtitleKey: string | null) => {
     if (subtitleKey !== selectedSubtitle) {
-      const external = externalRows.find((row) => row.key === subtitleKey);
+      const external = fileRows.find((row) => row.key === subtitleKey);
       const embedded = embeddedRows.find((row) => row.key === subtitleKey);
       setSubtitleTrack(external?.track ?? null);
       player.subtitleTrack = embedded?.track ?? null;
       autoSelected.current.subtitle = true;
+      setSubtitleDelay(0);
       const chosen = external ?? embedded;
       const language = chosen ? languageName(chosen.language) : SUBTITLES_OFF;
       setPreferred((current) => current && { ...current, subtitle: language });
@@ -819,12 +927,20 @@ export default function PlayerScreen() {
     },
   }));
 
+  const syncSubtitles = () => {
+    const found = findSubtitleDelay(cues, engine.getEmbeddedCueTimes());
+    closePanel();
+    if (found === null) return setMessage({ text: 'Not enough subtitles inside the video to compare with yet. Try again in a minute.', long: true });
+    setSubtitleDelay(found);
+    setMessage({ text: Math.abs(found) < 0.1 ? 'Subtitles are in sync' : `Subtitles moved by ${found > 0 ? '+' : ''}${found.toFixed(2)}s`, long: true });
+  };
+
   const infoSections = (): InfoSection[] => {
     const video = player.videoTrack;
     const bitrate = video?.averageBitrate ?? video?.peakBitrate;
     const audio = availableAudioTracks.find((track) => track.id === playingAudio);
     const embedded = embeddedRows.find((row) => row.key === selectedSubtitle);
-    const external = externalRows.find((row) => row.key === selectedSubtitle);
+    const external = fileRows.find((row) => row.key === selectedSubtitle);
     const subtitle = external ?? embedded;
     return [
       {
@@ -840,6 +956,7 @@ export default function PlayerScreen() {
       {
         title: 'Video',
         rows: [
+          ['Player', usesMpv ? 'MPV' : 'ExoPlayer'],
           ['Codec', video?.mimeType?.replace('video/', '').toUpperCase()],
           ['Resolution', video?.size.width ? `${video.size.width} × ${video.size.height}` : null],
           ['Frame rate', video?.frameRate && video.frameRate > 0 ? `${Math.round(video.frameRate * 100) / 100} fps` : null],
@@ -857,7 +974,7 @@ export default function PlayerScreen() {
         title: 'Subtitle',
         rows: [
           ['Language', subtitle ? languageName(subtitle.language) : 'Off'],
-          ['From', external ? 'The source' : embedded ? 'The video' : null],
+          ['From', external ? (external.track.addon ?? 'The source') : embedded ? 'The video' : null],
         ],
       },
     ];
@@ -905,17 +1022,22 @@ export default function PlayerScreen() {
   return (
     <View className="flex-1 bg-black">
       <StatusBar hidden />
-      <VideoView
-        player={player}
-        style={StyleSheet.absoluteFill}
-        nativeControls={false}
-        contentFit={resize}
-        allowsPictureInPicture
-        startsPictureInPictureAutomatically={isPlaying}
-        onPictureInPictureStart={() => setPip(true)}
-        onPictureInPictureStop={() => setPip(false)}
-      />
-      {cues.length > 0 ? (
+      {mpvPlayer ? (
+        <MpvView player={mpvPlayer} style={StyleSheet.absoluteFill} contentFit={resize} />
+      ) : (
+        <VideoView
+          player={exoPlayer}
+          style={StyleSheet.absoluteFill}
+          nativeControls={false}
+          contentFit={resize}
+          allowsPictureInPicture
+          startsPictureInPictureAutomatically={isPlaying}
+          onPictureInPictureStart={() => setPip(true)}
+          onPictureInPictureStop={() => setPip(false)}
+        />
+      )}
+      {subtitleTrack ? null : <EmbeddedSubtitleOverlay player={player} raised={controls && !locked && !pip} style={preferences} />}
+      {cues.length > 0 && !styledFile ? (
         <SubtitleOverlay player={player} cues={cues} raised={controls && !locked && !pip} style={preferences} delay={subtitleDelay} />
       ) : null}
 
@@ -1167,12 +1289,22 @@ export default function PlayerScreen() {
               onChange={updatePreferences}
               delay={subtitleDelay}
               onDelay={setSubtitleDelay}
+              // Only ExoPlayer tells when the lines inside the video start.
+              onSync={cues.length > 0 && !usesMpv && availableSubtitleTracks.length > 0 ? syncSubtitles : null}
+              styled={styledFile}
               onClose={closePanel}
             />
           ) : null}
           {panel === 'info' ? <StreamInfoPanel sections={infoSections()} onClose={closePanel} /> : null}
           {panel === 'audio' ? (
-            <SidePanel title="Audio" choices={audioChoices} empty="This video has one audio track." onClose={closePanel} />
+            <AudioPanel
+              choices={audioChoices}
+              preferences={preferences}
+              onChange={updatePreferences}
+              delay={audioDelay}
+              onDelay={(milliseconds) => updatePreferences({ audioDelays: { ...preferences.audioDelays, [audioOutput]: milliseconds } })}
+              onClose={closePanel}
+            />
           ) : null}
 
           {failure !== null && !recovering ? (
@@ -1218,6 +1350,54 @@ export default function PlayerScreen() {
       )}
     </View>
   );
+}
+
+const episodeOf = (series: NonNullable<PlaybackSession['info']['series']>) => {
+  if (series.kind === 'tmdb') return { season: series.season, episode: series.episode };
+  const index = series.episodes.findIndex((ep) => ep.data === series.data);
+  return { season: series.episodes[index]?.season ?? 1, episode: series.episodes[index]?.episode ?? index + 1 };
+};
+
+/** Subtitles for the title from the viewer's add-ons. */
+function useAddonSubtitles(session: PlaybackSession | null) {
+  const [found, setFound] = useState<{ key: string; tracks: SubtitleTrack[] } | null>(null);
+  const key = session?.resumeKey ?? '';
+  const imdbId = session?.info.imdbId;
+  const series = session?.info.series;
+  useEffect(() => {
+    const controller = new AbortController();
+    void getPluginManager()
+      .then(({ store }) => (imdbId ? loadAddonSubtitles(getSubtitleAddons(store), imdbId, series ? episodeOf(series) : null, controller.signal) : []))
+      .then((tracks) => {
+        if (!controller.signal.aborted) setFound({ key, tracks });
+      });
+    return () => controller.abort();
+    // The key stands for the title and episode.
+  }, [key, imdbId]);
+  const done = found?.key === key;
+  return { addonSubtitles: done ? found.tracks : NO_TRACKS, addonsDone: done };
+}
+const NO_TRACKS: SubtitleTrack[] = [];
+
+/** Opening and ending times, when the title is an anime. */
+function useAnimeSegments(session: PlaybackSession | null, enabled: boolean, clientId: string) {
+  const [found, setFound] = useState<Segment[]>([]);
+  const key = session?.resumeKey;
+  useEffect(() => {
+    setFound([]);
+    const { animeTitles, series } = session?.info ?? {};
+    if (!enabled || !animeTitles?.length) return;
+    const at = series ? episodeOf(series) : { season: null, episode: 1 };
+    // Anime sites give each season its own page, named after it.
+    const named = splitSeason(animeTitles[0]!);
+    const anime = at.season === 1 && named.season > 1 ? { titles: [named.name], season: named.season, episode: at.episode } : { titles: animeTitles, ...at };
+    const controller = new AbortController();
+    void loadAnimeSegments(anime, clientId, controller.signal).then((segments) => {
+      if (!controller.signal.aborted) setFound(segments);
+    });
+    return () => controller.abort();
+  }, [key, enabled, clientId]);
+  return found;
 }
 
 /** A circular arrow with the number of seconds it skips. */

@@ -49,6 +49,7 @@ const BY_ALIAS = new Map(
   LANGUAGES.flatMap(([code, name, ...others]) => [code, name.toLowerCase(), ...others].map((alias) => [alias, code] as const)),
 );
 const NAMES = new Map(LANGUAGES.map(([code, name]) => [code, name]));
+export const LANGUAGE_NAMES = [...NAMES.values()].sort((a, b) => a.localeCompare(b));
 
 /** The two-letter code for "en", "eng", "en-US" or "English [SDH]", or null when unknown. */
 export function languageCode(raw: string | null | undefined): string | null {

@@ -11,6 +11,9 @@ export const LONG_STALL_MS = 10_000;
 export const STALL_LIMIT = 3;
 export const STALL_WINDOW_MS = 90_000;
 
+/** Whether ExoPlayer failed to fetch the video, rather than to play it. Its codes for that are 2000 to 2999. */
+export const isNetworkError = (code: number) => code >= 2000 && code < 3000;
+
 const height = (source: StreamSource) => source.quality ?? 0;
 
 /**

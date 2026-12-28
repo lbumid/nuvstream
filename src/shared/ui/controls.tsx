@@ -45,6 +45,25 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
   );
 }
 
+/** A labelled row of chips, one of them chosen. */
+export function Choices<T extends string | number>(props: {
+  label: string;
+  options: readonly (readonly [T, string])[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <View className="gap-2">
+      <Text className="font-t3-medium text-sm text-foreground">{props.label}</Text>
+      <View className="flex-row flex-wrap gap-2">
+        {props.options.map(([value, label]) => (
+          <Chip key={value} label={label} selected={props.value === value} onPress={() => props.onChange(value)} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
 export function SegmentedControl<T extends string>({
   options,
   value,
