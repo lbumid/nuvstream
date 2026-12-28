@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["src/**/__tests__/**/*.ts", "uniwind-types.d.ts", "expo-env.d.ts", ".expo/types/**/*.ts"],
+  "exclude": []
+}
