@@ -87,6 +87,19 @@ export type DownloadError = Error & {
 
 export type RefreshSourceFn = (record: DownloadRecord) => Promise<StreamSource | null>;
 
+/** A source from a provider other than the ones already tried, or null. */
+export type FindAlternativeFn = (record: DownloadRecord, triedProviders: string[]) => Promise<StreamSource | null>;
+
+/**
+ * Whether another provider should take over a failed download. A dropped connection keeps the part
+ * already downloaded, so only the source's own failures give that up.
+ */
+export function shouldChangeProvider(err: unknown, bytesDownloaded: number): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/space|ENOSPC/i.test(msg)) return false;
+  return bytesDownloaded === 0 || isExpiredLinkError(err) || /\bHTTP 5\d\d\b/.test(msg);
+}
+
 export class DownloadValidationError extends Error {
   readonly code: string;
 

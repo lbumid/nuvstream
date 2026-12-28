@@ -1,4 +1,4 @@
-import type { StreamSource } from '../sources/types.ts';
+import type { MediaRef, StreamSource } from '../sources/types.ts';
 import type { SeriesContext } from './series.ts';
 
 export type PlayerContentType = 'auto' | 'hls' | 'dash' | 'progressive';
@@ -17,6 +17,8 @@ export type PlayerInfo = {
   imdbId?: string | null;
   /** Set for episodes, for the episodes panel. */
   series?: SeriesContext;
+  /** What is playing, to search the providers again when every source has failed. */
+  ref?: MediaRef;
 };
 
 export type PlaybackSession = {

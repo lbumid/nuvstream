@@ -19,6 +19,7 @@ import { type ExportPlan, planDashExport, planHlsExport } from './exportPlan';
 import { createNotificationTracker } from './notifications';
 import { createSpeedTracker } from './progress';
 import { pickRefreshedSource } from './refreshSource';
+import { findDownloadSource } from './seasonDownload';
 import { type SegmentedIo, createSegmentedTask } from './segmented/segmentedTask';
 import type { DownloadExecutor, DownloadRecord, DownloadTaskHandle } from './types';
 
@@ -270,6 +271,25 @@ async function refreshSource(record: DownloadRecord): Promise<StreamSource | nul
   return pickRefreshedSource(record, sources);
 }
 
+async function findAlternative(record: DownloadRecord, triedProviders: string[]): Promise<StreamSource | null> {
+  const ref = record.mediaRef;
+  if (!ref) return null;
+  const plugins = (await getPluginManager()).listInstalledPlugins();
+  const runtime = await createSourceResolverRuntime();
+  return findDownloadSource(
+    (onSource, signal) =>
+      resolveSources(ref, {
+        plugins,
+        runtime,
+        signal,
+        onEvent: (event) => {
+          if (event.kind === 'source' && !triedProviders.includes(event.source.provider)) onSource(event.source);
+        },
+      }),
+    { signal: new AbortController().signal, maxHeight: record.quality ?? undefined },
+  );
+}
+
 let keepAliveTitle: string | null = null;
 
 /** Keeps Android from stopping the app while downloads run with the screen off (DL-3). */
@@ -326,6 +346,7 @@ export async function getDownloadManager(): Promise<DownloadManager> {
       executor: createExpoDownloadExecutor(),
       maxActive: 2,
       refreshSource,
+      findAlternative,
       onChange(records) {
         for (const record of records) {
           if (record.status === 'failed' && !reportedFailedIds.has(record.id)) {

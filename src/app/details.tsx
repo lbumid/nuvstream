@@ -240,6 +240,7 @@ export default function DetailsScreen() {
     setPendingPlaybackSession(
       createPlaybackSession(title, key, list, index, getResumePosition(manager.store, key), {
         title,
+        ref: activeRef.current ?? undefined,
         posterUrl,
         backdropUrl: tmdbDetails?.backdropUrl,
         logoUrl: tmdbDetails?.logoUrl,
