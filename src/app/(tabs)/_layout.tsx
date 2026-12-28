@@ -1,6 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { Tabs } from 'expo-router';
 
+import { ProfileHeaderButton } from '@/components/ProfileButton';
 import { fonts, useColors } from '@/theme';
 
 const icon =
@@ -16,6 +17,7 @@ export default function TabsLayout() {
         headerTintColor: colors.foreground,
         headerTitleStyle: { fontFamily: fonts.bold },
         headerShadowVisible: false,
+        headerRight: () => <ProfileHeaderButton />,
         tabBarStyle: { backgroundColor: colors.screen, borderTopColor: colors.border },
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,

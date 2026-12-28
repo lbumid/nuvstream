@@ -1,11 +1,14 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, Switch, Text, View } from 'react-native';
 
 import { P2pSection } from '@/components/P2pSection';
+import { ProfileAvatar } from '@/components/ProfileAvatar';
 import { Button, Input, Notice } from '@/components/ui';
 import { DISCLAIMER, TMDB_NOTICE } from '@/features/legal/disclaimer';
 import { getPluginManager } from '@/features/plugins/platform';
+import { getCharacterAvatar } from '@/features/profiles/avatars';
+import { useProfiles } from '@/features/profiles/useProfiles';
 import { getTmdbApiKey, setTmdbApiKey } from '@/features/sources/pluginSettings';
 import { useColors } from '@/theme';
 
@@ -20,6 +23,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export default function SettingsScreen() {
   const colors = useColors();
+  const { activeProfile, profiles } = useProfiles();
   const [tmdbKey, setTmdbKey] = useState('');
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [autoUpdate, setAutoUpdate] = useState(false);
@@ -59,6 +63,25 @@ export default function SettingsScreen() {
 
   return (
     <ScrollView className="flex-1 bg-screen" contentContainerStyle={{ padding: 16, gap: 20 }}>
+      <Section title="Profiles">
+        <View className="flex-row items-center gap-3.5">
+          <ProfileAvatar
+            avatarId={activeProfile?.avatarId ?? 'heisenberg'}
+            size={52}
+            isKids={activeProfile?.isKids}
+            isLocked={Boolean(activeProfile?.pin)}
+          />
+          <View className="flex-1 gap-0.5">
+            <Text className="font-t3-bold text-base text-foreground">{activeProfile?.name ?? 'Profile 1'}</Text>
+            <Text className="font-t3-regular text-xs text-foreground-muted">
+              {getCharacterAvatar(activeProfile?.avatarId ?? 'heisenberg').name} • {profiles.length}{' '}
+              {profiles.length === 1 ? 'profile' : 'profiles'}
+            </Text>
+          </View>
+        </View>
+        <Button label="Switch or manage profiles" variant="secondary" onPress={() => router.push('/profiles')} />
+      </Section>
+
       <Section title="TMDB API key">
         <Text className="font-t3-regular text-sm text-foreground-muted">
           Used for Home, search and episode lists. A key is built in; replace it to use your own. Nuvio plugins can
