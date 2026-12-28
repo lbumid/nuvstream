@@ -1,5 +1,4 @@
 import engine from '@engine';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useEvent, useEventListener } from 'expo';
 import * as Brightness from 'expo-brightness';
 import { NavigationBar } from 'expo-navigation-bar';
@@ -11,6 +10,24 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import {
+  AudioLinesIcon,
+  BookmarkIcon,
+  GaugeIcon,
+  type Icon,
+  InfoIcon,
+  LayersIcon,
+  ListVideoIcon,
+  LockIcon,
+  LockOpenIcon,
+  PauseIcon,
+  PlayIcon,
+  RatioIcon,
+  RotateCcwIcon,
+  RotateCwIcon,
+  SkipForwardIcon,
+  XIcon,
+} from '@/components/icons';
 import { ActionButton, type Choice, IconButton, SidePanel } from '@/components/player/parts';
 import { EpisodesPanel } from '@/components/player/EpisodesPanel';
 import { PlayerGestures } from '@/components/player/PlayerGestures';
@@ -671,22 +688,24 @@ export default function PlayerScreen() {
               />
 
               <View className="absolute top-2 flex-row" style={{ right: 16 + insets.right }}>
-                <IconButton icon="info-outline" label="Stream info" onPress={() => openPanel('info')} />
+                <IconButton icon={InfoIcon} label="Stream info" onPress={() => openPanel('info')} />
                 <IconButton
-                  icon="lock-outline"
+                  icon={LockOpenIcon}
                   label="Lock controls"
                   onPress={() => {
                     setLocked(true);
                     setPanel(null);
                   }}
                 />
-                <IconButton icon="close" label="Close player" onPress={close} />
+                <IconButton icon={XIcon} label="Close player" onPress={close} />
               </View>
 
               <View pointerEvents="box-none" style={StyleSheet.absoluteFill} className="flex-row items-center justify-center gap-14">
-                <IconButton icon="replay-10" label="Back 10 seconds" size={40} onPress={() => skip(-SKIP_SECONDS)} />
+                <IconButton icon={RotateCcwIcon} label="Back 10 seconds" onPress={() => skip(-SKIP_SECONDS)}>
+                  <SkipGlyph icon={RotateCcwIcon} />
+                </IconButton>
                 <IconButton
-                  icon={isPlaying ? 'pause' : 'play-arrow'}
+                  icon={isPlaying ? PauseIcon : PlayIcon}
                   label={isPlaying ? 'Pause' : 'Play'}
                   onPress={() => {
                     if (isPlaying) player.pause();
@@ -697,10 +716,12 @@ export default function PlayerScreen() {
                   {loading ? (
                     <ActivityIndicator size="large" color="#ffffff" />
                   ) : (
-                    <MaterialIcons name={isPlaying ? 'pause' : 'play-arrow'} size={56} color="#ffffff" />
+                    isPlaying ? <PauseIcon size={48} color="#ffffff" fill="#ffffff" /> : <PlayIcon size={48} color="#ffffff" fill="#ffffff" />
                   )}
                 </IconButton>
-                <IconButton icon="forward-10" label="Forward 10 seconds" size={40} onPress={() => skip(SKIP_SECONDS)} />
+                <IconButton icon={RotateCwIcon} label="Forward 10 seconds" onPress={() => skip(SKIP_SECONDS)}>
+                  <SkipGlyph icon={RotateCwIcon} />
+                </IconButton>
               </View>
 
               <View
@@ -737,15 +758,15 @@ export default function PlayerScreen() {
                   }}
                 />
                 <View className="flex-row flex-wrap items-center">
-                  <ActionButton icon="layers" label="Sources" onPress={() => openPanel('sources')} />
-                  <ActionButton icon="audiotrack" label="Audio" onPress={() => openPanel('audio')} />
-                  {session.info.series ? <ActionButton icon="video-library" label="Episodes" onPress={() => openPanel('episodes')} /> : null}
+                  <ActionButton icon={LayersIcon} label="Sources" onPress={() => openPanel('sources')} />
+                  <ActionButton icon={AudioLinesIcon} label="Audio" onPress={() => openPanel('audio')} />
+                  {session.info.series ? <ActionButton icon={ListVideoIcon} label="Episodes" onPress={() => openPanel('episodes')} /> : null}
                   {nextEpisode ? (
-                    <ActionButton icon="skip-next" label={findingNext ? 'Cancel' : 'Next episode'} onPress={() => void playNext()} />
+                    <ActionButton icon={SkipForwardIcon} label={findingNext ? 'Cancel' : 'Next episode'} onPress={() => void playNext()} />
                   ) : null}
-                  {chapters.length > 0 ? <ActionButton icon="bookmarks" label="Chapters" onPress={() => openPanel('chapters')} /> : null}
-                  <ActionButton icon="speed" label={`${speed}x`} onPress={cycleSpeed} />
-                  <ActionButton icon="aspect-ratio" label={RESIZE_LABELS[resize]} onPress={cycleResize} />
+                  {chapters.length > 0 ? <ActionButton icon={BookmarkIcon} label="Chapters" onPress={() => openPanel('chapters')} /> : null}
+                  <ActionButton icon={GaugeIcon} label={`${speed}x`} onPress={cycleSpeed} />
+                  <ActionButton icon={RatioIcon} label={RESIZE_LABELS[resize]} onPress={cycleResize} />
                   <View className="flex-1" />
                   <Pressable onPress={() => setRemaining((value) => !value)} accessibilityRole="button" className="px-2 py-2">
                     <Text className="font-t3-medium text-xs text-white">{`${timeText} / ${formatTime(duration)}`}</Text>
@@ -758,7 +779,7 @@ export default function PlayerScreen() {
           {controls && locked ? (
             <View pointerEvents="box-none" style={StyleSheet.absoluteFill} className="items-center justify-center">
               <IconButton
-                icon="lock"
+                icon={LockIcon}
                 label="Unlock"
                 size={40}
                 onPress={() => {
@@ -861,6 +882,16 @@ export default function PlayerScreen() {
           ) : null}
         </>
       )}
+    </View>
+  );
+}
+
+/** A circular arrow with the number of seconds it skips. */
+function SkipGlyph({ icon: Arrow }: { icon: Icon }) {
+  return (
+    <View className="items-center justify-center">
+      <Arrow size={40} color="#ffffff" strokeWidth={1.75} />
+      <Text className="absolute font-t3-bold text-[11px] text-white">{SKIP_SECONDS}</Text>
     </View>
   );
 }

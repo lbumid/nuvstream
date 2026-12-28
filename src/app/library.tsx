@@ -1,8 +1,9 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 
+import { CircleCheckIcon } from '@/components/icons';
+import { Screen } from '@/components/Screen';
 import { Button, EmptyState, Notice } from '@/components/ui';
 import { formatBytes, groupDownloads, percent } from '@/features/downloads/library';
 import { getDownloadManager, saveToPhone } from '@/features/downloads/platform';
@@ -57,12 +58,17 @@ export default function LibraryScreen() {
   const toggle = (id: string) =>
     setSelected((old) => (old.includes(id) ? old.filter((i) => i !== id) : [...old, id]));
 
-  if (!group) return <EmptyState title="Nothing here" detail="These downloads have been deleted." />;
+  if (!group) {
+    return (
+      <Screen title="Downloads">
+        <EmptyState title="Nothing here" detail="These downloads have been deleted." />
+      </Screen>
+    );
+  }
 
   let season: number | null | undefined;
   return (
-    <View className="flex-1 bg-screen">
-      <Stack.Screen options={{ headerTitle: group.title }} />
+    <Screen title={group.title}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 40 }}>
         <Text className="font-t3-regular text-sm text-foreground-muted">
           {`${group.items.length} ${group.items.length === 1 ? 'file' : 'files'} · ${formatBytes(group.bytes)} · Long-press to select`}
@@ -99,7 +105,7 @@ export default function LibraryScreen() {
                   <Text className="flex-1 font-t3-bold text-sm text-foreground" numberOfLines={2}>
                     {name}
                   </Text>
-                  {marked ? <MaterialIcons name="check-circle" size={20} color={colors.primary} /> : null}
+                  {marked ? <CircleCheckIcon size={20} color={colors.primary} /> : null}
                 </View>
                 <Text className="font-t3-regular text-xs text-foreground-muted">
                   {[
@@ -147,6 +153,6 @@ export default function LibraryScreen() {
           );
         })}
       </ScrollView>
-    </View>
+    </Screen>
   );
 }

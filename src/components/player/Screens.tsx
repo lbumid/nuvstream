@@ -3,6 +3,7 @@ import { ActivityIndicator, Animated, Image, Pressable, StyleSheet, Text, View }
 
 import type { PlayerInfo } from '@/features/player/playbackSession';
 
+import { XIcon } from '../icons';
 import { IconButton } from './parts';
 
 function Backdrop({ info }: { info: PlayerInfo }) {
@@ -49,7 +50,7 @@ export function OpeningScreen(props: {
         </View>
       )}
       <View className="absolute right-6 top-4">
-        <IconButton icon="close" label="Close player" onPress={props.onClose} />
+        <IconButton icon={XIcon} label="Close player" onPress={props.onClose} />
       </View>
     </View>
   );

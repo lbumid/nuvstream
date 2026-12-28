@@ -1,8 +1,9 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Image, Pressable, Text, View } from 'react-native';
 
+import { ChevronRightIcon } from '@/components/icons';
+import { Screen } from '@/components/Screen';
 import { EmptyState } from '@/components/ui';
 import { formatBytes, groupDownloads, type LibraryGroup, percent } from '@/features/downloads/library';
 import { getFreeSpace } from '@/features/downloads/platform';
@@ -21,7 +22,12 @@ function summary(group: LibraryGroup): string {
   return [count, state, formatBytes(group.bytes)].filter(Boolean).join(' · ');
 }
 
-export default function DownloadsScreen() {
+export default function DownloadsTab() {
+  return <DownloadsScreen back={false} />;
+}
+
+/** Also opened from Settings while its tab is hidden. */
+export function DownloadsScreen({ back = true }: { back?: boolean }) {
   const colors = useColors();
   const records = useDownloads();
   const groups = groupDownloads(records);
@@ -35,8 +41,9 @@ export default function DownloadsScreen() {
   );
 
   return (
+    <Screen title="Downloads" back={back}>
     <FlatList
-      className="flex-1 bg-screen"
+      className="flex-1"
       data={groups}
       keyExtractor={(group) => group.key}
       contentContainerStyle={{ padding: 16, gap: 10 }}
@@ -66,9 +73,10 @@ export default function DownloadsScreen() {
             </Text>
             <Text className="font-t3-regular text-xs text-foreground-muted">{summary(item)}</Text>
           </View>
-          <MaterialIcons name="chevron-right" size={22} color={colors.muted} />
+          <ChevronRightIcon size={20} color={colors.muted} />
         </Pressable>
       )}
     />
+    </Screen>
   );
 }

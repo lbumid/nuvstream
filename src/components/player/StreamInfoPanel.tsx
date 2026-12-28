@@ -1,5 +1,6 @@
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
+import { XIcon } from '../icons';
 import { IconButton } from './parts';
 
 export type InfoSection = { title: string; rows: [string, string | null | undefined][] };
@@ -12,7 +13,7 @@ export function StreamInfoPanel(props: { sections: InfoSection[]; onClose(): voi
       <View className="w-1/2 bg-black/90 p-4" style={{ maxWidth: 520, minWidth: 260 }}>
         <View className="flex-row items-center">
           <Text className="flex-1 font-t3-bold text-lg text-white">Stream info</Text>
-          <IconButton icon="close" label="Close" onPress={props.onClose} />
+          <IconButton icon={XIcon} label="Close" onPress={props.onClose} />
         </View>
         <ScrollView contentContainerStyle={{ gap: 14, paddingVertical: 8 }}>
           {props.sections.map((section) => {

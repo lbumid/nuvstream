@@ -1,4 +1,4 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { DownloadButton } from '@/components/DownloadButton';
+import { Screen } from '@/components/Screen';
 import { SourceSheet } from '@/components/SourceSheet';
 import { toast } from '@/components/toast';
 import { Button, Chip, Notice } from '@/components/ui';
@@ -397,8 +398,7 @@ export default function DetailsScreen() {
   );
 
   return (
-    <View className="flex-1 bg-screen">
-      <Stack.Screen options={{ headerTitle: title }} />
+    <Screen title={title}>
 
       {loading ? (
         <ActivityIndicator size="large" color={colors.primary} className="py-20" />
@@ -532,6 +532,6 @@ export default function DetailsScreen() {
           onClose={closeSources}
         />
       ) : null}
-    </View>
+    </Screen>
   );
 }

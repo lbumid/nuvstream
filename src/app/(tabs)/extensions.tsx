@@ -1,7 +1,9 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 
+import { Screen } from '@/components/Screen';
+import { ThemedSwitch } from '@/components/ThemedSwitch';
 import { Button, Chip, EmptyState, Input, Notice, SegmentedControl } from '@/components/ui';
 import type { CatalogPlugin, InstalledPlugin, RepositoryRecord } from '@/features/plugins/types';
 import { SHORT_DISCLAIMER } from '@/features/legal/disclaimer';
@@ -12,7 +14,6 @@ import {
   testSummary,
   useProviderTests,
 } from '@/features/providers/testStore';
-import { useColors } from '@/theme';
 
 type Tab = 'installed' | 'available' | 'repositories';
 
@@ -25,9 +26,13 @@ type Row =
 
 const originName = (origin: string) => (origin === 'nuvio' ? 'Nuvio' : 'CloudStream');
 
-export default function ExtensionsScreen() {
+export default function ExtensionsTab() {
+  return <ExtensionsScreen back={false} />;
+}
+
+/** Also opened from Settings while its tab is hidden. */
+export function ExtensionsScreen({ back = true }: { back?: boolean }) {
   const pm = usePluginManager();
-  const colors = useColors();
   const [tab, setTab] = useState<Tab>('repositories');
   const [repoUrl, setRepoUrl] = useState('');
   const [filter, setFilter] = useState('');
@@ -206,10 +211,8 @@ export default function ExtensionsScreen() {
             </Text>
           ) : null}
         </Pressable>
-        <Switch
+        <ThemedSwitch
           value={plugin.enabled}
-          trackColor={{ true: colors.primary }}
-          thumbColor="#ffffff"
           accessibilityLabel={`Enable ${plugin.name}`}
           onValueChange={(value) => void pm.setPluginsEnabled([plugin.id], value)}
         />
@@ -218,7 +221,7 @@ export default function ExtensionsScreen() {
   };
 
   return (
-    <View className="flex-1 bg-screen">
+    <Screen title="Extensions" back={back}>
       <FlatList
         data={rows}
         // Given as an element, not a component, so the text fields keep focus while typing.
@@ -337,6 +340,6 @@ export default function ExtensionsScreen() {
           />
         }
       />
-    </View>
+    </Screen>
   );
 }
