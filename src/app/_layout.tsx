@@ -9,6 +9,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { getDownloadManager } from '@/features/downloads/platform';
 import { installGlobalErrorHandlers } from '@/features/errorReports/platform';
 import { getPluginManager } from '@/features/plugins/platform';
+import { maybeAutoSyncPlayback } from '@/features/sync/service';
 import { startUpdater } from '@/features/updates/updater';
 import { AppThemeProvider, useAppTheme, useColors } from '@/theme';
 
@@ -24,6 +25,7 @@ export default function RootLayout() {
       .then((manager) => manager.updateAll(true))
       .catch(() => undefined);
     startUpdater().catch(() => undefined);
+    maybeAutoSyncPlayback().catch(() => undefined);
   }, []);
 
   if (!fontsLoaded && !fontError) return null;

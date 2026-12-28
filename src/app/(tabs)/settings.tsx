@@ -20,6 +20,7 @@ import { ListRow, ListSection, ListToggleRow, SettingsPage } from '@/components/
 import { Screen } from '@/components/Screen';
 import { useErrorReports } from '@/features/errorReports/platform';
 import { getPluginManager } from '@/features/plugins/platform';
+import { describeConnectedServices, refreshSyncState, useSyncState } from '@/features/sync/service';
 import { getTorrentSettings } from '@/features/torrent/settings';
 import { currentVersion } from '@/features/updates/updater';
 import { THEMES, useAppTheme } from '@/theme';
@@ -29,12 +30,14 @@ const MODES = { system: 'System', light: 'Light', dark: 'Dark' };
 export default function SettingsScreen() {
   const theme = useAppTheme();
   const reports = useErrorReports();
+  const syncState = useSyncState();
   const [autoUpdate, setAutoUpdate] = useState(false);
   const [safeMode, setSafeMode] = useState(false);
   const [p2p, setP2p] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
+      void refreshSyncState();
       void getPluginManager().then(async (manager) => {
         setAutoUpdate(manager.getSettings().autoUpdateEnabled);
         setP2p(getTorrentSettings(manager.store).enabled);
@@ -83,6 +86,12 @@ export default function SettingsScreen() {
             label="P2P streaming"
             description={p2p ? 'On' : 'Off'}
             onPress={() => router.push('/p2p')}
+          />
+          <ListRow
+            icon={RefreshCwIcon}
+            label="Watch history sync"
+            description={describeConnectedServices(syncState)}
+            onPress={() => router.push('/watch-sync')}
           />
           <ListRow icon={KeyRoundIcon} label="TMDB API key" onPress={() => router.push('/tmdb')} />
         </ListSection>
