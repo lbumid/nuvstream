@@ -26,6 +26,7 @@ import { getPluginManager } from '@/shared/services/plugins/platform';
 import { getCharacterAvatar } from '@/shared/services/profiles/avatars';
 import { getShareDownloads, setShareDownloads } from '@/shared/services/profiles/profile-store';
 import { useProfiles } from '@/shared/services/profiles/use-profiles';
+import { describeConnectedServices, refreshSyncState, useSyncState } from '@/shared/services/sync/service';
 import { getTorrentSettings } from '@/shared/services/torrent/settings';
 import { currentVersion } from '@/shared/services/updates/updater';
 import { THEMES, useAppTheme } from '@/shared/theme/index';
@@ -35,6 +36,7 @@ const MODES = { system: 'System', light: 'Light', dark: 'Dark' };
 export default function SettingsScreen() {
   const theme = useAppTheme();
   const reports = useErrorReports();
+  const syncState = useSyncState();
   const { activeProfile, profiles } = useProfiles();
   const [autoUpdate, setAutoUpdate] = useState(false);
   const [safeMode, setSafeMode] = useState(false);
@@ -43,6 +45,7 @@ export default function SettingsScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      void refreshSyncState();
       void getPluginManager().then(async (manager) => {
         setAutoUpdate(manager.getSettings().autoUpdateEnabled);
         setP2p(getTorrentSettings(manager.store).enabled);
@@ -126,6 +129,12 @@ export default function SettingsScreen() {
             label="P2P streaming"
             description={p2p ? 'On' : 'Off'}
             onPress={() => router.push('/p2p')}
+          />
+          <ListRow
+            icon={RefreshCwIcon}
+            label="Watch history sync"
+            description={describeConnectedServices(syncState)}
+            onPress={() => router.push('/watch-sync')}
           />
           <ListRow icon={KeyRoundIcon} label="TMDB API key" onPress={() => router.push('/tmdb')} />
         </ListSection>

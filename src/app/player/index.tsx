@@ -92,6 +92,8 @@ import { type Cue, isStyledSubtitle, parseSubtitles } from '@/shared/services/pl
 import { saveWatchProgress, tmdbMediaKey } from '@/shared/services/library/watch-progress.repository';
 import { getDatabase, getPluginManager } from '@/shared/services/plugins/platform';
 import type { SubtitleTrack , StreamSource } from '@/shared/services/sources/types';
+import { extractMediaIds, isResumableProgress } from '@/shared/services/sync/media-ids';
+import { readSyncedProgress, scrobbler } from '@/shared/services/sync/service';
 import { P2P_CONSENT } from '@/shared/services/torrent/settings';
 import { torrentStatus } from '@/shared/services/torrent/status';
 import { useTorrent } from '@/shared/services/torrent/use-torrent';
@@ -531,8 +533,17 @@ function Player({
     };
   }, [persistPosition]);
 
+  const syncStateRef = useRef<{ media: ReturnType<typeof extractMediaIds>; position: number; duration: number }>({
+    media: null,
+    position: 0,
+    duration: 0,
+  });
+
   const close = () => {
     void persistPosition();
+    if (syncStateRef.current.media) {
+      void scrobbler.stop(syncStateRef.current.media, syncStateRef.current.position, syncStateRef.current.duration);
+    }
     router.back();
   };
 
@@ -633,6 +644,60 @@ function Player({
   const lastPosition = useRef(session?.positionSeconds ?? 0);
   if (started && !failure && time.currentTime > 0) lastPosition.current = time.currentTime;
   const currentPosition = () => (player.currentTime > 0 ? player.currentTime : lastPosition.current);
+
+  // Trakt/Simkl scrobbling (event-driven only: start, pause, stop, end) and remote resume.
+  const syncMedia = extractMediaIds(session?.info);
+  const lastDuration = useRef(0);
+  if (duration > 0) lastDuration.current = duration;
+  syncStateRef.current = {
+    media: syncMedia,
+    position: currentPosition(),
+    duration: duration > 0 ? duration : lastDuration.current,
+  };
+  const hasDuration = duration > 0;
+
+  const remoteResumeApplied = useRef(new Set<string>());
+  useEffect(() => {
+    if (!session || !started || duration <= 0 || session.positionSeconds > 0) return;
+    if (remoteResumeApplied.current.has(session.resumeKey)) return;
+    remoteResumeApplied.current.add(session.resumeKey);
+    let active = true;
+    void readSyncedProgress(session.resumeKey).then((synced) => {
+      if (!active || !synced || !isResumableProgress(synced.progress)) return;
+      if (player.currentTime > 5) return;
+      const target = (synced.progress / 100) * duration;
+      player.currentTime = target;
+      lastPosition.current = target;
+      const serviceName = synced.service === 'trakt' ? 'Trakt' : 'Simkl';
+      setMessage({ text: `Resumed from ${serviceName} (${Math.round(synced.progress)}%)`, long: true });
+    });
+    return () => {
+      active = false;
+    };
+  }, [session, started, duration, player]);
+
+  const scrobbleMediaKey = syncMedia
+    ? `${syncMedia.kind}:${syncMedia.imdbId ?? syncMedia.tmdbId}:${syncMedia.kind === 'episode' ? `${syncMedia.season}x${syncMedia.episode}` : ''}`
+    : null;
+  useEffect(() => {
+    const { media, position: pos, duration: dur } = syncStateRef.current;
+    if (!media || !started || !hasDuration || dur <= 0) return;
+    if (isPlaying) {
+      void scrobbler.start(media, pos, dur);
+    } else {
+      void scrobbler.pause(media, pos, dur);
+    }
+  }, [scrobbleMediaKey, started, isPlaying, hasDuration]);
+
+  useEffect(() => {
+    return () => {
+      const { media, position: pos, duration: dur } = syncStateRef.current;
+      if (media && dur > 0) {
+        void scrobbler.stop(media, pos, dur);
+      }
+      scrobbler.cancel();
+    };
+  }, []);
   const describe = (source: StreamSource) =>
     [source.provider, source.quality ? `${source.quality}p` : null].filter(Boolean).join(' · ');
 
@@ -718,6 +783,9 @@ function Player({
   const playEpisode = async (item: EpisodeItem, sources: StreamSource[], index: number) => {
     if (!session?.info.series) return;
     await persistPosition();
+    if (syncStateRef.current.media && syncStateRef.current.duration > 0) {
+      void scrobbler.stop(syncStateRef.current.media, syncStateRef.current.position, syncStateRef.current.duration);
+    }
     const { store } = await getPluginManager();
     const info = {
       ...session.info,
@@ -758,7 +826,12 @@ function Player({
   /** Episodes that started on their own, since the viewer last chose one. */
   const autoPlayed = useRef(0);
   const [ended, setEnded] = useState(false);
-  useEventListener(player, 'playToEnd', () => setEnded(true));
+  useEventListener(player, 'playToEnd', () => {
+    setEnded(true);
+    if (syncStateRef.current.media) {
+      void scrobbler.stop(syncStateRef.current.media, syncStateRef.current.duration, syncStateRef.current.duration, true);
+    }
+  });
   const resumeKey = session?.resumeKey;
   useEffect(() => {
     setNextDismissed(false);

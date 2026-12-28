@@ -11,6 +11,7 @@ import { ErrorBoundary } from '@/shared/ui/error-boundary';
 import { getDownloadManager } from '@/shared/services/downloads/platform';
 import { installGlobalErrorHandlers } from '@/shared/services/errorReports/platform';
 import { getPluginManager } from '@/shared/services/plugins/platform';
+import { maybeAutoSyncPlayback } from '@/shared/services/sync/service';
 import { startUpdater } from '@/shared/services/updates/updater';
 import { AppThemeProvider, useAppTheme, useColors } from '@/shared/theme/index';
 
@@ -26,6 +27,7 @@ export default function RootLayout() {
       .then((manager) => manager.updateAll(true))
       .catch(() => undefined);
     startUpdater().catch(() => undefined);
+    maybeAutoSyncPlayback().catch(() => undefined);
   }, []);
 
   if (!fontsLoaded && !fontError) return null;
