@@ -4,6 +4,7 @@ import { ScrollView, Switch, Text, View } from 'react-native';
 
 import { P2pSection } from '@/components/P2pSection';
 import { Button, Input, Notice } from '@/components/ui';
+import { DISCLAIMER, TMDB_NOTICE } from '@/features/legal/disclaimer';
 import { getPluginManager } from '@/features/plugins/platform';
 import { getTmdbApiKey, setTmdbApiKey } from '@/features/sources/pluginSettings';
 import { useColors } from '@/theme';
@@ -97,6 +98,14 @@ export default function SettingsScreen() {
         {safeModeActive ? (
           <Button label="Exit safe mode" variant="secondary" onPress={() => void handleExitSafeMode()} />
         ) : null}
+      </Section>
+
+      <Section title="Disclaimer">
+        {[...DISCLAIMER, TMDB_NOTICE].map((paragraph) => (
+          <Text key={paragraph} className="font-t3-regular text-sm leading-5 text-foreground-muted">
+            {paragraph}
+          </Text>
+        ))}
       </Section>
     </ScrollView>
   );

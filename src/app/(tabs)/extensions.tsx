@@ -4,6 +4,7 @@ import { Alert, FlatList, Pressable, ScrollView, Switch, Text, View } from 'reac
 
 import { Button, Chip, EmptyState, Input, Notice, SegmentedControl } from '@/components/ui';
 import type { CatalogPlugin, InstalledPlugin, RepositoryRecord } from '@/features/plugins/types';
+import { SHORT_DISCLAIMER } from '@/features/legal/disclaimer';
 import { usePluginManager } from '@/features/plugins/usePluginManager';
 import {
   runProviderTests,
@@ -88,7 +89,7 @@ export default function ExtensionsScreen() {
     if (unaccepted.length === 0) return install();
     Alert.alert(
       'Third-party code warning',
-      `Plugins from ${unaccepted.map((r) => `"${r.name}"`).join(', ')} run inside the app and can read app data.`,
+      `Plugins from ${unaccepted.map((r) => `"${r.name}"`).join(', ')} run inside the app and can read app data.\n\n${SHORT_DISCLAIMER}`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Install', onPress: install },
@@ -244,17 +245,20 @@ export default function ExtensionsScreen() {
             />
 
             {tab === 'repositories' ? (
-              <View className="flex-row items-center gap-2">
-                <Input
-                  value={repoUrl}
-                  onChangeText={setRepoUrl}
-                  onSubmitEditing={addRepository}
-                  placeholder="Repository or manifest URL"
-                  keyboardType="url"
-                  accessibilityLabel="Repository URL"
-                  className="flex-1"
-                />
-                <Button label="Add" disabled={pm.busy} onPress={addRepository} />
+              <View className="gap-2">
+                <View className="flex-row items-center gap-2">
+                  <Input
+                    value={repoUrl}
+                    onChangeText={setRepoUrl}
+                    onSubmitEditing={addRepository}
+                    placeholder="Repository or manifest URL"
+                    keyboardType="url"
+                    accessibilityLabel="Repository URL"
+                    className="flex-1"
+                  />
+                  <Button label="Add" disabled={pm.busy} onPress={addRepository} />
+                </View>
+                <Text className="px-2 font-t3-regular text-xs text-foreground-muted">{SHORT_DISCLAIMER}</Text>
               </View>
             ) : (
               <Input value={filter} onChangeText={setFilter} placeholder="Filter by name" />
