@@ -6,6 +6,8 @@ type Props = {
   buffered: number;
   duration: number;
   disabled?: boolean;
+  /** Where chapters start, in seconds. */
+  marks?: number[];
   onScrub(seconds: number): void;
   onScrubEnd(seconds: number): void;
 };
@@ -56,6 +58,9 @@ export function Timeline(props: Props) {
       <View pointerEvents="none" className="overflow-hidden rounded-full bg-white/25" style={{ height: dragging ? 10 : 6 }}>
         <View className="absolute inset-y-0 left-0 bg-white/40" style={{ width: percent(props.buffered) }} />
         <View className="absolute inset-y-0 left-0 bg-white" style={{ width: percent(props.position) }} />
+        {props.marks?.map((mark) =>
+          mark > 0 ? <View key={mark} className="absolute inset-y-0 w-0.5 bg-black/70" style={{ left: percent(mark) }} /> : null,
+        )}
       </View>
     </View>
   );

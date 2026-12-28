@@ -74,6 +74,8 @@ type NuvstreamEngine = {
   /** How many steps the phone's media volume has. */
   getMediaVolumeSteps(): number;
   setMediaVolume(level: number): void;
+  /** Fails when no installed app can play the address. */
+  openExternalPlayer(url: string, title: string, headers: Record<string, string>): Promise<void>;
   startDownloadService(title: string): Promise<void>;
   stopDownloadService(): Promise<void>;
   /** One notification per download; progress is a percentage, or -1 when unknown. */

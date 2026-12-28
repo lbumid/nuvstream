@@ -318,6 +318,17 @@ class EngineModule : Module() {
       audio.setStreamVolume(AudioManager.STREAM_MUSIC, (level.coerceIn(0.0, 1.0) * max).roundToInt(), 0)
     }
 
+    // Hands the stream to another player app, with its headers in the form MX Player and others read.
+    AsyncFunction("openExternalPlayer") { url: String, title: String, headers: Map<String, String> ->
+      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      val intent = Intent(Intent.ACTION_VIEW)
+        .setDataAndType(Uri.parse(url), "video/*")
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        .putExtra("title", title)
+        .putExtra("headers", headers.flatMap { listOf(it.key, it.value) }.toTypedArray())
+      context.startActivity(intent)
+    }
+
     AsyncFunction("startDownloadService") { title: String ->
       DownloadService.start(appContext.reactContext ?: throw Exceptions.ReactContextLost(), title)
     }

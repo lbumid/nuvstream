@@ -15,6 +15,9 @@ export type DownloadMeta = {
   kind: 'movie' | 'series';
   showTitle: string;
   posterUrl: string | null;
+  /** For the player's loading and pause screens. */
+  backdropUrl?: string | null;
+  logoUrl?: string | null;
   season?: number | null;
   episode?: number | null;
   episodeName?: string | null;

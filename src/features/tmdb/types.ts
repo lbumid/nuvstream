@@ -30,6 +30,8 @@ export type TmdbEpisode = {
 
 export type TmdbDetails = TmdbSummary & {
   imdbId: string | null;
+  /** The title drawn as artwork, when TMDB has one. */
+  logoUrl: string | null;
   runtimeMinutes: number | null;
   genres: string[];
   seasons: TmdbSeasonSummary[];

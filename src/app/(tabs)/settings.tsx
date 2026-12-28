@@ -9,6 +9,7 @@ import {
   KeyRoundIcon,
   PaletteIcon,
   PanelBottomIcon,
+  PlayIcon,
   PuzzleIcon,
   RefreshCwIcon,
   RocketIcon,
@@ -75,6 +76,7 @@ export default function SettingsScreen() {
             description={`${MODES[theme.mode]} · ${themeLabel}`}
             onPress={() => router.push('/appearance')}
           />
+          <ListRow icon={PlayIcon} label="Player" onPress={() => router.push('/player-settings')} />
           <ListRow icon={PanelBottomIcon} label="Navigation tabs" onPress={() => router.push('/navigation')} />
           <ListRow
             icon={ArrowUpDownIcon}
