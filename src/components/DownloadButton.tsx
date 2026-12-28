@@ -7,6 +7,7 @@ import type { DownloadRecord, DownloadStatus } from '@/features/downloads/types'
 import { useColors } from '@/theme';
 
 import {
+  ArrowDownIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CirclePauseIcon,
@@ -14,7 +15,9 @@ import {
   DownloadIcon,
   type Icon,
   LoaderIcon,
+  PauseIcon,
 } from './icons';
+import { ProgressRing } from './DownloadProgress';
 import { toast } from './toast';
 
 type Props = {
@@ -44,6 +47,8 @@ export function DownloadButton({ record, onPlay, onPick, wide }: Props) {
   const done = record?.status === 'completed';
   const pct = record ? percent(record) : null;
   const StatusIcon = record ? ICONS[record.status] : DownloadIcon;
+  const ring = pct !== null && (record?.status === 'downloading' || record?.status === 'paused');
+  const RingIcon = record?.status === 'paused' ? PauseIcon : ArrowDownIcon;
   const label = !record
     ? 'Download'
     : done
@@ -107,7 +112,13 @@ export function DownloadButton({ record, onPlay, onPick, wide }: Props) {
       accessibilityLabel={label}
       className={`items-center justify-center active:opacity-60 ${wide ? 'flex-row gap-2 rounded-full border border-border bg-secondary py-2.5' : 'min-w-12 py-1'}`}
     >
-      <StatusIcon size={wide ? 18 : 22} color={done ? colors.primary : colors.muted} />
+      {ring ? (
+        <ProgressRing value={pct / 100} size={wide ? 24 : 28} color={record?.status === 'downloading' ? colors.primary : colors.muted}>
+          <RingIcon size={wide ? 12 : 14} color={colors.muted} />
+        </ProgressRing>
+      ) : (
+        <StatusIcon size={wide ? 18 : 22} color={done ? colors.primary : colors.muted} />
+      )}
       {wide || record ? (
         <Text className={`font-t3-medium ${wide ? 'text-sm text-foreground' : 'text-xs text-foreground-muted'}`}>
           {!wide && done ? 'Saved' : label}

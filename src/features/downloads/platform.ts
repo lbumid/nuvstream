@@ -17,6 +17,7 @@ import { DownloadManager } from './downloadManager';
 import { DownloadStore } from './downloadStore';
 import { type ExportPlan, planDashExport, planHlsExport } from './exportPlan';
 import { createNotificationTracker } from './notifications';
+import { createSpeedTracker } from './progress';
 import { pickRefreshedSource } from './refreshSource';
 import { type SegmentedIo, createSegmentedTask } from './segmented/segmentedTask';
 import type { DownloadExecutor, DownloadRecord, DownloadTaskHandle } from './types';
@@ -282,11 +283,16 @@ function updateKeepAlive(records: DownloadRecord[]): void {
   void (title ? engine.startDownloadService(title) : engine.stopDownloadService()).catch(() => undefined);
 }
 
+const speeds = createSpeedTracker();
+
+/** Bytes per second of a running download, or null when unknown. */
+export const getDownloadSpeed = (id: string) => speeds.speed(id, Date.now());
+
 const trackNotifications = createNotificationTracker();
 
 function updateNotifications(records: DownloadRecord[]): void {
   if (Platform.OS !== 'android') return;
-  const { show, dismiss } = trackNotifications(records, Date.now());
+  const { show, dismiss } = trackNotifications(records, Date.now(), getDownloadSpeed);
   for (const n of show) engine.showDownloadNotification(n.id, n.title, n.text, n.progress, n.state);
   for (const id of dismiss) engine.dismissDownloadNotification(id);
 }
@@ -338,6 +344,7 @@ export async function getDownloadManager(): Promise<DownloadManager> {
             reportedFailedIds.delete(record.id);
           }
         }
+        speeds.update(records, Date.now());
         updateKeepAlive(records);
         updateNotifications(records);
         listeners.forEach((cb) => cb(records));

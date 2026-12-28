@@ -1,4 +1,5 @@
-import { formatBytes, percent } from './library.ts';
+import { percent } from './library.ts';
+import { paceText, progressText } from './progress.ts';
 import type { DownloadRecord, DownloadStatus } from './types.ts';
 
 export type DownloadNotification = {
@@ -15,7 +16,7 @@ const MIN_INTERVAL_MS = 1000;
 /** Works out which download notifications to show or remove after a change to the list. */
 export function createNotificationTracker() {
   const shown = new Map<string, { state: DownloadStatus; text: string; at: number }>();
-  return (records: DownloadRecord[], now: number) => {
+  return (records: DownloadRecord[], now: number, speed: (id: string) => number | null = () => null) => {
     const show: DownloadNotification[] = [];
     const dismiss: string[] = [];
     const present = new Set<string>();
@@ -26,10 +27,9 @@ export function createNotificationTracker() {
       // Downloads finished or failed in an earlier run are old news.
       if (!last && (record.status === 'completed' || record.status === 'failed')) continue;
       const pct = percent(record);
-      const size = formatBytes(record.bytesDownloaded);
       const text = {
         queued: 'Waiting to download',
-        downloading: pct === null ? size : `${pct}% · ${size}`,
+        downloading: [progressText(record), paceText(record, speed(record.id))].filter(Boolean).join(' · '),
         paused: pct === null ? 'Paused' : `Paused · ${pct}%`,
         completed: 'Download done',
         failed: 'Download failed',
