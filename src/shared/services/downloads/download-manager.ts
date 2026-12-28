@@ -1,6 +1,7 @@
 import type { MediaRef, StreamSource } from '../sources/types.ts';
 import { DownloadStore } from './download-store.ts';
 import { sameMedia } from './library.ts';
+import { type DownloadViewer, downloadOwners, isVisible } from './sharing.ts';
 import {
   type DownloadExecutor,
   type DownloadMeta,
@@ -22,6 +23,8 @@ export type DownloadManagerOptions = {
   clock?: () => number;
   /** Downloads that may run at once; the rest wait their turn. */
   maxActive?: number;
+  /** The profile in use. Without it, downloads belong to everyone. */
+  getViewer?: () => DownloadViewer;
 };
 
 const DISK_HEADROOM_BYTES = 50 * 1024 * 1024; // 50 MB safety margin
@@ -42,6 +45,7 @@ export class DownloadManager {
   private readonly clock: () => number;
   private readonly maxActive: number;
   private readonly handles = new Map<string, DownloadTaskHandle>();
+  private readonly getViewer?: () => DownloadViewer;
   /** Tasks still winding down. A new task must not write to the same file until these finish. */
   private readonly stopping = new Map<string, Promise<void>>();
 
@@ -51,6 +55,7 @@ export class DownloadManager {
     this.refreshSource = options.refreshSource;
     this.findAlternative = options.findAlternative;
     this.onChange = options.onChange;
+    this.getViewer = options.getViewer;
     this.clock = options.clock ?? Date.now;
     this.maxActive = options.maxActive ?? Number.POSITIVE_INFINITY;
   }
@@ -122,12 +127,24 @@ export class DownloadManager {
     }
 
     // Nothing may be awaited between this check and saving the new record, or a double tap gets two.
+    const viewer = this.getViewer?.();
+    let profileIds = viewer ? [viewer.profileId] : [];
     const existing = this.findExisting(mediaRef);
     if (existing) {
+      // One copy serves every profile, so another profile asking for it is only added to it.
+      let joined = false;
+      if (viewer) {
+        const owners = downloadOwners(existing, viewer);
+        joined = !isVisible(existing, viewer);
+        profileIds = owners.length === 0 || owners.includes(viewer.profileId) ? owners : [...owners, viewer.profileId];
+        if (profileIds.length > owners.length) this.update(existing.id, { profileIds });
+      }
       if (existing.status === 'downloading' || existing.status === 'queued') {
+        if (joined) return this.store.get(existing.id)!;
         throw new DownloadValidationError('ALREADY_DOWNLOADING', `${existing.title} is already downloading.`);
       }
       if (existing.status === 'completed' && this.executor.fileExists(existing.localPath)) {
+        if (joined) return this.store.get(existing.id)!;
         throw new DownloadValidationError('ALREADY_DOWNLOADED', `${existing.title} is already downloaded.`);
       }
       if ((existing.status === 'paused' || existing.status === 'failed') && existing.url === source.url) {
@@ -135,7 +152,7 @@ export class DownloadManager {
         return this.store.get(existing.id)!;
       }
       // Another source was picked for an unfinished download, so it takes that one's place.
-      void this.delete(existing.id);
+      void this.discard(existing.id);
     }
 
     const now = this.clock();
@@ -164,6 +181,7 @@ export class DownloadManager {
       mediaRef,
       meta,
       subtitles: source.subtitles,
+      profileIds,
       createdAt: now,
       updatedAt: now,
     };
@@ -239,7 +257,21 @@ export class DownloadManager {
     this.update(id, { localPath: null, tempPath: null, bytesDownloaded: 0, error: null });
   }
 
+  /** Removes a download for this profile. The files stay while another profile still has it. */
   async delete(id: string): Promise<void> {
+    const record = this.store.get(id);
+    const viewer = this.getViewer?.();
+    if (record && viewer && !viewer.shared) {
+      const others = downloadOwners(record, viewer).filter((p) => p !== viewer.profileId);
+      if (others.length > 0) {
+        this.update(id, { profileIds: others });
+        return;
+      }
+    }
+    await this.discard(id);
+  }
+
+  private async discard(id: string): Promise<void> {
     const record = this.store.get(id);
     if (!record) return;
     this.store.delete(id);

@@ -49,6 +49,7 @@ function mapRow(row: typeof downloads.$inferSelect): DownloadRecord {
     mediaRef: decodeJson<MediaRef | null>(row.mediaRef, null),
     meta: decodeJson<DownloadMeta | null>(row.meta, null),
     subtitles: decodeJson<SubtitleTrack[]>(row.subtitles, []),
+    profileIds: decodeJson<string[]>(row.profileIds, []),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -94,6 +95,7 @@ export class DownloadStore {
       mediaRef: record.mediaRef ? JSON.stringify(record.mediaRef) : null,
       subtitles: JSON.stringify(record.subtitles),
       meta: record.meta ? JSON.stringify(record.meta) : null,
+      profileIds: JSON.stringify(record.profileIds ?? []),
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     };
@@ -120,6 +122,7 @@ export class DownloadStore {
           refreshAttempted: values.refreshAttempted,
           error: values.error,
           subtitles: values.subtitles,
+          profileIds: values.profileIds,
           updatedAt: values.updatedAt,
         },
       })

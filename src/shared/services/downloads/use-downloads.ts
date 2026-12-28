@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 
+import { getPluginManager } from '../plugins/platform';
+import { getDownloadViewer, subscribeProfiles } from '../profiles/profile-store';
 import { getDownloadManager, subscribeDownloads } from './platform';
+import { isVisible, type DownloadViewer } from './sharing';
 import type { DownloadRecord } from './types';
 
-/** All downloads, updating as they progress. */
-export function useDownloads(): DownloadRecord[] {
+/** Every profile's downloads, updating as they progress. */
+export function useAllDownloads(): DownloadRecord[] {
   const [records, setRecords] = useState<DownloadRecord[]>([]);
   useEffect(() => {
     let active = true;
@@ -18,4 +21,24 @@ export function useDownloads(): DownloadRecord[] {
     };
   }, []);
   return records;
+}
+
+/** The downloads the current profile can see. */
+export function useDownloads(): DownloadRecord[] {
+  const records = useAllDownloads();
+  const [viewer, setViewer] = useState<DownloadViewer | null>(null);
+  useEffect(() => {
+    let active = true;
+    const load = () =>
+      void getPluginManager()
+        .then((manager) => active && setViewer(getDownloadViewer(manager.store)))
+        .catch(() => undefined);
+    const stop = subscribeProfiles(load);
+    load();
+    return () => {
+      active = false;
+      stop();
+    };
+  }, []);
+  return viewer ? records.filter((record) => isVisible(record, viewer)) : [];
 }

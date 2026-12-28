@@ -1,6 +1,8 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
+import { Pressable, Text, View } from 'react-native';
+
 import {
   ArrowUpDownIcon,
   BugIcon,
@@ -17,9 +19,13 @@ import {
   ShieldPlusIcon,
 } from '@/shared/ui/icons';
 import { ListRow, ListSection, ListToggleRow, SettingsPage } from '@/shared/ui/list';
+import { ProfileAvatar } from '@/shared/ui/profile-avatar';
 import { Screen } from '@/shared/ui/screen';
 import { useErrorReports } from '@/shared/services/errorReports/platform';
 import { getPluginManager } from '@/shared/services/plugins/platform';
+import { getCharacterAvatar } from '@/shared/services/profiles/avatars';
+import { getShareDownloads, setShareDownloads } from '@/shared/services/profiles/profile-store';
+import { useProfiles } from '@/shared/services/profiles/use-profiles';
 import { getTorrentSettings } from '@/shared/services/torrent/settings';
 import { currentVersion } from '@/shared/services/updates/updater';
 import { THEMES, useAppTheme } from '@/shared/theme/index';
@@ -29,15 +35,18 @@ const MODES = { system: 'System', light: 'Light', dark: 'Dark' };
 export default function SettingsScreen() {
   const theme = useAppTheme();
   const reports = useErrorReports();
+  const { activeProfile, profiles } = useProfiles();
   const [autoUpdate, setAutoUpdate] = useState(false);
   const [safeMode, setSafeMode] = useState(false);
   const [p2p, setP2p] = useState(false);
+  const [shareDownloads, setShare] = useState(true);
 
   useFocusEffect(
     useCallback(() => {
       void getPluginManager().then(async (manager) => {
         setAutoUpdate(manager.getSettings().autoUpdateEnabled);
         setP2p(getTorrentSettings(manager.store).enabled);
+        setShare(getShareDownloads(manager.store));
         setSafeMode((await manager.getSafeModeState()).active);
       });
     }, []),
@@ -46,6 +55,11 @@ export default function SettingsScreen() {
   const toggleAutoUpdate = async (value: boolean) => {
     (await getPluginManager()).setAutoUpdateEnabled(value);
     setAutoUpdate(value);
+  };
+
+  const toggleShareDownloads = async (value: boolean) => {
+    setShareDownloads((await getPluginManager()).store, value);
+    setShare(value);
   };
 
   const exitSafeMode = async () => {
@@ -58,6 +72,35 @@ export default function SettingsScreen() {
   return (
     <Screen title="Settings" back={false}>
       <SettingsPage>
+        <ListSection title="Profiles">
+          <Pressable
+            onPress={() => router.push('/profiles')}
+            accessibilityRole="button"
+            className="flex-row items-center gap-3.5 px-4 py-3.5 active:opacity-75"
+          >
+            <ProfileAvatar
+              avatarId={activeProfile?.avatarId ?? 'heisenberg'}
+              size={48}
+              isKids={activeProfile?.isKids}
+              isLocked={Boolean(activeProfile?.pin)}
+            />
+            <View className="flex-1 gap-0.5">
+              <Text className="font-t3-bold text-base text-foreground">{activeProfile?.name ?? 'Profile 1'}</Text>
+              <Text className="font-t3-regular text-xs text-foreground-muted">
+                {getCharacterAvatar(activeProfile?.avatarId ?? 'heisenberg').name} · {profiles.length}{' '}
+                {profiles.length === 1 ? 'profile' : 'profiles'} · Tap to switch or manage
+              </Text>
+            </View>
+          </Pressable>
+          <ListToggleRow
+            icon={DownloadIcon}
+            label="Share downloads"
+            description={shareDownloads ? 'Every profile sees all downloads' : 'Each profile sees only its own'}
+            value={shareDownloads}
+            onValueChange={(value) => void toggleShareDownloads(value)}
+          />
+        </ListSection>
+
         {theme.hiddenTabs.length > 0 ? (
           <ListSection>
             {theme.hiddenTabs.includes('downloads') ? (

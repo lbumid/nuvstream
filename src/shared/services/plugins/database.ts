@@ -141,6 +141,10 @@ export const MIGRATIONS: readonly SqlMigration[] = [
   },
   {
     version: 6,
+    statements: ['ALTER TABLE downloads ADD COLUMN profile_ids TEXT'],
+  },
+  {
+    version: 7,
     statements: [
       `CREATE TABLE IF NOT EXISTS watch_progress (
         resume_key TEXT PRIMARY KEY,
