@@ -45,6 +45,7 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "@types/react": "~19.3.0",
     "cheerio-without-node-native": "^0.20.2",
     "crypto-js": "^4.2.0",
@@ -59,8 +60,8 @@
     "build:apk": "node scripts/build-android.mjs",
     "build:apk:clean": "node scripts/build-android.mjs --prebuild",
     "ios": "expo run:ios",
-    "typecheck": "tsc --noEmit",
-    "test": "node --test --test-concurrency=1 src/shared/services/errorReports/__tests__/error-reports.test.ts src/shared/services/plugins/__tests__/plugin-manager.test.ts src/shared/services/sources/__tests__/phase2.test.ts src/shared/services/search/__tests__/phase3.test.ts src/shared/services/downloads/__tests__/phase4.test.ts src/shared/services/matching/__tests__/phase5.test.ts src/shared/services/downloads/__tests__/segmented.test.ts src/shared/services/downloads/__tests__/change-provider.test.ts src/shared/services/providers/__tests__/test-provider.test.ts src/shared/services/downloads/__tests__/library.test.ts src/shared/services/downloads/__tests__/notifications.test.ts src/shared/services/downloads/__tests__/progress.test.ts src/shared/services/downloads/__tests__/sharing.test.ts src/shared/services/player/__tests__/subtitles.test.ts src/shared/services/player/__tests__/gestures.test.ts src/shared/services/player/__tests__/languages.test.ts src/shared/services/player/__tests__/extras.test.ts src/shared/services/player/__tests__/next-episode.test.ts src/shared/services/player/__tests__/recovery.test.ts src/shared/services/player/__tests__/skip.test.ts src/shared/services/player/__tests__/anime-skip.test.ts src/shared/services/player/__tests__/subtitle-tools.test.ts src/shared/services/sync/__tests__/sync.test.ts src/shared/services/torrent/__tests__/torrent.test.ts src/shared/services/updates/__tests__/updates.test.ts src/shared/services/profiles/__tests__/profiles.test.ts src/shared/services/library/__tests__/library-store.test.ts src/shared/services/metadata/__tests__/metadata-utils.test.ts src/shared/services/youtube/__tests__/dash.test.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.tests.json",
+    "test": "node --test --test-concurrency=1 \"src/**/*.test.ts\"",
     "test:engine": "cd modules/engine/tests && ./gradlew test",
     "build:nuvio-runtime": "node scripts/build-nuvio-runtime.mjs",
     "postinstall": "patch-package && node scripts/fetch-native-libraries.mjs",

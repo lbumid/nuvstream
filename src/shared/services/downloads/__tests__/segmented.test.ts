@@ -148,7 +148,7 @@ const record = (overrides: Partial<DownloadRecord> = {}): DownloadRecord => ({
   streamType: 'hls', headers: {}, drm: false, downloadable: true, status: 'downloading',
   localPath: null, tempPath: 'file:///dl/d1.hls', bytesDownloaded: 0, totalBytes: null,
   refreshAttempted: false, error: null, quality: 1080, sourceTitle: null, mediaRef: null,
-  subtitles: [], createdAt: 1, updatedAt: 1, ...overrides,
+  subtitles: [], meta: null, createdAt: 1, updatedAt: 1, ...overrides,
 });
 
 describe('segmented download task (DL-1, DL-4)', () => {
