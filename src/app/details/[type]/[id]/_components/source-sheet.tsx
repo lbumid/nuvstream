@@ -3,11 +3,12 @@ import { useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 
 import type { ProviderState, StreamSource } from '@/shared/services/sources/types';
+import { recordErrorReport, sendBatchToAiAgent } from '@/shared/services/errorReports/platform';
 
 import { toast } from '@/shared/ui/toast';
 import { Button, Chip } from '@/shared/ui/controls';
+import { useColors } from '@/shared/theme/index';
 import type { useSourcePicker } from './use-source-picker';
-import { useColors } from '@/shared/ui/theme';
 
 /** The streams found for a movie or episode, filling in as providers answer. */
 export function SourceSheet({ picker }: { picker: ReturnType<typeof useSourcePicker> }) {
@@ -21,9 +22,9 @@ export function SourceSheet({ picker }: { picker: ReturnType<typeof useSourcePic
   const [adding, setAdding] = useState(false);
   const addingRef = useRef(false);
 
-  const shown = sources
-    .filter((s) => provider === null || s.pluginId === provider)
-    .sort((a, b) => (b.quality ?? 0) - (a.quality ?? 0));
+  // The player gets all of them, so it can change provider by itself.
+  const all = [...sources].sort((a, b) => (b.quality ?? 0) - (a.quality ?? 0));
+  const shown = all.filter((s) => provider === null || s.pluginId === provider);
   const found = providers.filter((p) => p.count > 0);
   const failed = providers.filter((p) => p.status === 'failed' || p.status === 'timeout');
   const waiting = providers.filter((p) => p.status === 'searching' || p.status === 'waiting').length;
@@ -75,7 +76,7 @@ export function SourceSheet({ picker }: { picker: ReturnType<typeof useSourcePic
           </ScrollView>
         ) : null}
 
-        {shown.map((source, index) => (
+        {shown.map((source) => (
           <View key={`${source.pluginId}:${source.id}`} className="gap-2 rounded-2xl border border-border p-3">
             <Text className="text-sm font-t3-bold text-foreground">
               {[source.provider, source.quality ? `${source.quality}p` : null, source.type === 'unknown' ? null : source.type.toUpperCase()]
@@ -88,7 +89,7 @@ export function SourceSheet({ picker }: { picker: ReturnType<typeof useSourcePic
               </Text>
             ) : null}
             <View className="flex-row gap-2">
-              <Button label="Play" onPress={() => onPlay(shown, index)} />
+              <Button label="Play" onPress={() => onPlay(all, all.indexOf(source))} />
               {source.downloadable && !source.drm ? (
                 <Button label="Download" variant="secondary" disabled={adding} onPress={() => void download(source)} />
               ) : null}
@@ -105,12 +106,35 @@ export function SourceSheet({ picker }: { picker: ReturnType<typeof useSourcePic
         ) : null}
 
         {!searching && failed.length > 0 ? (
-          <View className="gap-1 pt-2">
+          <View className="gap-2 pt-2">
             {failed.map((p) => (
               <Text key={p.pluginId} className="font-t3-regular text-xs text-danger-foreground" numberOfLines={2}>
                 {`${p.provider}: ${p.error ?? p.status}`}
               </Text>
             ))}
+            <Button
+              label="Send Provider Errors to AI Agent"
+              variant="secondary"
+              onPress={() => {
+                const batch = failed.map((p) =>
+                  recordErrorReport({
+                    category: 'provider_error',
+                    error: p.error ?? p.status,
+                    context: {
+                      screen: 'SourceSheet',
+                      operation: 'resolveSources',
+                      pluginId: p.pluginId,
+                      pluginName: p.provider,
+                      mediaTitle: heading,
+                    },
+                  }),
+                );
+                void sendBatchToAiAgent(batch, { title: `${heading} — Provider Errors` }).then((res) => {
+                  if (res.ok && res.method === 'webhook') toast('Sent to AI agent');
+                  else if (!res.ok && res.error !== 'Share dismissed') toast(res.error);
+                });
+              }}
+            />
           </View>
         ) : null}
       </BottomSheetScrollView>

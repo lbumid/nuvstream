@@ -1,4 +1,4 @@
-import type { StreamSource } from '../sources/types.ts';
+import type { MediaRef, StreamSource } from '../sources/types.ts';
 import type { SeriesContext } from './series.ts';
 
 export type PlayerContentType = 'auto' | 'hls' | 'dash' | 'progressive';
@@ -13,10 +13,14 @@ export type PlayerInfo = {
   posterUrl?: string | null;
   /** Files watch progress under a movie or show, with the extension page to return to. */
   library?: { mediaKey: string; pluginId?: string; pageUrl?: string };
+  logoUrl?: string | null;
+  year?: number | null;
   /** For the parental guide. */
   imdbId?: string | null;
   /** Set for episodes, for the episodes panel. */
   series?: SeriesContext;
+  /** What is playing, to search the providers again when every source has failed. */
+  ref?: MediaRef;
 };
 
 export type PlaybackSession = {

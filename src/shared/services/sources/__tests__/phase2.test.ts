@@ -71,7 +71,7 @@ describe('Phase 2 source resolver, settings, TMDB & redaction', () => {
   it('T2.3 converts IMDb ID, passes tv vs series, and handles missing seasons', async () => {
     const tvPlugin = makeInstalled('nuvio-tv', 'TV Plugin', 'nuvio');
     const seriesPlugin = makeInstalled('nuvio-series', 'Series Plugin', 'nuvio');
-    const calls: Array<{ id: string; tmdbId: string; type: string; season: number | null; episode: number | null }> = [];
+    const calls: { id: string; tmdbId: string; type: string; season: number | null; episode: number | null }[] = [];
     const events: SourceEvent[] = [];
 
     const result = await resolveSources(

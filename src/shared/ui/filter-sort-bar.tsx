@@ -1,9 +1,9 @@
-import { ArrowDown, ArrowUp, Grid2x2, LayoutList } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
 
+import { ArrowDownIcon, ArrowUpIcon, Grid2x2Icon, LayoutListIcon } from '@/shared/ui/icons';
 import type { SortField, SortOrder } from '@/shared/services/metadata/metadata.utils';
 
-import { useColors } from './theme';
+import { useColors } from '@/shared/theme/index';
 
 export type ViewMode = 'grid' | 'fullWidth';
 
@@ -26,8 +26,8 @@ const SORT_OPTIONS: [SortField, string][] = [
 export function FilterSortBar({ sortBy, sortOrder, onSortChange, viewMode, onViewModeChange, totalCount }: Props) {
   const colors = useColors();
   const views = [
-    ['grid', Grid2x2, 'Grid view'],
-    ['fullWidth', LayoutList, 'List view'],
+    ['grid', Grid2x2Icon, 'Grid view'],
+    ['fullWidth', LayoutListIcon, 'List view'],
   ] as const;
 
   return (
@@ -48,9 +48,9 @@ export function FilterSortBar({ sortBy, sortOrder, onSortChange, viewMode, onVie
               </Text>
               {active && field !== 'default' ? (
                 sortOrder === 'asc' ? (
-                  <ArrowUp size={11} color={colors.primary} />
+                  <ArrowUpIcon size={11} color={colors.primary} />
                 ) : (
-                  <ArrowDown size={11} color={colors.primary} />
+                  <ArrowDownIcon size={11} color={colors.primary} />
                 )
               ) : null}
             </Pressable>

@@ -2,14 +2,14 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, Film, type LucideIcon, MapPin, Star } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { ArrowLeftIcon, CalendarDaysIcon, ChevronDownIcon, ChevronUpIcon, FilmIcon, type Icon, MapPinIcon, StarIcon } from '@/shared/ui/icons';
 import type { CatalogPerson, CatalogPersonExternalIds } from '@/shared/services/metadata/catalog.types';
 import { ageOn, initials } from '@/shared/services/metadata/metadata.utils';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
-import { useColors } from '@/shared/ui/theme';
+import { useColors } from '@/shared/theme/index';
 
 import { ImageViewer } from './image-viewer';
 
@@ -23,11 +23,11 @@ function socials(ids: CatalogPersonExternalIds | null): [string, string][] {
   return links.flatMap(([label, id, url]) => (id ? [[label, url(encodeURIComponent(id))] as [string, string]] : []));
 }
 
-function Chip({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
+function Chip({ icon: ActionIcon, text }: { icon: Icon; text: string }) {
   const colors = useColors();
   return (
     <View className="flex-row items-center gap-1 rounded-lg border border-border bg-card px-2 py-1">
-      <Icon size={11} color={colors.primary} />
+      <ActionIcon size={11} color={colors.primary} />
       <Text numberOfLines={1} className="font-t3-medium text-[10px] text-foreground">
         {text}
       </Text>
@@ -58,7 +58,7 @@ export function PersonHero({ person, externalIds, creditsCount }: Props) {
       style={{ marginHorizontal: -16, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 }}
     >
       <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" className="flex-row items-center gap-1.5 self-start py-2 active:opacity-70">
-        <ArrowLeft size={16} color={colors.muted} />
+        <ArrowLeftIcon size={16} color={colors.muted} />
         <Text className="font-t3-medium text-xs text-foreground-muted">Back</Text>
       </Pressable>
 
@@ -78,7 +78,7 @@ export function PersonHero({ person, externalIds, creditsCount }: Props) {
         </Pressable>
         <View className="flex-1 gap-2">
           <View className="flex-row items-center gap-1 self-start rounded-full bg-update px-2.5 py-1">
-            <Star size={10} color={colors.primary} fill={colors.primary} />
+            <StarIcon size={10} color={colors.primary} fill={colors.primary} />
             <Text className="font-t3-bold text-[10px] uppercase text-update-foreground">
               {person.known_for_department || 'Artist'}
             </Text>
@@ -87,9 +87,9 @@ export function PersonHero({ person, externalIds, creditsCount }: Props) {
             {person.name}
           </Text>
           <View className="flex-row flex-wrap gap-1.5">
-            {ageLabel ? <Chip icon={CalendarDays} text={ageLabel} /> : null}
-            {person.place_of_birth ? <Chip icon={MapPin} text={person.place_of_birth} /> : null}
-            {creditsCount > 0 ? <Chip icon={Film} text={`${creditsCount} credits`} /> : null}
+            {ageLabel ? <Chip icon={CalendarDaysIcon} text={ageLabel} /> : null}
+            {person.place_of_birth ? <Chip icon={MapPinIcon} text={person.place_of_birth} /> : null}
+            {creditsCount > 0 ? <Chip icon={FilmIcon} text={`${creditsCount} credits`} /> : null}
           </View>
         </View>
       </View>
@@ -115,7 +115,7 @@ export function PersonHero({ person, externalIds, creditsCount }: Props) {
           {person.biography.length > 300 ? (
             <Pressable onPress={() => setExpanded((v) => !v)} className="mt-1.5 flex-row items-center gap-1 self-start active:opacity-70">
               <Text className="font-t3-bold text-xs text-primary-text">{expanded ? 'Show Less' : 'Read Full Biography'}</Text>
-              {expanded ? <ChevronUp size={13} color={colors.primary} /> : <ChevronDown size={13} color={colors.primary} />}
+              {expanded ? <ChevronUpIcon size={13} color={colors.primary} /> : <ChevronDownIcon size={13} color={colors.primary} />}
             </Pressable>
           ) : null}
         </View>

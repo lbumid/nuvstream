@@ -1,15 +1,15 @@
 import { LegendList } from '@legendapp/list/react-native';
 import { router, type Href } from 'expo-router';
-import { ChevronRight } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
 
+import { ChevronRightIcon } from '@/shared/ui/icons';
 import { routes } from '@/shared/navigation/routes';
 import type { CatalogItem, MediaType } from '@/shared/services/metadata/catalog.types';
 import { dedupeMedia, titleOf } from '@/shared/services/metadata/metadata.utils';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 
 import { PosterCard } from './poster-card';
-import { useColors } from './theme';
+import { useColors } from '@/shared/theme/index';
 
 type Props = {
   title: string;
@@ -35,7 +35,7 @@ export function ContentRow({ title, items, mediaType, seeAll }: Props) {
         </Text>
         {seeAll ? (
           <View className="h-[30px] w-[30px] items-center justify-center rounded-full bg-grouped-card">
-            <ChevronRight size={18} color={colors.foreground} />
+            <ChevronRightIcon size={18} color={colors.foreground} />
           </View>
         ) : null}
       </Pressable>

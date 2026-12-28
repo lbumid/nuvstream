@@ -1,8 +1,8 @@
 import { LegendList } from '@legendapp/list/react-native';
 import { Image } from 'expo-image';
-import { Check, Film, Play } from 'lucide-react-native';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 
+import { CheckIcon, FilmIcon, PlayIcon } from '@/shared/ui/icons';
 import { findDownload } from '@/shared/services/downloads/library';
 import { playDownload } from '@/shared/services/downloads/play-download';
 import { useDownloads } from '@/shared/services/downloads/use-downloads';
@@ -10,7 +10,7 @@ import { isCompleted, percentWatched, type WatchProgress } from '@/shared/servic
 import { Button } from '@/shared/ui/controls';
 import { SectionHeader } from '@/shared/ui/section-header';
 import { EpisodeRowSkeleton } from '@/shared/ui/skeleton/page-skeletons';
-import { useColors } from '@/shared/ui/theme';
+import { useColors } from '@/shared/theme/index';
 
 import { DownloadButton } from './download-button';
 import type { PlayTarget } from './use-source-picker';
@@ -41,7 +41,7 @@ function ProgressBadge({ progress }: { progress?: WatchProgress }) {
   if (isCompleted(progress)) {
     return (
       <View accessibilityLabel="Watched" className="h-5 w-5 items-center justify-center rounded-full bg-update">
-        <Check size={11} color={colors.primary} strokeWidth={3} />
+        <CheckIcon size={11} color={colors.primary} strokeWidth={3} />
       </View>
     );
   }
@@ -124,10 +124,10 @@ export function DetailsEpisodesSection(props: Props) {
                     {item.imageUrl ? (
                       <Image source={item.imageUrl} style={{ position: 'absolute', width: '100%', height: '100%' }} contentFit="cover" />
                     ) : (
-                      <Film size={20} color={colors.muted} />
+                      <FilmIcon size={20} color={colors.muted} />
                     )}
                     <View className="h-6 w-6 items-center justify-center rounded-full bg-white/90">
-                      <Play size={10} color="#000000" fill="#000000" />
+                      <PlayIcon size={10} color="#000000" fill="#000000" />
                     </View>
                     <View className="absolute left-1 top-1 rounded bg-black/80 px-1.5 py-0.5">
                       <Text className="font-t3-bold text-[9px] text-white">{item.badge}</Text>

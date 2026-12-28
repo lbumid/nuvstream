@@ -71,7 +71,11 @@ type NuvstreamEngine = {
   torrentClearCache(options: TorrentOptions): Promise<number>;
   /** The phone's media volume, from 0 to 1. */
   getMediaVolume(): number;
+  /** How many steps the phone's media volume has. */
+  getMediaVolumeSteps(): number;
   setMediaVolume(level: number): void;
+  /** Fails when no installed app can play the address. */
+  openExternalPlayer(url: string, title: string, headers: Record<string, string>): Promise<void>;
   startDownloadService(title: string): Promise<void>;
   stopDownloadService(): Promise<void>;
   /** One notification per download; progress is a percentage, or -1 when unknown. */
@@ -79,6 +83,10 @@ type NuvstreamEngine = {
   dismissDownloadNotification(id: string): void;
   dismissDownloadNotifications(): void;
   addListener(event: 'onDownloadAction', listener: (e: DownloadAction) => void): { remove(): void };
+  /** The phone's processor types, best first. */
+  getSupportedAbis(): string[];
+  /** Opens Android's installer for a downloaded APK. */
+  installApk(pathOrUri: string): Promise<void>;
   setFileReadOnly(pathOrUri: string): Promise<boolean>;
   getSafeModeState(): Promise<SafeModeState>;
   exitSafeMode(): Promise<SafeModeState>;

@@ -44,7 +44,7 @@ export default function SearchScreen() {
   const extensionRows = <ExtensionResults groups={extensions} />;
 
   return (
-    <Screen>
+    <Screen title="Search" back={false}>
       <View className="gap-3 px-4 pb-2 pt-3">
         <SearchField value={text} onChangeText={setText} placeholder="Search movies and shows" accessibilityLabel="Search" />
         <SegmentedControl options={FILTERS} value={filter} onChange={setFilter} />

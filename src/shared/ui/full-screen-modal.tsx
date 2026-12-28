@@ -1,9 +1,9 @@
-import { X } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useColors } from './theme';
+import { XIcon } from '@/shared/ui/icons';
+import { useColors } from '@/shared/theme/index';
 
 /** A full-screen overlay with a title bar and a close button. */
 export function FullScreenModal({
@@ -31,7 +31,7 @@ export function FullScreenModal({
             hitSlop={8}
             className="h-9 w-9 items-center justify-center rounded-full bg-grouped-card active:opacity-70"
           >
-            <X size={20} color={colors.foreground} />
+            <XIcon size={20} color={colors.foreground} />
           </Pressable>
         </View>
         {children}

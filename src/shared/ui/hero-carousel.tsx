@@ -12,7 +12,7 @@ import { useTitleImages } from '@/shared/services/metadata/hooks';
 import { genreName, titleOf, yearOf } from '@/shared/services/metadata/metadata.utils';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 
-import { useColors } from './theme';
+import { useColors } from '@/shared/theme/index';
 
 export function useHeroHeight() {
   return Math.round(Math.max(520, useWindowDimensions().height * 0.68));

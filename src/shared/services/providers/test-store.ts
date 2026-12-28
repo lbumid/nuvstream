@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
+import { recordErrorReport } from '@/shared/services/errorReports/platform';
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import type { InstalledPlugin } from '@/shared/services/plugins/types';
 import { cloudstreamHome, createSourceResolverRuntime } from '@/shared/services/sources/platform';
@@ -46,8 +47,37 @@ export async function runProviderTest(plugin: InstalledPlugin): Promise<void> {
       setResult(plugin.id, { running: true, steps: clean(steps) }),
     );
     setResult(plugin.id, { running: false, ...result, steps: clean(result.steps) });
+    if (result.status === 'error') {
+      const failedSteps = clean(result.steps)
+        .filter((s) => !s.ok)
+        .map((s) => `${s.label}: ${s.detail}`)
+        .join(' | ');
+      recordErrorReport({
+        category: 'provider_error',
+        error: failedSteps || 'Provider test failed',
+        knownSecrets: key ? [key] : [],
+        context: {
+          operation: 'testProvider',
+          pluginId: plugin.id,
+          pluginName: plugin.name,
+          pluginOrigin: plugin.origin,
+          pluginVersion: plugin.version,
+        },
+      });
+    }
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
+    recordErrorReport({
+      category: 'provider_error',
+      error: err,
+      context: {
+        operation: 'testProvider',
+        pluginId: plugin.id,
+        pluginName: plugin.name,
+        pluginOrigin: plugin.origin,
+        pluginVersion: plugin.version,
+      },
+    });
     setResult(plugin.id, { running: false, status: 'error', sources: [], steps: [{ label: 'Test', ok: false, detail }] });
   }
 }

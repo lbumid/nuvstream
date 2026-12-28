@@ -1,10 +1,10 @@
 import { LegendList } from '@legendapp/list/react-native';
 import { router } from 'expo-router';
-import { ChevronLeft } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ChevronLeftIcon } from '@/shared/ui/icons';
 import { routes } from '@/shared/navigation/routes';
 import type { CatalogPersonCredit } from '@/shared/services/metadata/catalog.types';
 import { usePersonProfile } from '@/shared/services/metadata/hooks';
@@ -12,7 +12,7 @@ import { type FilmDept, type FilmSort, filmography, titleOf, yearOf } from '@/sh
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { PosterCard } from '@/shared/ui/poster-card';
 import { PersonSkeleton } from '@/shared/ui/skeleton/page-skeletons';
-import { useColors } from '@/shared/ui/theme';
+import { useColors } from '@/shared/theme/index';
 
 import { FilmographyControls } from './filmography-controls';
 import { PhotoGallery } from './photo-gallery';
@@ -38,7 +38,7 @@ export function PersonAllScreen({ personId }: { personId: number }) {
           accessibilityLabel="Back"
           className="h-10 w-10 items-center justify-center rounded-full bg-grouped-card active:opacity-80"
         >
-          <ChevronLeft size={22} color={colors.foreground} />
+          <ChevronLeftIcon size={22} color={colors.foreground} />
         </Pressable>
         <Text numberOfLines={1} className="flex-1 font-t3-bold text-xl text-foreground">
           {person.name}

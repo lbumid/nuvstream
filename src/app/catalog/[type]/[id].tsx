@@ -1,7 +1,6 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { ChevronLeft } from 'lucide-react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import type { CatalogItem, MediaType } from '@/shared/services/metadata/catalog.types';
 import { type SectionId, useInfiniteSection } from '@/shared/services/metadata/hooks';
@@ -12,7 +11,6 @@ import { Button, Notice } from '@/shared/ui/controls';
 import { FilterSortBar, type ViewMode } from '@/shared/ui/filter-sort-bar';
 import { Screen } from '@/shared/ui/screen';
 import { PosterGridSkeleton } from '@/shared/ui/skeleton/poster-skeletons';
-import { useColors } from '@/shared/ui/theme';
 
 /** "See all" of a Home row (`movie` or `tv`), or a saved list (`list`). */
 export default function CatalogRoute() {
@@ -69,25 +67,13 @@ type PageProps = {
 };
 
 function Page({ title, subtitle, items, mediaType, loading, loadingMore, onEndReached, skeleton, error }: PageProps) {
-  const colors = useColors();
   const [sortBy, setSortBy] = useState<SortField>('default');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
 
   return (
-    <Screen>
-      <View className="px-4 pb-2 pt-2">
-        <Pressable
-          onPress={() => router.back()}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          className="mb-3 h-10 w-10 items-center justify-center rounded-full bg-grouped-card active:opacity-80"
-        >
-          <ChevronLeft size={22} color={colors.foreground} />
-        </Pressable>
-        <Text className="font-t3-bold text-[30px] text-foreground">{title}</Text>
-        <Text className="mt-0.5 font-t3-regular text-xs text-foreground-muted">{subtitle}</Text>
-      </View>
+    <Screen title={title}>
+      <Text className="px-4 pb-1 pt-4 font-t3-regular text-xs text-foreground-muted">{subtitle}</Text>
       <FilterSortBar
         sortBy={sortBy}
         sortOrder={sortOrder}

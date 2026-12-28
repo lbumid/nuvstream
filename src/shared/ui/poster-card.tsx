@@ -1,8 +1,8 @@
 import { Image } from 'expo-image';
-import { Star } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
 
-import { STAR } from './theme';
+import { StarIcon } from '@/shared/ui/icons';
+import { STAR } from '@/shared/theme/index';
 
 type Props = {
   title: string;
@@ -46,7 +46,7 @@ export function PosterCard({ title, posterUrl, subtitle, detail, rating, badge, 
         ) : null}
         {rating ? (
           <View className="absolute right-1.5 top-1.5 flex-row items-center gap-0.5 rounded bg-black/80 px-1.5 py-0.5">
-            <Star size={9} color={STAR} fill={STAR} />
+            <StarIcon size={9} color={STAR} fill={STAR} />
             <Text className="font-t3-bold text-[10px] text-white">{rating.toFixed(1)}</Text>
           </View>
         ) : null}

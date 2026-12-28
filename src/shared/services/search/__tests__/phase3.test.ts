@@ -36,7 +36,7 @@ describe('Phase 3 search coordinator and player session', () => {
     const snapshots: SearchSnapshot[] = [];
     const coordinator = new SearchCoordinator((s) => snapshots.push(s));
 
-    let resolveOld!: (v: { csItems: Array<{ name: string; url: string; apiName: string; type: null; posterUrl: null; year: null }> }) => void;
+    let resolveOld!: (v: { csItems: { name: string; url: string; apiName: string; type: null; posterUrl: null; year: null }[] }) => void;
     const oldPromise = coordinator.search('old query', [
       {
         id: 'cs1',

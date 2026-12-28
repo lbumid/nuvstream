@@ -1,17 +1,19 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 
+import { CircleCheckIcon } from '@/shared/ui/icons';
+import { DownloadProgress } from '@/shared/ui/download-progress';
+import { Screen } from '@/shared/ui/screen';
 import { Button, EmptyState, Notice } from '@/shared/ui/controls';
-import { formatBytes, groupDownloads, percent } from '@/shared/services/downloads/library';
+import { formatBytes, groupDownloads } from '@/shared/services/downloads/library';
 import { getDownloadManager, saveToPhone } from '@/shared/services/downloads/platform';
 import { playDownload } from '@/shared/services/downloads/play-download';
 import type { DownloadRecord } from '@/shared/services/downloads/types';
 import { useDownloads } from '@/shared/services/downloads/use-downloads';
-import { useColors } from '@/shared/ui/theme';
+import { useColors } from '@/shared/theme/index';
 
-/** The files of one movie or series. Long-press to select several. */
+/** The files of one movie or series. Tap to play, pause or resume; long-press to select several. */
 export default function LibraryScreen() {
   const colors = useColors();
   const { key } = useLocalSearchParams<{ key: string }>();
@@ -57,12 +59,25 @@ export default function LibraryScreen() {
   const toggle = (id: string) =>
     setSelected((old) => (old.includes(id) ? old.filter((i) => i !== id) : [...old, id]));
 
-  if (!group) return <EmptyState title="Nothing here" detail="These downloads have been deleted." />;
+  /** As in CloudStream, tapping a download does the obvious thing for its state. */
+  const tap = (item: DownloadRecord) =>
+    act(async () => {
+      if (item.status === 'completed') return playDownload(item);
+      const dm = await getDownloadManager();
+      return item.status === 'downloading' || item.status === 'queued' ? dm.pause(item.id) : dm.resume(item.id);
+    });
+
+  if (!group) {
+    return (
+      <Screen title="Downloads">
+        <EmptyState title="Nothing here" detail="These downloads have been deleted." />
+      </Screen>
+    );
+  }
 
   let season: number | null | undefined;
   return (
-    <View className="flex-1 bg-screen">
-      <Stack.Screen options={{ headerTitle: group.title }} />
+    <Screen title={group.title}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 40 }}>
         <Text className="font-t3-regular text-sm text-foreground-muted">
           {`${group.items.length} ${group.items.length === 1 ? 'file' : 'files'} · ${formatBytes(group.bytes)} · Long-press to select`}
@@ -79,7 +94,6 @@ export default function LibraryScreen() {
         {group.items.map((item) => {
           const header =
             group.kind === 'series' && item.meta?.season !== season ? (season = item.meta?.season) : undefined;
-          const pct = percent(item);
           const marked = selected.includes(item.id);
           const name =
             group.kind === 'series' && item.meta
@@ -89,7 +103,7 @@ export default function LibraryScreen() {
             <View key={item.id} className="gap-2">
               {header ? <Text className="pt-2 font-t3-bold text-base text-foreground">{`Season ${header}`}</Text> : null}
               <Pressable
-                onPress={() => (selected.length > 0 ? toggle(item.id) : undefined)}
+                onPress={() => void (selected.length > 0 ? toggle(item.id) : tap(item))}
                 onLongPress={() => toggle(item.id)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: marked }}
@@ -99,24 +113,18 @@ export default function LibraryScreen() {
                   <Text className="flex-1 font-t3-bold text-sm text-foreground" numberOfLines={2}>
                     {name}
                   </Text>
-                  {marked ? <MaterialIcons name="check-circle" size={20} color={colors.primary} /> : null}
+                  {marked ? <CircleCheckIcon size={20} color={colors.primary} /> : null}
                 </View>
                 <Text className="font-t3-regular text-xs text-foreground-muted">
                   {[
                     item.provider,
-                    item.status,
-                    item.status !== 'completed' && pct !== null ? `${pct}%` : null,
-                    formatBytes(item.bytesDownloaded),
+                    item.status === 'completed' ? formatBytes(item.bytesDownloaded) : item.status === 'canceled' ? 'Canceled' : null,
                   ]
                     .filter(Boolean)
                     .join(' · ')}
                 </Text>
                 {item.error ? <Text className="font-t3-regular text-xs text-danger-foreground">{item.error}</Text> : null}
-                {pct !== null && item.status !== 'completed' ? (
-                  <View className="h-1.5 overflow-hidden rounded-full bg-grouped-card">
-                    <View className="h-full bg-primary" style={{ width: `${pct}%` }} />
-                  </View>
-                ) : null}
+                {item.status !== 'completed' && item.status !== 'canceled' ? <DownloadProgress record={item} /> : null}
                 {selected.length === 0 ? (
                   <View className="flex-row flex-wrap gap-2">
                     {item.status === 'completed' ? (
@@ -147,6 +155,6 @@ export default function LibraryScreen() {
           );
         })}
       </ScrollView>
-    </View>
+    </Screen>
   );
 }

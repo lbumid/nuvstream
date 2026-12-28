@@ -1,8 +1,9 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { groupByLanguage, numberRepeats } from '@/shared/services/player/languages';
+
+import { CheckIcon } from '@/shared/ui/icons';
 
 export type SourceRow = { index: number; label: string; detail: string; failed: boolean };
 export type SubtitleRow = { key: string; language: string; detail: string };
@@ -19,7 +20,7 @@ function Row(props: { label: string; detail?: string; selected: boolean; onPress
         <Text className="font-t3-medium text-sm text-white">{props.label}</Text>
         {props.detail ? <Text className="font-t3-regular text-xs text-white/60">{props.detail}</Text> : null}
       </View>
-      {props.selected ? <MaterialIcons name="check" size={18} color="#ffffff" /> : null}
+      {props.selected ? <CheckIcon size={18} color="#ffffff" /> : null}
     </Pressable>
   );
 }

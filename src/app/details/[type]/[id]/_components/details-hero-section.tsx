@@ -1,13 +1,13 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { ChevronLeft, Share2, Star, Volume2, VolumeX } from 'lucide-react-native';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ChevronLeftIcon, Share2Icon, StarIcon, VolumeIcon, VolumeOffIcon } from '@/shared/ui/icons';
 import type { TrailerPlayback } from '@/shared/services/youtube/use-trailer-playback';
 import { TrailerPlayer } from '@/shared/services/youtube/trailer-player';
-import { STAR, useColors } from '@/shared/ui/theme';
+import { STAR, useColors } from '@/shared/theme/index';
 
 export function useBackdropHeight() {
   return Math.round(Math.min(480, useWindowDimensions().height * 0.52));
@@ -80,17 +80,17 @@ export function DetailsHeroSection(props: Props) {
         />
         <View className="absolute left-4 right-4 flex-row items-center justify-between" style={{ top: insets.top + 8 }}>
           <NavButton label="Back" onPress={() => router.back()}>
-            <ChevronLeft size={22} color="#ffffff" />
+            <ChevronLeftIcon size={22} color="#ffffff" />
           </NavButton>
           <View className="flex-row items-center gap-2">
             {trailer ? (
               <NavButton label={trailer.muted ? 'Unmute trailer' : 'Mute trailer'} onPress={trailer.toggleMute}>
-                {trailer.muted ? <VolumeX size={19} color="#ffffff" /> : <Volume2 size={19} color="#ffffff" />}
+                {trailer.muted ? <VolumeOffIcon size={19} color="#ffffff" /> : <VolumeIcon size={19} color="#ffffff" />}
               </NavButton>
             ) : null}
             {props.onShare ? (
               <NavButton label="Share" onPress={props.onShare}>
-                <Share2 size={18} color="#ffffff" />
+                <Share2Icon size={18} color="#ffffff" />
               </NavButton>
             ) : null}
           </View>
@@ -128,7 +128,7 @@ export function DetailsHeroSection(props: Props) {
                   <Text className="font-t3-bold text-[10px] text-black">IMDb</Text>
                 </View>
               ) : rating.source === 'TMDB' ? (
-                <Star size={12} color={STAR} fill={STAR} />
+                <StarIcon size={12} color={STAR} fill={STAR} />
               ) : (
                 <Text className="text-[11px]">{rating.source === 'Rotten Tomatoes' ? '🍅' : 'Ⓜ️'}</Text>
               )}

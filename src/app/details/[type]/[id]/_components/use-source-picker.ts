@@ -70,7 +70,7 @@ export function useSourcePicker() {
     const key = target.meta.resumeKey;
     close();
     setPendingPlaybackSession(
-      createPlaybackSession(target.info.title, key, list, index, getResumePosition(manager.store, key), target.info),
+      createPlaybackSession(target.info.title, key, list, index, getResumePosition(manager.store, key), { ...target.info, ref: target.ref }),
     );
     router.push(routes.player());
   };

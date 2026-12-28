@@ -6,6 +6,8 @@ import { DOUBLE_TAP_MS, type Drag, HOLD_MS, SKIP_RESET_MS, SLOP, type Zone, clas
 export type GestureHandlers = {
   /** While locked only taps are reported. */
   locked: boolean;
+  /** Without it only single taps work. */
+  enabled: boolean;
   onTap(): void;
   onSkip(zone: 'back' | 'forward'): void;
   onHold(active: boolean): void;
@@ -33,6 +35,8 @@ export function PlayerGestures(props: GestureHandlers) {
     (() => {
       const start = { x: 0, y: 0 };
       let drag: Drag | null = null;
+      /** How far the finger had moved when the drag began, so the level does not jump. */
+      const origin = { dx: 0, dy: 0 };
       let holding = false;
       let moved = false;
       let last: { time: number; zone: Zone; skipped: boolean } | null = null;
@@ -47,14 +51,14 @@ export function PlayerGestures(props: GestureHandlers) {
         const now = Date.now();
         const within = last && last.zone === zone && now - last.time < (last.skipped ? SKIP_RESET_MS : DOUBLE_TAP_MS);
         clearTimeout(timers.current.tap);
-        if (within && zone !== 'center' && !handlers.current.locked) {
+        if (within && zone !== 'center' && !handlers.current.locked && handlers.current.enabled) {
           last = { time: now, zone, skipped: true };
           handlers.current.onSkip(zone);
           return;
         }
         last = { time: now, zone, skipped: false };
         // A side tap waits to see whether a second one follows.
-        if (zone === 'center' || handlers.current.locked) handlers.current.onTap();
+        if (zone === 'center' || handlers.current.locked || !handlers.current.enabled) handlers.current.onTap();
         else timers.current.tap = setTimeout(() => handlers.current.onTap(), DOUBLE_TAP_MS);
       };
       const finish = () => {
@@ -72,7 +76,7 @@ export function PlayerGestures(props: GestureHandlers) {
           holding = false;
           drag = null;
           timers.current.hold = setTimeout(() => {
-            if (moved || handlers.current.locked) return;
+            if (moved || handlers.current.locked || !handlers.current.enabled) return;
             holding = true;
             handlers.current.onHold(true);
           }, HOLD_MS);
@@ -82,14 +86,16 @@ export function PlayerGestures(props: GestureHandlers) {
             moved = true;
             clearTimeout(timers.current.hold);
           }
-          if (holding || handlers.current.locked) return;
+          if (holding || handlers.current.locked || !handlers.current.enabled) return;
           const { width, height } = size.current;
           if (!drag) {
             drag = classifyDrag(start.x, start.y, dx, dy, width, height);
             if (!drag) return;
+            origin.dx = drag === 'seek' ? 0 : dx;
+            origin.dy = drag === 'seek' ? 0 : dy;
             handlers.current.onDragStart(drag);
           }
-          handlers.current.onDrag(drag, dx, dy, width, height);
+          handlers.current.onDrag(drag, dx - origin.dx, dy - origin.dy, width, height);
         },
         onPanResponderRelease: () => {
           const wasTap = !moved && !holding;

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, Share, View } from 'react-native';
 
-import { Images, ListPlus } from 'lucide-react-native';
 
+import { ImagesIcon, ListPlusIcon } from '@/shared/ui/icons';
 import { findDownload } from '@/shared/services/downloads/library';
 import { playDownload } from '@/shared/services/downloads/play-download';
 import { useDownloads } from '@/shared/services/downloads/use-downloads';
@@ -108,11 +108,14 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
     year: year ? Number(year) : null,
     alternativeTitles: (details.alternative_titles?.titles ?? details.alternative_titles?.results ?? []).map((t) => t.title),
   };
+  const logo = details.images?.logos?.[0];
+  const logoUri = tmdbImageUrl(logo?.file_path, 'w500');
+  const art = { posterUrl, backdropUrl: tmdbImageUrl(details.backdrop_path, 'w780'), logoUrl: logoUri };
   const library = { mediaKey: `tmdb:${type}:${titleId}` };
   const info = {
     title,
-    posterUrl,
-    backdropUrl: tmdbImageUrl(details.backdrop_path, 'w780'),
+    ...art,
+    year: tmdbRef.year,
     imdbId,
     library,
   };
@@ -120,7 +123,7 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
   const movieTarget: PlayTarget = {
     heading: title,
     ref: { ...tmdbRef, type: 'movie' },
-    meta: { key: library.mediaKey, kind: 'movie', showTitle: title, posterUrl, resumeKey: library.mediaKey },
+    meta: { key: library.mediaKey, kind: 'movie', showTitle: title, ...art, resumeKey: library.mediaKey },
     info: { ...info, description: details.overview },
   };
 
@@ -140,7 +143,7 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
         key: library.mediaKey,
         kind: 'series',
         showTitle: title,
-        posterUrl,
+        ...art,
         resumeKey: `${library.mediaKey}:s${s}e${e}`,
         season: s,
         episode: e,
@@ -180,8 +183,6 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
 
   const backdrops = details.images?.backdrops ?? [];
   const posters = details.images?.posters ?? [];
-  const logo = details.images?.logos?.[0];
-  const logoUri = tmdbImageUrl(logo?.file_path, 'w500');
   const cast = details.credits?.cast ?? [];
   const crew = (...jobs: string[]) => details.credits?.crew?.find((c) => jobs.includes(c.job))?.name;
 
@@ -246,9 +247,9 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
           favorite={{ saved: favorite, toggle: () => void setMember(FAVORITES_ID, listItem, !favorite) }}
           menu={[
             ...(backdrops.length + posters.length > 0
-              ? [{ label: 'Artworks', icon: Images, onPress: () => setArtworks('backdrops') }]
+              ? [{ label: 'Artworks', icon: ImagesIcon, onPress: () => setArtworks('backdrops') }]
               : []),
-            { label: 'Add to list', icon: ListPlus, onPress: () => setAddingToList(true) },
+            { label: 'Add to list', icon: ListPlusIcon, onPress: () => setAddingToList(true) },
           ]}
         />
         <DetailsSynopsisSection

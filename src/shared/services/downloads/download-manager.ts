@@ -7,14 +7,17 @@ import {
   type DownloadRecord,
   type DownloadTaskHandle,
   DownloadValidationError,
+  type FindAlternativeFn,
   type RefreshSourceFn,
   isExpiredLinkError,
+  shouldChangeProvider,
 } from './types.ts';
 
 export type DownloadManagerOptions = {
   store: DownloadStore;
   executor: DownloadExecutor;
   refreshSource?: RefreshSourceFn;
+  findAlternative?: FindAlternativeFn;
   onChange?: (records: DownloadRecord[]) => void;
   clock?: () => number;
   /** Downloads that may run at once; the rest wait their turn. */
@@ -32,6 +35,9 @@ export class DownloadManager {
   readonly store: DownloadStore;
   private readonly executor: DownloadExecutor;
   private readonly refreshSource?: RefreshSourceFn;
+  private readonly findAlternative?: FindAlternativeFn;
+  /** Providers that have failed each download since it was last started by hand. */
+  private readonly triedProviders = new Map<string, Set<string>>();
   private readonly onChange?: (records: DownloadRecord[]) => void;
   private readonly clock: () => number;
   private readonly maxActive: number;
@@ -43,6 +49,7 @@ export class DownloadManager {
     this.store = options.store;
     this.executor = options.executor;
     this.refreshSource = options.refreshSource;
+    this.findAlternative = options.findAlternative;
     this.onChange = options.onChange;
     this.clock = options.clock ?? Date.now;
     this.maxActive = options.maxActive ?? Number.POSITIVE_INFINITY;
@@ -215,6 +222,7 @@ export class DownloadManager {
     if (!record || record.status === 'completed' || this.handles.has(id)) return;
     // A link may expire again long after it was first refreshed, so each start may refresh once.
     this.update(id, { status: 'queued', error: null, refreshAttempted: false });
+    this.triedProviders.delete(id);
     await this.startInternal(id);
   }
 
@@ -235,6 +243,7 @@ export class DownloadManager {
     const record = this.store.get(id);
     if (!record) return;
     this.store.delete(id);
+    this.triedProviders.delete(id);
     this.emit();
     await this.stopTask(id, 'cancel');
     await this.executor.deleteSafely(record.tempPath);
@@ -309,6 +318,8 @@ export class DownloadManager {
       if (!isCurrent()) return;
       if (await this.refreshAndRestart(id, err, isCurrent)) return;
       if (!isCurrent()) return;
+      if (await this.changeProvider(id, err, isCurrent)) return;
+      if (!isCurrent()) return;
       this.update(id, { status: 'failed', error: err instanceof Error ? err.message : String(err) });
     } finally {
       if (isCurrent()) {
@@ -332,6 +343,40 @@ export class DownloadManager {
       subtitles: refreshed.subtitles.length > 0 ? refreshed.subtitles : record.subtitles,
       status: 'queued',
     });
+    await this.startInternal(id);
+    return true;
+  }
+
+  /** Starts the download over from another provider when this one cannot serve it. */
+  private async changeProvider(id: string, err: unknown, isCurrent: () => boolean): Promise<boolean> {
+    const record = this.store.get(id);
+    if (!record || !this.findAlternative || !shouldChangeProvider(err, record.bytesDownloaded)) return false;
+    const tried = this.triedProviders.get(id) ?? new Set<string>();
+    this.triedProviders.set(id, tried.add(record.provider));
+    const next = await this.findAlternative(record, [...tried]).catch(() => null);
+    if (!next || tried.has(next.provider) || !isCurrent()) return false;
+    this.handles.delete(id);
+    // Another provider's file cannot continue this one, so the partial file goes.
+    const removed = this.executor.deleteSafely(record.tempPath);
+    this.stopping.set(id, removed);
+    this.update(id, {
+      origin: next.origin,
+      pluginId: next.pluginId,
+      provider: next.provider,
+      url: next.url,
+      streamType: next.type,
+      headers: next.headers,
+      quality: next.quality ?? null,
+      sourceTitle: next.title ?? null,
+      subtitles: next.subtitles.length > 0 ? next.subtitles : record.subtitles,
+      tempPath: null,
+      bytesDownloaded: 0,
+      totalBytes: next.sizeBytes ?? null,
+      refreshAttempted: false,
+      status: 'queued',
+    });
+    await removed;
+    if (this.stopping.get(id) === removed) this.stopping.delete(id);
     await this.startInternal(id);
     return true;
   }

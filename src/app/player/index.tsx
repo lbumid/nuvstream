@@ -1,5 +1,4 @@
 import engine from '@engine';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useEvent, useEventListener } from 'expo';
 import * as Brightness from 'expo-brightness';
 import { NavigationBar } from 'expo-navigation-bar';
@@ -11,16 +10,44 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import {
+  AudioLinesIcon,
+  BookmarkIcon,
+  CaptionsIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ExternalLinkIcon,
+  FastForwardIcon,
+  GaugeIcon,
+  type Icon,
+  InfoIcon,
+  LayersIcon,
+  ListVideoIcon,
+  LockIcon,
+  LockOpenIcon,
+  PauseIcon,
+  PlayIcon,
+  RatioIcon,
+  RewindIcon,
+  RotateCcwIcon,
+  RotateCwIcon,
+  SkipForwardIcon,
+  XIcon,
+} from '@/shared/ui/icons';
 import { ActionButton, type Choice, IconButton, SidePanel } from '@/app/player/_components/parts';
 import { EpisodesPanel } from '@/app/player/_components/episodes-panel';
+import { LevelBar, type LevelBarHandle } from '@/app/player/_components/level-bar';
+import { FeedbackPill, NextEpisodeCard, ParentalGuide, SkipButton } from '@/app/player/_components/overlays';
 import { PlayerGestures } from '@/app/player/_components/player-gestures';
+import { SubtitleStylePanel } from '@/app/player/_components/subtitle-style-panel';
 import { SourcesPanel, type SubtitleRow } from '@/app/player/_components/sources-panel';
 import { ErrorScreen, OpeningScreen, PauseScreen } from '@/app/player/_components/screens';
 import { type InfoSection, StreamInfoPanel } from '@/app/player/_components/stream-info-panel';
 import { Timeline } from '@/app/player/_components/timeline';
+import { toast } from '@/shared/ui/toast';
+import { recordErrorReport, sendReportToAiAgent } from '@/shared/services/errorReports/platform';
 import {
   type Drag,
-  HOLD_SPEED,
   RESIZE_LABELS,
   RESIZE_MODES,
   type ResizeMode,
@@ -30,21 +57,25 @@ import {
   nextResizeMode,
   nextSpeed,
   swipeSeconds,
+  volumeStart,
 } from '@/shared/services/player/gestures';
 import { type Chapter, chapterAt } from '@/shared/services/player/chapters';
 import { findNextEpisode, findSourcesToPlay } from '@/shared/services/player/episodes';
 import { loadChapters } from '@/shared/services/player/load-chapters';
 import { fetchParentalWarnings, type ParentalWarning } from '@/shared/services/player/parental-guide';
 import { atEpisode, type EpisodeItem, episodeLine } from '@/shared/services/player/series';
+import { loadSegments } from '@/shared/services/player/load-segments';
 import { loadSubtitleText } from '@/shared/services/player/load-subtitle';
+import { activeSegment, chapterSegments, mergeSegments, nextEpisodeDue, type Segment, skipLabel } from '@/shared/services/player/skip';
+import { usePreferences } from '@/shared/services/player/use-preferences';
 import {
-  advanceToNextSource,
   createPlaybackSession,
   selectSource,
   buildExpoVideoSource,
   formatTime,
   type PlaybackSession,
 } from '@/shared/services/player/playback-session';
+import { LONG_STALL_MS, START_TIMEOUT_MS, addStall, fallbackSession, lowerQualityIndex } from '@/shared/services/player/recovery';
 import { getResumePosition, saveResumePosition } from '@/shared/services/player/resume-store';
 import { takePendingPlaybackSession } from '@/shared/services/player/session-bridge';
 import { findLanguage, languageName, numberRepeats } from '@/shared/services/player/languages';
@@ -52,17 +83,22 @@ import { SubtitleOverlay } from '@/app/player/_components/subtitle-overlay';
 import { type Cue, parseSubtitles } from '@/shared/services/player/subtitles';
 import { saveWatchProgress, tmdbMediaKey } from '@/shared/services/library/watch-progress.repository';
 import { getDatabase, getPluginManager } from '@/shared/services/plugins/platform';
-import type { SubtitleTrack } from '@/shared/services/sources/types';
+import type { SubtitleTrack , StreamSource } from '@/shared/services/sources/types';
 import { P2P_CONSENT } from '@/shared/services/torrent/settings';
 import { torrentStatus } from '@/shared/services/torrent/status';
-import type { StreamSource } from '@/shared/services/sources/types';
 import { useTorrent } from '@/shared/services/torrent/use-torrent';
 
 const HIDE_MS = 3500;
 const LOCK_REVEAL_MS = 2000;
 const PAUSE_SCREEN_MS = 5000;
 const MESSAGE_MS = 900;
-const GUIDE_MS = 6000;
+/** Seconds the next episode card counts down before playing on. */
+const NEXT_COUNTDOWN = 3;
+const STILL_WATCHING_SECONDS = 60;
+const STILL_WATCHING_AFTER = 3;
+const NOTICE_MS = 3000;
+/** A wait this soon after a seek is the seek's, not the network's. */
+const SEEK_GRACE_MS = 4000;
 const RESIZE_KEY = 'player_resize';
 const SUBTITLE_KEY = 'player_subtitle_language';
 const AUDIO_KEY = 'player_audio_language';
@@ -70,7 +106,7 @@ const AUDIO_KEY = 'player_audio_language';
 const SUBTITLES_OFF = 'off';
 
 /** `held` messages stay until the finger lifts. */
-type Message = { text: string; place: 'top' | 'left' | 'right'; color?: string; held?: boolean };
+type Message = { text: string; icon?: Icon; color?: string; held?: boolean; long?: boolean };
 
 export default function PlayerScreen() {
   const insets = useSafeAreaInsets();
@@ -85,15 +121,22 @@ export default function PlayerScreen() {
 
   const [controls, setControls] = useState(true);
   const [locked, setLocked] = useState(false);
-  const [panel, setPanel] = useState<'sources' | 'audio' | 'episodes' | 'chapters' | 'info' | null>(null);
+  const [panel, setPanel] = useState<'sources' | 'audio' | 'episodes' | 'chapters' | 'info' | 'style' | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
   const [scrub, setScrub] = useState<number | null>(null);
   const [remaining, setRemaining] = useState(false);
+  const [preferences, updatePreferences] = usePreferences();
+  const [subtitleDelay, setSubtitleDelay] = useState(0);
+  const [moreActions, setMoreActions] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
   const [resize, setResize] = useState<ResizeMode>('contain');
   const [pip, setPip] = useState(false);
   const [started, setStarted] = useState(false);
   const [pauseScreen, setPauseScreen] = useState(false);
+  const levelBar = useRef<LevelBarHandle>(null);
+  /** The exact levels of the last swipes, null until known. */
+  const levels = useRef<{ brightness: number | null; volume: number | null }>({ brightness: null, volume: null });
+  const volumeSteps = useRef(engine.getMediaVolumeSteps());
   /** Bumped by every touch, to restart the timer that hides the controls. */
   const [activity, setActivity] = useState(0);
 
@@ -149,20 +192,40 @@ export default function PlayerScreen() {
   const position = scrub ?? time.currentTime;
   const loading = statusEvent.status === 'loading' || statusEvent.status === 'idle';
   const failure = torrent.error ?? errorText;
+  /** Set while another source is being looked for, so the error screen stays away. */
+  const [recovering, setRecovering] = useState(false);
+  const playing = session?.sources[session.activeIndex];
+  const mediaTitle = session?.info.title;
 
   useEffect(() => {
     if (statusEvent.status === 'error') {
-      setErrorText(statusEvent.error?.message ?? 'Playback failed for this source.');
+      const msg = statusEvent.error?.message ?? 'Playback failed for this source.';
+      setErrorText(msg);
+      recordErrorReport({
+        category: 'playback_error',
+        error: statusEvent.error ?? msg,
+        context: {
+          screen: 'player',
+          operation: 'video_playback',
+          pluginId: playing?.pluginId,
+          pluginName: playing?.provider,
+          mediaTitle,
+        },
+      });
     } else if (statusEvent.status === 'readyToPlay') {
       setErrorText(null);
       setStarted(true);
     }
-  }, [statusEvent]);
+  }, [mediaTitle, playing?.pluginId, playing?.provider, statusEvent]);
 
   // Landscape without system bars, and the brightness goes back to the phone's own afterwards.
   useEffect(() => {
     void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => undefined);
     NavigationBar.setHidden(true);
+    // Read ahead, so the first brightness swipe can start at once.
+    void Brightness.getBrightnessAsync()
+      .then((level) => (levels.current.brightness ??= level))
+      .catch(() => undefined);
     void getPluginManager().then((m) => {
       const saved = m.store.getSetting(RESIZE_KEY) as ResizeMode | null;
       if (saved && RESIZE_MODES.includes(saved)) setResize(saved);
@@ -189,14 +252,17 @@ export default function PlayerScreen() {
 
   useEffect(() => {
     setPauseScreen(false);
-    if (isPlaying || loading || !started || controls || panel || locked) return;
-    const timer = setTimeout(() => setPauseScreen(true), PAUSE_SCREEN_MS);
+    if (!preferences.pauseScreen || isPlaying || loading || !started || panel || locked || scrub !== null) return;
+    const timer = setTimeout(() => {
+      setControls(false);
+      setPauseScreen(true);
+    }, PAUSE_SCREEN_MS);
     return () => clearTimeout(timer);
-  }, [isPlaying, loading, started, controls, panel, locked]);
+  }, [preferences.pauseScreen, isPlaying, loading, started, panel, locked, scrub, activity]);
 
   useEffect(() => {
     if (!message || message.held) return;
-    const timer = setTimeout(() => setMessage(null), MESSAGE_MS);
+    const timer = setTimeout(() => setMessage(null), message.long ? NOTICE_MS : MESSAGE_MS);
     return () => clearTimeout(timer);
   }, [message]);
 
@@ -225,7 +291,7 @@ export default function PlayerScreen() {
       .catch((err: unknown) => {
         if (!active) return;
         setSubtitleTrack(null);
-        setMessage({ text: `Could not load subtitles: ${err instanceof Error ? err.message : String(err)}`, place: 'top' });
+        setMessage({ text: `Could not load subtitles: ${err instanceof Error ? err.message : String(err)}` });
       });
     return () => {
       active = false;
@@ -284,17 +350,26 @@ export default function PlayerScreen() {
   const [guide, setGuide] = useState(false);
   const guideShownFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!isPlaying || warnings.length === 0 || !imdbId || guideShownFor.current === imdbId) return;
+    if (!preferences.parentalGuide || !isPlaying || warnings.length === 0 || !imdbId || guideShownFor.current === imdbId) return;
     guideShownFor.current = imdbId;
     setGuide(true);
-  }, [isPlaying, warnings, imdbId]);
-  useEffect(() => {
-    if (!guide) return;
-    const timer = setTimeout(() => setGuide(false), GUIDE_MS);
-    return () => clearTimeout(timer);
-  }, [guide]);
+  }, [preferences.parentalGuide, isPlaying, warnings, imdbId]);
 
   const series = session?.info.series;
+  const episodeNumbers = series?.kind === 'tmdb' ? `${series.season}:${series.episode}` : null;
+  const [introDb, setIntroDb] = useState<Segment[]>([]);
+  useEffect(() => {
+    setIntroDb([]);
+    // Without its season and episode, a show's times cannot be told apart.
+    if (!imdbId || (series && !episodeNumbers)) return;
+    const [season, episode] = episodeNumbers?.split(':').map(Number) ?? [];
+    const controller = new AbortController();
+    void loadSegments(imdbId, episodeNumbers ? { season: season!, episode: episode! } : null, controller.signal).then((found) => {
+      if (!controller.signal.aborted) setIntroDb(found);
+    });
+    return () => controller.abort();
+  }, [imdbId, episodeNumbers]);
+  const segments = mergeSegments(introDb, chapterSegments(chapters, duration));
   const [nextEpisode, setNextEpisode] = useState<EpisodeItem | null>(null);
   /** The search for the next episode's sources, while one is running. */
   const nextSearch = useRef<AbortController | null>(null);
@@ -358,7 +433,9 @@ export default function PlayerScreen() {
   };
 
   const touch = () => setActivity((n) => n + 1);
+  const seekedAt = useRef(0);
   const seekTo = (seconds: number) => {
+    seekedAt.current = Date.now();
     player.currentTime = Math.min(duration || seconds, Math.max(0, seconds));
   };
 
@@ -368,21 +445,19 @@ export default function PlayerScreen() {
     const now = Date.now();
     const same = now - skips.current.time < SKIP_RESET_MS && Math.sign(skips.current.total) === Math.sign(seconds);
     skips.current = { total: (same ? skips.current.total : 0) + seconds, time: now };
+    seekedAt.current = Date.now();
     player.seekBy(seconds);
     const total = skips.current.total;
-    setMessage({ text: `${total > 0 ? '+' : '−'}${Math.abs(total)}s`, place: 'top' });
+    setMessage({ text: `${total > 0 ? '+' : '−'}${Math.abs(total)}s`, icon: total > 0 ? FastForwardIcon : RewindIcon });
   };
 
-  const drag = useRef({ level: 0, position: 0, seconds: 0 });
+  const drag = useRef({ level: 0, applied: -1, position: 0, seconds: 0 });
   const onDragStart = (kind: Drag) => {
-    drag.current = { level: 0, position: player.currentTime, seconds: 0 };
-    if (kind === 'volume') drag.current.level = engine.getMediaVolume();
-    if (kind === 'brightness') {
-      drag.current.level = -1;
-      void Brightness.getBrightnessAsync().then((level) => {
-        drag.current.level = level;
-      });
+    drag.current = { level: 0, applied: -1, position: player.currentTime, seconds: 0 };
+    if (kind === 'volume') {
+      drag.current.level = volumeStart(engine.getMediaVolume(), levels.current.volume, volumeSteps.current);
     }
+    if (kind === 'brightness') drag.current.level = levels.current.brightness ?? 0.5;
   };
   const onDrag = (kind: Drag, dx: number, dy: number, width: number, height: number) => {
     if (kind === 'seek') {
@@ -391,44 +466,48 @@ export default function PlayerScreen() {
       drag.current.seconds = seconds;
       setMessage({
         text: `${formatTime(drag.current.position + seconds)}  ${seconds >= 0 ? '+' : '−'}${Math.abs(seconds)}s`,
-        place: 'top',
+        icon: seconds >= 0 ? FastForwardIcon : RewindIcon,
         color: seconds >= 0 ? '#4ade80' : '#fb923c',
         held: true,
       });
       return;
     }
-    if (drag.current.level < 0) return;
     const level = draggedLevel(drag.current.level, dy, height);
+    levels.current[kind] = level;
+    levelBar.current?.show(kind, level);
+    // The bar follows the finger; the phone is only told when its own step changes.
+    const step = Math.round(level * (kind === 'volume' ? volumeSteps.current : 255));
+    if (step === drag.current.applied) return;
+    drag.current.applied = step;
     if (kind === 'volume') engine.setMediaVolume(level);
-    else void Brightness.setBrightnessAsync(level);
-    setMessage({
-      text: `${kind === 'volume' ? 'Volume' : 'Brightness'} ${Math.round(level * 100)}`,
-      place: kind === 'volume' ? 'right' : 'left',
-      held: true,
-    });
+    else void Brightness.setBrightnessAsync(level).catch(() => undefined);
   };
   const onDragEnd = (kind: Drag) => {
+    if (kind !== 'seek') {
+      levelBar.current?.release();
+      return;
+    }
     setMessage((shown) => shown && { ...shown, held: false });
-    if (kind === 'seek' && drag.current.seconds !== 0) seekTo(drag.current.position + drag.current.seconds);
+    if (drag.current.seconds !== 0) seekTo(drag.current.position + drag.current.seconds);
   };
 
   const onHold = (active: boolean) => {
-    player.playbackRate = active ? HOLD_SPEED : speed;
-    setMessage(active ? { text: `${HOLD_SPEED}x`, place: 'top', held: true } : null);
+    player.playbackRate = active ? preferences.holdSpeed : speed;
+    setMessage(active ? { text: `${preferences.holdSpeed}x`, icon: GaugeIcon, held: true } : null);
   };
 
   const cycleSpeed = () => {
     const next = nextSpeed(speed);
     setSpeed(next);
     player.playbackRate = next;
-    setMessage({ text: `Speed ${next}x`, place: 'top' });
+    setMessage({ text: `Speed ${next}x`, icon: GaugeIcon });
     touch();
   };
 
   const cycleResize = () => {
     const next = nextResizeMode(resize);
     setResize(next);
-    setMessage({ text: RESIZE_LABELS[next], place: 'top' });
+    setMessage({ text: RESIZE_LABELS[next], icon: RatioIcon });
     void getPluginManager().then((m) => m.store.setSetting(RESIZE_KEY, next));
     touch();
   };
@@ -438,18 +517,98 @@ export default function PlayerScreen() {
     setErrorText(null);
     setStarted(false);
     setSubtitleTrack(null);
+    setSubtitleDelay(0);
     autoSelected.current = { subtitle: false, audio: false };
     resumeAt.current = next.positionSeconds;
+    lastPosition.current = next.positionSeconds;
+    stalls.current = [];
     setSession(next);
   };
-  const currentPosition = () => (player.currentTime > 0 ? player.currentTime : (session?.positionSeconds ?? 0));
+  // A player that has failed may report 0, so the last position seen is kept.
+  const lastPosition = useRef(session?.positionSeconds ?? 0);
+  if (started && !failure && time.currentTime > 0) lastPosition.current = time.currentTime;
+  const currentPosition = () => (player.currentTime > 0 ? player.currentTime : lastPosition.current);
+  const describe = (source: StreamSource) =>
+    [source.provider, source.quality ? `${source.quality}p` : null].filter(Boolean).join(' · ');
 
   const handleNextSource = () => {
     if (!session) return;
-    const next = advanceToNextSource(session, currentPosition(), Boolean(failure));
+    const next = fallbackSession(session, currentPosition());
     if (next) switchTo(next);
-    else setMessage({ text: 'No other source left', place: 'top' });
+    else setMessage({ text: 'No other source left' });
   };
+
+  /** Titles whose providers have already been asked again. */
+  const searchedAgain = useRef(new Set<string>());
+  const recovery = useRef<AbortController | null>(null);
+  /** Moves to another source unasked, searching the providers again once the known ones run out. */
+  const recover = async () => {
+    if (!session) return;
+    const move = (from: PlaybackSession) => {
+      const next = fallbackSession(from, currentPosition());
+      if (!next) return false;
+      switchTo(next);
+      setMessage({ text: `Source failed. Trying ${describe(next.sources[next.activeIndex]!)}`, long: true });
+      return true;
+    };
+    if (move(session)) return;
+    const ref = session.info.ref;
+    if (!ref || searchedAgain.current.has(session.resumeKey)) return;
+    searchedAgain.current.add(session.resumeKey);
+    const controller = new AbortController();
+    recovery.current = controller;
+    setRecovering(true);
+    setMessage({ text: 'Source failed. Searching other providers…', held: true });
+    const found = await findSourcesToPlay(ref, '', controller.signal).catch(() => []);
+    if (controller.signal.aborted) return;
+    setRecovering(false);
+    setMessage(null);
+    const known = new Set(session.sources.map((source) => source.url));
+    move({ ...session, sources: [...session.sources, ...found.filter((source) => !known.has(source.url))] });
+  };
+  const recoverRef = useRef(recover);
+  recoverRef.current = recover;
+  useEffect(() => {
+    if (failure !== null) void recoverRef.current();
+  }, [failure]);
+  // Once something else is picked, or the player closes, a search still running no longer matters.
+  useEffect(
+    () => () => {
+      recovery.current?.abort();
+      setRecovering(false);
+    },
+    [session?.resumeKey, session?.activeIndex],
+  );
+
+  // A link that never starts gives no error. Torrents report their own progress and failures.
+  const waitingToStart = !started && failure === null && !torrent.isTorrent;
+  useEffect(() => {
+    if (!waitingToStart) return;
+    const timer = setTimeout(() => setErrorText('This source did not start.'), START_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [waitingToStart, session?.resumeKey, session?.activeIndex]);
+
+  /** Times of recent waits for the network. */
+  const stalls = useRef<number[]>([]);
+  const dropQuality = () => {
+    if (!session) return;
+    stalls.current = [];
+    const index = lowerQualityIndex(session);
+    if (index === null) return;
+    const next = selectSource(session, index, currentPosition());
+    switchTo(next);
+    setMessage({ text: `Slow network. Switched to ${describe(next.sources[index]!)}`, long: true });
+  };
+  const dropRef = useRef(dropQuality);
+  dropRef.current = dropQuality;
+  const stalled = started && failure === null && statusEvent.status === 'loading' && !torrent.isTorrent && !panel;
+  useEffect(() => {
+    if (!stalled || Date.now() - seekedAt.current < SEEK_GRACE_MS) return;
+    const counted = addStall(stalls.current, Date.now());
+    stalls.current = counted.stalls;
+    const timer = setTimeout(() => dropRef.current(), counted.tooMany ? 0 : LONG_STALL_MS);
+    return () => clearTimeout(timer);
+  }, [stalled]);
 
   const playEpisode = async (item: EpisodeItem, sources: StreamSource[], index: number) => {
     if (!session?.info.series) return;
@@ -457,6 +616,7 @@ export default function PlayerScreen() {
     const { store } = await getPluginManager();
     const info = {
       ...session.info,
+      ref: item.ref,
       series: atEpisode(session.info.series, item),
       episodeLine: episodeLine(item),
       description: item.description || session.info.description,
@@ -469,25 +629,107 @@ export default function PlayerScreen() {
 
   const playNext = async () => {
     if (!nextEpisode || !activeSource) return;
-    if (nextSearch.current) {
-      cancelNext();
-      setMessage(null);
-      return;
-    }
+    if (nextSearch.current) return;
     const controller = new AbortController();
     nextSearch.current = controller;
     setFindingNext(true);
-    setMessage({ text: `Finding ${episodeLine(nextEpisode)}…`, place: 'top', held: true });
     const sources = await findSourcesToPlay(nextEpisode.ref, activeSource.provider, controller.signal);
     // Cancelled, or something else was picked in the meantime.
     if (nextSearch.current !== controller) return;
     cancelNext();
     if (sources.length === 0) {
-      setMessage({ text: 'No sources found for the next episode', place: 'top' });
+      setCountdown(null);
+      setMessage({ text: 'No sources found for the next episode' });
       return;
     }
     setMessage(null);
     await playEpisode(nextEpisode, sources, 0);
+  };
+
+  /** Set once the card has been swiped away, for the episode playing. */
+  const [nextDismissed, setNextDismissed] = useState(false);
+  /** Seconds until the card acts on its own. */
+  const [countdown, setCountdown] = useState<number | null>(null);
+  /** Episodes that started on their own, since the viewer last chose one. */
+  const autoPlayed = useRef(0);
+  const [ended, setEnded] = useState(false);
+  useEventListener(player, 'playToEnd', () => setEnded(true));
+  const resumeKey = session?.resumeKey;
+  useEffect(() => {
+    setNextDismissed(false);
+    setCountdown(null);
+    setEnded(false);
+  }, [resumeKey]);
+
+  const nextDue =
+    started && nextEpisode !== null && !nextDismissed && (ended || nextEpisodeDue(time.currentTime, duration, segments));
+  const stillWatching = preferences.stillWatching && preferences.autoPlayNext && autoPlayed.current >= STILL_WATCHING_AFTER;
+  useEffect(() => {
+    if (!nextDue || !preferences.autoPlayNext) {
+      setCountdown(null);
+      return;
+    }
+    if (stillWatching) player.pause();
+    setCountdown(stillWatching ? STILL_WATCHING_SECONDS : NEXT_COUNTDOWN);
+  }, [nextDue, preferences.autoPlayNext, stillWatching, player]);
+  useEffect(() => {
+    if (countdown === null || findingNext || panel) return;
+    // A paused video waits, except for the question, which pauses it itself.
+    if (!stillWatching && !isPlaying && !ended) return;
+    const timer = setTimeout(() => {
+      if (countdown > 1) return setCountdown(countdown - 1);
+      setCountdown(null);
+      if (stillWatching) return close();
+      autoPlayed.current += 1;
+      void playNext();
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [countdown, findingNext, panel, isPlaying, ended, stillWatching]);
+
+  // Pressing play while being asked answers the question.
+  const asking = stillWatching && nextDue;
+  const pausedToAsk = useRef(false);
+  useEffect(() => {
+    if (!asking) pausedToAsk.current = false;
+    else if (!isPlaying) pausedToAsk.current = true;
+    else if (pausedToAsk.current) {
+      autoPlayed.current = 0;
+      setCountdown(null);
+      setNextDismissed(true);
+    }
+  }, [asking, isPlaying]);
+
+  const chooseNext = () => {
+    autoPlayed.current = 0;
+    setCountdown(null);
+    void playNext();
+  };
+  const dismissNext = () => {
+    cancelNext();
+    setCountdown(null);
+    if (stillWatching) close();
+    else setNextDismissed(true);
+  };
+
+  // The skip button, or the skip itself.
+  const [skipDismissed, setSkipDismissed] = useState<string | null>(null);
+  const segment = started ? activeSegment(segments, time.currentTime) : null;
+  const segmentKey = segment ? `${resumeKey}:${segment.type}` : null;
+  const autoSkipped = useRef(new Set<string>());
+  useEffect(() => {
+    // Once each, so seeking back into it can be watched.
+    if (!preferences.autoSkip || !segment || !segmentKey || autoSkipped.current.has(segmentKey)) return;
+    autoSkipped.current.add(segmentKey);
+    seekTo(segment.end);
+    setMessage({ text: skipLabel(segment, duration).replace('Skip', 'Skipped'), icon: SkipForwardIcon });
+  }, [preferences.autoSkip, segmentKey]);
+
+  const openExternally = () => {
+    if (!playable) return;
+    player.pause();
+    void engine
+      .openExternalPlayer(playable.url, session?.info.title ?? '', playable.headers)
+      .catch(() => toast('No other video player is installed'));
   };
 
   const wasPlaying = useRef(false);
@@ -621,7 +863,7 @@ export default function PlayerScreen() {
     ];
   };
 
-  const overlayOpen = torrent.needsConsent || failure !== null;
+  const overlayOpen = torrent.needsConsent || (failure !== null && !recovering);
   const waitingText = torrent.isTorrent
     ? torrentStatus(torrent.stats, {
         hideStats: torrent.hideStats,
@@ -636,6 +878,29 @@ export default function PlayerScreen() {
     session.sources.length > 1 ? `${session.activeIndex + 1}/${session.sources.length}` : null,
   ].filter((badge) => badge !== null);
   const timeText = remaining && duration ? `−${formatTime(duration - position)}` : formatTime(position);
+  const actions: ({ icon: Icon; label: string; onPress(): void } | null)[] = [
+    { icon: LayersIcon, label: 'Sources', onPress: () => openPanel('sources') },
+    { icon: AudioLinesIcon, label: 'Audio', onPress: () => openPanel('audio') },
+    session.info.series ? { icon: ListVideoIcon, label: 'Episodes', onPress: () => openPanel('episodes') } : null,
+    nextEpisode
+      ? { icon: SkipForwardIcon, label: findingNext ? 'Cancel' : 'Next episode', onPress: findingNext ? cancelNext : chooseNext }
+      : null,
+    { icon: GaugeIcon, label: `${speed}x`, onPress: cycleSpeed },
+    { icon: CaptionsIcon, label: 'Subtitle style', onPress: () => openPanel('style') },
+    chapters.length > 0 ? { icon: BookmarkIcon, label: 'Chapters', onPress: () => openPanel('chapters') } : null,
+    { icon: RatioIcon, label: RESIZE_LABELS[resize], onPress: cycleResize },
+    { icon: InfoIcon, label: 'Stream info', onPress: () => openPanel('info') },
+    // Only web addresses can be handed to another app.
+    playable && /^https?:/.test(playable.url) && !torrent.isTorrent
+      ? { icon: ExternalLinkIcon, label: 'External player', onPress: openExternally }
+      : null,
+  ];
+  const shownActions = actions.filter((action) => action !== null);
+  const controlsUp = controls && !locked && started;
+  /** Keeps the skip button and next episode card above the controls when those are up. */
+  const overlayBottom = controlsUp ? 132 : 32;
+  const overlaysAllowed = !panel && !locked && (!pauseScreen || asking) && failure === null && !torrent.needsConsent;
+  const chapterTitle = chapterNow >= 0 ? chapters[chapterNow]?.title : null;
 
   return (
     <View className="flex-1 bg-black">
@@ -650,12 +915,15 @@ export default function PlayerScreen() {
         onPictureInPictureStart={() => setPip(true)}
         onPictureInPictureStop={() => setPip(false)}
       />
-      {cues.length > 0 ? <SubtitleOverlay player={player} cues={cues} raised={controls && !locked && !pip} /> : null}
+      {cues.length > 0 ? (
+        <SubtitleOverlay player={player} cues={cues} raised={controls && !locked && !pip} style={preferences} delay={subtitleDelay} />
+      ) : null}
 
       {pip ? null : (
         <>
           <PlayerGestures
             locked={locked}
+            enabled={preferences.gestures}
             onTap={() => {
               setControls((shown) => !shown);
               touch();
@@ -688,22 +956,23 @@ export default function PlayerScreen() {
               />
 
               <View className="absolute top-2 flex-row" style={{ right: 16 + insets.right }}>
-                <IconButton icon="info-outline" label="Stream info" onPress={() => openPanel('info')} />
                 <IconButton
-                  icon="lock-outline"
+                  icon={LockOpenIcon}
                   label="Lock controls"
                   onPress={() => {
                     setLocked(true);
                     setPanel(null);
                   }}
                 />
-                <IconButton icon="close" label="Close player" onPress={close} />
+                <IconButton icon={XIcon} label="Close player" onPress={close} />
               </View>
 
               <View pointerEvents="box-none" style={StyleSheet.absoluteFill} className="flex-row items-center justify-center gap-14">
-                <IconButton icon="replay-10" label="Back 10 seconds" size={40} onPress={() => skip(-SKIP_SECONDS)} />
+                <IconButton icon={RotateCcwIcon} label="Back 10 seconds" onPress={() => skip(-SKIP_SECONDS)}>
+                  <SkipGlyph icon={RotateCcwIcon} />
+                </IconButton>
                 <IconButton
-                  icon={isPlaying ? 'pause' : 'play-arrow'}
+                  icon={isPlaying ? PauseIcon : PlayIcon}
                   label={isPlaying ? 'Pause' : 'Play'}
                   onPress={() => {
                     if (isPlaying) player.pause();
@@ -714,10 +983,12 @@ export default function PlayerScreen() {
                   {loading ? (
                     <ActivityIndicator size="large" color="#ffffff" />
                   ) : (
-                    <MaterialIcons name={isPlaying ? 'pause' : 'play-arrow'} size={56} color="#ffffff" />
+                    isPlaying ? <PauseIcon size={48} color="#ffffff" fill="#ffffff" /> : <PlayIcon size={48} color="#ffffff" fill="#ffffff" />
                   )}
                 </IconButton>
-                <IconButton icon="forward-10" label="Forward 10 seconds" size={40} onPress={() => skip(SKIP_SECONDS)} />
+                <IconButton icon={RotateCwIcon} label="Forward 10 seconds" onPress={() => skip(SKIP_SECONDS)}>
+                  <SkipGlyph icon={RotateCwIcon} />
+                </IconButton>
               </View>
 
               <View
@@ -729,9 +1000,9 @@ export default function PlayerScreen() {
                   <Text className="font-t3-bold text-xl text-white" numberOfLines={1}>
                     {session.info.title}
                   </Text>
-                  {session.info.episodeLine ? (
+                  {session.info.episodeLine || session.info.year ? (
                     <Text className="font-t3-medium text-sm text-white/80" numberOfLines={1}>
-                      {session.info.episodeLine}
+                      {session.info.episodeLine ?? session.info.year}
                     </Text>
                   ) : null}
                   <View className="flex-row flex-wrap gap-1.5">
@@ -741,11 +1012,13 @@ export default function PlayerScreen() {
                       </Text>
                     ))}
                   </View>
+                  {chapterTitle ? <Text className="font-t3-medium text-xs text-white/70">{chapterTitle}</Text> : null}
                 </View>
                 <Timeline
                   position={position}
                   buffered={time.bufferedPosition}
                   duration={duration}
+                  marks={chapters.map((chapter) => chapter.start)}
                   onScrub={setScrub}
                   onScrubEnd={(seconds) => {
                     setScrub(null);
@@ -754,15 +1027,20 @@ export default function PlayerScreen() {
                   }}
                 />
                 <View className="flex-row flex-wrap items-center">
-                  <ActionButton icon="layers" label="Sources" onPress={() => openPanel('sources')} />
-                  <ActionButton icon="audiotrack" label="Audio" onPress={() => openPanel('audio')} />
-                  {session.info.series ? <ActionButton icon="video-library" label="Episodes" onPress={() => openPanel('episodes')} /> : null}
-                  {nextEpisode ? (
-                    <ActionButton icon="skip-next" label={findingNext ? 'Cancel' : 'Next episode'} onPress={() => void playNext()} />
+                  {(moreActions ? shownActions : shownActions.slice(0, 5)).map((action) => (
+                    <ActionButton key={action.label} icon={action.icon} label={action.label} onPress={action.onPress} />
+                  ))}
+                  {shownActions.length > 5 ? (
+                    <IconButton
+                      icon={moreActions ? ChevronLeftIcon : ChevronRightIcon}
+                      label={moreActions ? 'Fewer actions' : 'More actions'}
+                      size={20}
+                      onPress={() => {
+                        setMoreActions((more) => !more);
+                        touch();
+                      }}
+                    />
                   ) : null}
-                  {chapters.length > 0 ? <ActionButton icon="bookmarks" label="Chapters" onPress={() => openPanel('chapters')} /> : null}
-                  <ActionButton icon="speed" label={`${speed}x`} onPress={cycleSpeed} />
-                  <ActionButton icon="aspect-ratio" label={RESIZE_LABELS[resize]} onPress={cycleResize} />
                   <View className="flex-1" />
                   <Pressable onPress={() => setRemaining((value) => !value)} accessibilityRole="button" className="px-2 py-2">
                     <Text className="font-t3-medium text-xs text-white">{`${timeText} / ${formatTime(duration)}`}</Text>
@@ -775,7 +1053,7 @@ export default function PlayerScreen() {
           {controls && locked ? (
             <View pointerEvents="box-none" style={StyleSheet.absoluteFill} className="items-center justify-center">
               <IconButton
-                icon="lock"
+                icon={LockIcon}
                 label="Unlock"
                 size={40}
                 onPress={() => {
@@ -792,43 +1070,70 @@ export default function PlayerScreen() {
             </View>
           ) : null}
 
-          {guide && !panel && !locked && !pip ? (
-            <View pointerEvents="none" className="absolute left-8 top-6 gap-0.5 rounded-lg border-l-2 border-white bg-black/70 px-3 py-2">
-              {warnings.map((warning) => (
-                <Text key={warning.label} className="font-t3-medium text-xs text-white">
-                  {warning.label}
-                  <Text className="text-white/60">{` · ${warning.severity}`}</Text>
-                </Text>
-              ))}
-            </View>
+          {guide && !panel && !locked ? <ParentalGuide warnings={warnings} onDone={() => setGuide(false)} /> : null}
+
+          {preferences.skipButton && !preferences.autoSkip && overlaysAllowed && segment && (controlsUp || skipDismissed !== segmentKey) ? (
+            <SkipButton
+              key={segmentKey}
+              label={skipLabel(segment, duration)}
+              left={24 + insets.left}
+              bottom={overlayBottom}
+              countdown={!controlsUp}
+              onSkip={() => seekTo(segment.end)}
+              onDismiss={() => setSkipDismissed(segmentKey)}
+            />
           ) : null}
+
+          {nextEpisode && nextDue && overlaysAllowed ? (
+            <NextEpisodeCard
+              title={`${episodeLine(nextEpisode)}`}
+              imageUrl={nextEpisode.imageUrl}
+              status={
+                findingNext
+                  ? 'Finding a source…'
+                  : countdown === null
+                    ? null
+                    : stillWatching
+                      ? `Closing in ${countdown}s`
+                      : `Playing in ${countdown}s`
+              }
+              stillWatching={stillWatching}
+              right={24 + insets.right}
+              bottom={overlayBottom}
+              onPlay={chooseNext}
+              onDismiss={dismissNext}
+            />
+          ) : null}
+
+          <LevelBar ref={levelBar} left={insets.left} right={insets.right} />
 
           {message ? (
-            <View
-              pointerEvents="none"
-              style={StyleSheet.absoluteFill}
-              className={
-                message.place === 'top' ? 'items-center pt-6' : message.place === 'left' ? 'items-start justify-center pl-10' : 'items-end justify-center pr-10'
-              }
-            >
-              <Text className="rounded-full bg-black/70 px-4 py-2 font-t3-bold text-sm text-white" style={message.color ? { color: message.color } : undefined}>
-                {message.text}
-              </Text>
+            <View pointerEvents="none" style={StyleSheet.absoluteFill} className="items-center pt-6">
+              <FeedbackPill icon={message.icon} text={message.text} color={message.color} />
             </View>
           ) : null}
 
-          {pauseScreen ? (
+          {pauseScreen && !asking ? (
             <PauseScreen
               info={session.info}
               provider={activeSource.provider}
               onPress={() => {
                 setPauseScreen(false);
                 setControls(true);
+                touch();
               }}
             />
           ) : null}
 
-          {!started && !overlayOpen ? (
+          {!started && !overlayOpen && !preferences.loadingScreen ? (
+            <View style={StyleSheet.absoluteFill} className="items-center justify-center bg-black">
+              <ActivityIndicator size="large" color="#ffffff" />
+              <View className="absolute right-6 top-4">
+                <IconButton icon={XIcon} label="Close player" onPress={close} />
+              </View>
+            </View>
+          ) : null}
+          {!started && !overlayOpen && preferences.loadingScreen ? (
             <OpeningScreen
               info={session.info}
               status={torrent.isTorrent ? waitingText : playable ? 'Buffering…' : 'Starting stream…'}
@@ -848,18 +1153,51 @@ export default function PlayerScreen() {
             />
           ) : null}
           {panel === 'episodes' && session.info.series ? (
-            <EpisodesPanel series={session.info.series} onPlay={(item, sources, index) => void playEpisode(item, sources, index)} onClose={closePanel} />
+            <EpisodesPanel series={session.info.series} onPlay={(item, sources, index) => {
+              autoPlayed.current = 0;
+              void playEpisode(item, sources, index);
+            }} onClose={closePanel} />
           ) : null}
           {panel === 'chapters' ? (
             <SidePanel title="Chapters" choices={chapterChoices} empty="No chapters." onClose={closePanel} />
+          ) : null}
+          {panel === 'style' ? (
+            <SubtitleStylePanel
+              preferences={preferences}
+              onChange={updatePreferences}
+              delay={subtitleDelay}
+              onDelay={setSubtitleDelay}
+              onClose={closePanel}
+            />
           ) : null}
           {panel === 'info' ? <StreamInfoPanel sections={infoSections()} onClose={closePanel} /> : null}
           {panel === 'audio' ? (
             <SidePanel title="Audio" choices={audioChoices} empty="This video has one audio track." onClose={closePanel} />
           ) : null}
 
-          {failure !== null ? (
-            <ErrorScreen message={failure} onBack={close} onNext={session.sources.length > 1 ? handleNextSource : null} />
+          {failure !== null && !recovering ? (
+            <ErrorScreen
+              message={failure}
+              onBack={close}
+              onNext={fallbackSession(session, 0) ? handleNextSource : null}
+              onReport={() => {
+                const report = recordErrorReport({
+                  category: 'playback_error',
+                  error: failure,
+                  context: {
+                    screen: 'player',
+                    operation: 'playback_error_screen',
+                    pluginId: playing?.pluginId,
+                    pluginName: playing?.provider,
+                    mediaTitle,
+                  },
+                });
+                void sendReportToAiAgent(report).then((res) => {
+                  if (res.ok && res.method === 'webhook') toast('Sent to AI agent');
+                  else if (!res.ok && res.error !== 'Share dismissed') toast(res.error);
+                });
+              }}
+            />
           ) : null}
 
           {torrent.needsConsent ? (
@@ -878,6 +1216,16 @@ export default function PlayerScreen() {
           ) : null}
         </>
       )}
+    </View>
+  );
+}
+
+/** A circular arrow with the number of seconds it skips. */
+function SkipGlyph({ icon: Arrow }: { icon: Icon }) {
+  return (
+    <View className="items-center justify-center">
+      <Arrow size={40} color="#ffffff" strokeWidth={1.75} />
+      <Text className="absolute font-t3-bold text-[11px] text-white">{SKIP_SECONDS}</Text>
     </View>
   );
 }

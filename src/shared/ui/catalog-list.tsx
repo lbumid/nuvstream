@@ -10,7 +10,7 @@ import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import type { ViewMode } from './filter-sort-bar';
 import { MediaCard } from './media-card';
 import { PosterCard } from './poster-card';
-import { useColors } from './theme';
+import { useColors } from '@/shared/theme/index';
 
 const GAP = 12;
 

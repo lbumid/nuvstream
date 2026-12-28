@@ -1,5 +1,7 @@
 import { ScrollView, View } from 'react-native';
 
+import { UpdateCard } from '@/shared/ui/app-update';
+
 import { ContinueWatchingSection } from './_components/continue-watching-section';
 import { HomeHeroSection } from './_components/home-hero-section';
 import { HomeRowSection } from './_components/home-row-section';
@@ -10,6 +12,9 @@ export default function HomeScreen() {
     <View className="flex-1 bg-screen">
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
         <HomeHeroSection />
+        <View className="px-4 pt-3">
+          <UpdateCard />
+        </View>
         <ContinueWatchingSection />
         <SavedListsSection />
         <HomeRowSection title="Trending" section="trending" mediaType="movie" />

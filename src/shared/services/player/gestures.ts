@@ -8,8 +8,8 @@ export const SKIP_RESET_MS = 800;
 export const SKIP_SECONDS = 10;
 /** Swipes starting this close to a side belong to the system back gesture. */
 const BACK_EDGE = 24;
-const EDGE_Y = 72;
-const VERTICAL_RANGE = 0.65;
+/** Swipes from the very top or bottom open Android's own panels. */
+const EDGE_Y = 32;
 
 export type Drag = 'seek' | 'brightness' | 'volume';
 export type Zone = 'back' | 'center' | 'forward';
@@ -26,7 +26,7 @@ export function classifyDrag(
   width: number,
   height: number,
 ): Drag | null {
-  if (Math.abs(dy) > Math.max(SLOP * 3, height * 0.06) && Math.abs(dy) > Math.abs(dx) * 1.2) {
+  if (Math.abs(dy) > SLOP && Math.abs(dy) > Math.abs(dx) * 1.2) {
     const edge = Math.min(EDGE_Y, height * 0.25);
     if (y < edge || y > height - edge) return null;
     const zone = tapZone(x, width);
@@ -46,13 +46,20 @@ export function swipeSeconds(dx: number, width: number, duration: number, positi
   return Math.round(Math.min(duration - position, Math.max(-position, wanted)));
 }
 
-/** Brightness or volume (0 to 1) after dragging `dy` down from where it started. */
+const LEVEL_TRAVEL = 0.75;
+
+/** Brightness or volume (0 to 1) after dragging `dy` down. Three quarters of the height covers all of it. */
 export const draggedLevel = (start: number, dy: number, height: number) =>
-  Math.min(1, Math.max(0, start - (dy / height) * VERTICAL_RANGE));
+  Math.min(1, Math.max(0, start - dy / (height * LEVEL_TRAVEL)));
+
+/**
+ * Where a volume swipe starts. The phone only has a few steps, so the exact level of the last swipe
+ * is kept unless the volume was changed by other means since.
+ */
+export const volumeStart = (actual: number, last: number | null, steps: number) =>
+  last !== null && Math.round(last * steps) === Math.round(actual * steps) ? last : actual;
 
 export const SPEEDS = [1, 1.25, 1.5, 2] as const;
-export const HOLD_SPEED = 2;
-
 export const nextSpeed = (speed: number) => SPEEDS[(SPEEDS.indexOf(speed as 1) + 1) % SPEEDS.length]!;
 
 export const RESIZE_MODES = ['contain', 'fill', 'cover'] as const;

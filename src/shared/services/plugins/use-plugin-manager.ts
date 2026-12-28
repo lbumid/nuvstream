@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { recordErrorReport } from '@/shared/services/errorReports/platform';
 import { getPluginManager } from './platform';
 import type {
   CatalogPlugin,
@@ -68,6 +69,11 @@ export function usePluginManager() {
         await reload();
         if (resultMessage) setMessage(resultMessage);
       } catch (err) {
+        recordErrorReport({
+          category: 'plugin_error',
+          error: err,
+          context: { operation: 'pluginManagerAction' },
+        });
         setError(err instanceof Error ? err.message : String(err));
         await reload().catch(() => undefined);
       } finally {

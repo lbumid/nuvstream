@@ -8,6 +8,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import { loadSubtitleText } from '@/shared/services/player/load-subtitle';
 import { migrateDatabase } from '@/shared/services/plugins/database';
 import { getPluginManager } from '@/shared/services/plugins/platform';
+import { recordErrorReport } from '@/shared/services/errorReports/platform';
 import { schema } from '@/shared/services/plugins/schema';
 import { createSourceResolverRuntime } from '@/shared/services/sources/platform';
 import { resolveSources } from '@/shared/services/sources/source-resolver';
@@ -16,7 +17,9 @@ import { DownloadManager } from './download-manager';
 import { DownloadStore } from './download-store';
 import { type ExportPlan, planDashExport, planHlsExport } from './export-plan';
 import { createNotificationTracker } from './notifications';
+import { createSpeedTracker } from './progress';
 import { pickRefreshedSource } from './refresh-source';
+import { findDownloadSource } from './season-download';
 import { type SegmentedIo, createSegmentedTask } from './segmented/segmented-task';
 import type { DownloadExecutor, DownloadRecord, DownloadTaskHandle } from './types';
 
@@ -268,6 +271,25 @@ async function refreshSource(record: DownloadRecord): Promise<StreamSource | nul
   return pickRefreshedSource(record, sources);
 }
 
+async function findAlternative(record: DownloadRecord, triedProviders: string[]): Promise<StreamSource | null> {
+  const ref = record.mediaRef;
+  if (!ref) return null;
+  const plugins = (await getPluginManager()).listInstalledPlugins();
+  const runtime = await createSourceResolverRuntime();
+  return findDownloadSource(
+    (onSource, signal) =>
+      resolveSources(ref, {
+        plugins,
+        runtime,
+        signal,
+        onEvent: (event) => {
+          if (event.kind === 'source' && !triedProviders.includes(event.source.provider)) onSource(event.source);
+        },
+      }),
+    { signal: new AbortController().signal, maxHeight: record.quality ?? undefined },
+  );
+}
+
 let keepAliveTitle: string | null = null;
 
 /** Keeps Android from stopping the app while downloads run with the screen off (DL-3). */
@@ -281,11 +303,16 @@ function updateKeepAlive(records: DownloadRecord[]): void {
   void (title ? engine.startDownloadService(title) : engine.stopDownloadService()).catch(() => undefined);
 }
 
+const speeds = createSpeedTracker();
+
+/** Bytes per second of a running download, or null when unknown. */
+export const getDownloadSpeed = (id: string) => speeds.speed(id, Date.now());
+
 const trackNotifications = createNotificationTracker();
 
 function updateNotifications(records: DownloadRecord[]): void {
   if (Platform.OS !== 'android') return;
-  const { show, dismiss } = trackNotifications(records, Date.now());
+  const { show, dismiss } = trackNotifications(records, Date.now(), getDownloadSpeed);
   for (const n of show) engine.showDownloadNotification(n.id, n.title, n.text, n.progress, n.state);
   for (const id of dismiss) engine.dismissDownloadNotification(id);
 }
@@ -313,12 +340,32 @@ export async function getDownloadManager(): Promise<DownloadManager> {
     const db = drizzle(sqlite, { schema });
     migrateDatabase(db);
     const store = new DownloadStore(db);
+    const reportedFailedIds = new Set<string>();
     singleton = new DownloadManager({
       store,
       executor: createExpoDownloadExecutor(),
       maxActive: 2,
       refreshSource,
+      findAlternative,
       onChange(records) {
+        for (const record of records) {
+          if (record.status === 'failed' && !reportedFailedIds.has(record.id)) {
+            reportedFailedIds.add(record.id);
+            recordErrorReport({
+              category: 'download_error',
+              error: record.error ?? 'Download failed',
+              context: {
+                operation: 'download',
+                pluginId: record.pluginId,
+                mediaTitle: record.title,
+                extra: { streamType: record.streamType },
+              },
+            });
+          } else if (record.status !== 'failed') {
+            reportedFailedIds.delete(record.id);
+          }
+        }
+        speeds.update(records, Date.now());
         updateKeepAlive(records);
         updateNotifications(records);
         listeners.forEach((cb) => cb(records));

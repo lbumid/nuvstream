@@ -1,4 +1,3 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router } from 'expo-router';
 import { Alert, type AlertButton, Pressable, Text } from 'react-native';
 
@@ -6,8 +5,20 @@ import { routes } from '@/shared/navigation/routes';
 import { percent } from '@/shared/services/downloads/library';
 import { getDownloadManager } from '@/shared/services/downloads/platform';
 import type { DownloadRecord, DownloadStatus } from '@/shared/services/downloads/types';
-import { useColors } from '@/shared/ui/theme';
+import { useColors } from '@/shared/theme/index';
 
+import {
+  ArrowDownIcon,
+  CircleAlertIcon,
+  CircleCheckIcon,
+  CirclePauseIcon,
+  ClockIcon,
+  DownloadIcon,
+  type Icon,
+  LoaderIcon,
+  PauseIcon,
+} from '@/shared/ui/icons';
+import { ProgressRing } from '@/shared/ui/download-progress';
 import { toast } from '@/shared/ui/toast';
 
 type Props = {
@@ -18,13 +29,13 @@ type Props = {
   wide?: boolean;
 };
 
-const ICONS: Record<DownloadStatus, keyof typeof MaterialIcons.glyphMap> = {
-  queued: 'schedule',
-  downloading: 'downloading',
-  paused: 'pause-circle-outline',
-  completed: 'download-done',
-  failed: 'error-outline',
-  canceled: 'error-outline',
+const ICONS: Record<DownloadStatus, Icon> = {
+  queued: ClockIcon,
+  downloading: LoaderIcon,
+  paused: CirclePauseIcon,
+  completed: CircleCheckIcon,
+  failed: CircleAlertIcon,
+  canceled: CircleAlertIcon,
 };
 
 const fail = (err: unknown) => toast(err instanceof Error ? err.message : String(err));
@@ -36,7 +47,9 @@ export function DownloadButton({ record, onPlay, onPick, wide }: Props) {
 
   const done = record?.status === 'completed';
   const pct = record ? percent(record) : null;
-  const icon = record ? ICONS[record.status] : 'download';
+  const StatusIcon = record ? ICONS[record.status] : DownloadIcon;
+  const ring = pct !== null && (record?.status === 'downloading' || record?.status === 'paused');
+  const RingIcon = record?.status === 'paused' ? PauseIcon : ArrowDownIcon;
   const label = !record
     ? 'Download'
     : done
@@ -100,7 +113,13 @@ export function DownloadButton({ record, onPlay, onPick, wide }: Props) {
       accessibilityLabel={label}
       className={`items-center justify-center active:opacity-60 ${wide ? 'flex-row gap-2 rounded-full border border-border bg-secondary py-2.5' : 'min-w-12 py-1'}`}
     >
-      <MaterialIcons name={icon} size={wide ? 18 : 24} color={done ? colors.primary : colors.muted} />
+      {ring ? (
+        <ProgressRing value={pct / 100} size={wide ? 24 : 28} color={record?.status === 'downloading' ? colors.primary : colors.muted}>
+          <RingIcon size={wide ? 12 : 14} color={colors.muted} />
+        </ProgressRing>
+      ) : (
+        <StatusIcon size={wide ? 18 : 22} color={done ? colors.primary : colors.muted} />
+      )}
       {wide || record ? (
         <Text className={`font-t3-medium ${wide ? 'text-sm text-foreground' : 'text-xs text-foreground-muted'}`}>
           {!wide && done ? 'Saved' : label}

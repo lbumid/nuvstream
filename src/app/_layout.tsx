@@ -5,16 +5,18 @@ import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold, useFonts } from '@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { useColorScheme } from 'react-native';
 
 import { queryClient } from '@/shared/query/client';
+import { ErrorBoundary } from '@/shared/ui/error-boundary';
 import { getDownloadManager } from '@/shared/services/downloads/platform';
+import { installGlobalErrorHandlers } from '@/shared/services/errorReports/platform';
 import { getPluginManager } from '@/shared/services/plugins/platform';
-import { fonts, useColors } from '@/shared/ui/theme';
+import { startUpdater } from '@/shared/services/updates/updater';
+import { AppThemeProvider, useAppTheme, useColors } from '@/shared/theme/index';
+
+installGlobalErrorHandlers();
 
 export default function RootLayout() {
-  const colors = useColors();
-  const base = useColorScheme() === 'dark' ? DarkTheme : DefaultTheme;
   const [fontsLoaded, fontError] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_700Bold });
   // Creating the manager continues downloads that were cut off when the app stopped.
   useEffect(() => {
@@ -23,10 +25,22 @@ export default function RootLayout() {
     getPluginManager()
       .then((manager) => manager.updateAll(true))
       .catch(() => undefined);
+    startUpdater().catch(() => undefined);
   }, []);
 
   if (!fontsLoaded && !fontError) return null;
 
+  return (
+    <AppThemeProvider>
+      <Navigation />
+    </AppThemeProvider>
+  );
+}
+
+function Navigation() {
+  const colors = useColors();
+  const { appearance } = useAppTheme();
+  const base = appearance === 'dark' ? DarkTheme : DefaultTheme;
   return (
     <ThemeProvider
       value={{
@@ -41,27 +55,15 @@ export default function RootLayout() {
         },
       }}
     >
+      <StatusBar style={appearance === 'dark' ? 'light' : 'dark'} />
       <QueryClientProvider client={queryClient}>
-      <StatusBar style="auto" />
-      <Stack
-        screenOptions={{
-          headerTitle: 'Nuvstream',
-          headerTitleStyle: { fontFamily: fonts.bold },
-          headerShadowVisible: false,
-        }}
-      >
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="details/[type]/[id]/index" options={{ headerShown: false }} />
-      <Stack.Screen name="person/[id]/index" options={{ headerShown: false }} />
-      <Stack.Screen name="person/[id]/all" options={{ headerShown: false }} />
-      <Stack.Screen name="catalog/[type]/[id]" options={{ headerShown: false }} />
-      <Stack.Screen name="library" options={{ headerTitle: 'Downloads' }} />
-      <Stack.Screen name="browse" options={{ headerTitle: 'Browse' }} />
-      <Stack.Screen name="provider" options={{ headerTitle: 'Provider' }} />
-      <Stack.Screen name="plugin-settings" options={{ headerTitle: 'Plugin settings' }} />
-      <Stack.Screen name="player/index" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
-      <Stack.Screen name="phase0" options={{ headerTitle: 'Phase 0 Diagnostics' }} />
-      </Stack>
+      <ErrorBoundary>
+        {/* Screens draw their own header (components/Screen). */}
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="player/index" options={{ presentation: 'fullScreenModal' }} />
+        </Stack>
+      </ErrorBoundary>
       </QueryClientProvider>
     </ThemeProvider>
   );

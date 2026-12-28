@@ -1,12 +1,12 @@
 import BottomSheet, { BottomSheetScrollView } from '@expo/ui/community/bottom-sheet';
-import { Check, Plus } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { CheckIcon, PlusIcon } from '@/shared/ui/icons';
 import type { ListItem } from '@/shared/services/library/lists.repository';
 import { hasTitle, useListsStore } from '@/shared/state/use-lists-store';
 import { Button, Input } from '@/shared/ui/controls';
-import { useColors } from '@/shared/ui/theme';
+import { useColors } from '@/shared/theme/index';
 
 export function AddToListSheet({ item, onClose }: { item: ListItem; onClose: () => void }) {
   const colors = useColors();
@@ -40,7 +40,7 @@ export function AddToListSheet({ item, onClose }: { item: ListItem; onClose: () 
               className="flex-row items-center justify-between py-3 active:opacity-70"
             >
               <Text className="font-t3-regular text-base text-foreground">{list.name}</Text>
-              {member ? <Check size={18} color={colors.primary} /> : <Plus size={18} color={colors.muted} />}
+              {member ? <CheckIcon size={18} color={colors.primary} /> : <PlusIcon size={18} color={colors.muted} />}
             </Pressable>
           );
         })}

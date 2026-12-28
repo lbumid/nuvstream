@@ -1,13 +1,18 @@
-import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback } from 'react';
-import { ActivityIndicator, Alert, ScrollView, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 
+import { CheckIcon, XIcon } from '@/shared/ui/icons';
+import { Screen } from '@/shared/ui/screen';
+import { ThemedSwitch } from '@/shared/ui/themed-switch';
 import { Button, EmptyState, Notice } from '@/shared/ui/controls';
+import { toast } from '@/shared/ui/toast';
+import { recordErrorReport, sendReportToAiAgent } from '@/shared/services/errorReports/platform';
 import { createPlaybackSession } from '@/shared/services/player/playback-session';
 import { setPendingPlaybackSession } from '@/shared/services/player/session-bridge';
 import { usePluginManager } from '@/shared/services/plugins/use-plugin-manager';
 import { runProviderTest, testSummary, useProviderTests } from '@/shared/services/providers/test-store';
-import { useColors } from '@/shared/ui/theme';
+import { useColors } from '@/shared/theme/index';
 
 /** One provider: its switch, a test that runs it for real, and everything else done to it. */
 export default function ProviderScreen() {
@@ -24,7 +29,13 @@ export default function ProviderScreen() {
   );
 
   const plugin = pm.installed.find((p) => p.id === pluginId);
-  if (!plugin) return <EmptyState title={pm.loading ? 'Loading…' : 'This provider is not installed.'} />;
+  if (!plugin) {
+    return (
+      <Screen title="Provider">
+        <EmptyState title={pm.loading ? 'Loading…' : 'This provider is not installed.'} />
+      </Screen>
+    );
+  }
 
   const catalog = pm.catalog.find((p) => p.id === plugin.id);
   const repo = pm.repositories.find((r) => r.url === plugin.repositoryUrl);
@@ -57,9 +68,8 @@ export default function ProviderScreen() {
     ]);
 
   return (
-    <ScrollView className="flex-1 bg-screen" contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 14 }}>
-      <Stack.Screen options={{ headerTitle: plugin.name }} />
-
+    <Screen title={plugin.name}>
+    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 14 }}>
       <View className="flex-row items-center gap-3 rounded-[22px] bg-grouped-card p-4">
         <View className="flex-1">
           <Text className="font-t3-bold text-base text-foreground">{plugin.enabled ? 'Enabled' : 'Disabled'}</Text>
@@ -67,10 +77,8 @@ export default function ProviderScreen() {
             {plugin.enabled ? 'Searched for sources.' : 'Left out of searches.'}
           </Text>
         </View>
-        <Switch
+        <ThemedSwitch
           value={plugin.enabled}
-          trackColor={{ true: colors.primary }}
-          thumbColor="#ffffff"
           accessibilityLabel={`Enable ${plugin.name}`}
           onValueChange={(value) => void pm.setPluginsEnabled([plugin.id], value)}
         />
@@ -90,6 +98,38 @@ export default function ProviderScreen() {
       {plugin.lastError ? <Notice text={plugin.lastError} /> : null}
       {pm.error ? <Notice text={pm.error} /> : null}
       {pm.message ? <Notice text={pm.message} tone="info" /> : null}
+      {plugin.lastError || pm.error || (result && !result.running && result.status === 'error') ? (
+        <Button
+          label="Send Error to AI Agent"
+          variant="secondary"
+          onPress={() => {
+            const failedSteps =
+              result && !result.running
+                ? result.steps
+                    .filter((s) => !s.ok)
+                    .map((s) => `${s.label}: ${s.detail}`)
+                    .join(' | ')
+                : '';
+            const message = plugin.lastError || pm.error || failedSteps || 'Provider error';
+            const report = recordErrorReport({
+              category: 'provider_error',
+              error: message,
+              context: {
+                screen: 'provider',
+                operation: 'provider_screen',
+                pluginId: plugin.id,
+                pluginName: plugin.name,
+                pluginOrigin: plugin.origin,
+                pluginVersion: plugin.version,
+              },
+            });
+            void sendReportToAiAgent(report).then((res) => {
+              if (res.ok && res.method === 'webhook') toast('Sent to AI agent');
+              else if (!res.ok && res.error !== 'Share dismissed') toast(res.error);
+            });
+          }}
+        />
+      ) : null}
 
       <View className="flex-row flex-wrap gap-2">
         {plugin.origin === 'cloudstream' ? (
@@ -130,9 +170,7 @@ export default function ProviderScreen() {
       ) : null}
       {result?.steps.map((step, i) => (
         <View key={i} className="flex-row gap-2">
-          <Text className={`font-t3-bold text-sm ${step.ok ? 'text-primary-text' : 'text-danger-foreground'}`}>
-            {step.ok ? '✓' : '✕'}
-          </Text>
+          {step.ok ? <CheckIcon size={16} color={colors.primary} /> : <XIcon size={16} color={colors.muted} />}
           <Text className="flex-1 font-t3-regular text-sm text-foreground-muted" numberOfLines={4}>
             {`${step.label}: ${step.detail}`}
           </Text>
@@ -149,5 +187,6 @@ export default function ProviderScreen() {
         </View>
       ))}
     </ScrollView>
+    </Screen>
   );
 }

@@ -1,9 +1,9 @@
-import { Bookmark, type LucideIcon, MoreHorizontal, Play } from 'lucide-react-native';
 import { type ReactNode, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { BookmarkIcon, type Icon, MoreHorizontalIcon, PlayIcon } from '@/shared/ui/icons';
 import { ActionMenu, type MenuItem } from '@/shared/ui/action-menu';
-import { useColors } from '@/shared/ui/theme';
+import { useColors } from '@/shared/theme/index';
 
 type Props = {
   onPlay: () => void;
@@ -16,12 +16,12 @@ type Props = {
 
 function IconAction({
   label,
-  icon: Icon,
+  icon: ActionIcon,
   onPress,
   active,
 }: {
   label: string;
-  icon: LucideIcon;
+  icon: Icon;
   onPress: () => void;
   active?: boolean;
 }) {
@@ -34,7 +34,7 @@ function IconAction({
       accessibilityState={{ selected: active }}
       className={`h-12 w-12 items-center justify-center rounded-full active:opacity-70 ${active ? 'bg-update' : 'bg-grouped-card'}`}
     >
-      <Icon size={21} color={active ? colors.primary : colors.foreground} fill={active ? colors.primary : 'none'} />
+      <ActionIcon size={21} color={active ? colors.primary : colors.foreground} fill={active ? colors.primary : 'none'} />
     </Pressable>
   );
 }
@@ -50,21 +50,21 @@ export function DetailsActionsSection({ onPlay, favorite, menu = [], download }:
         accessibilityLabel="Play"
         className="h-12 flex-1 flex-row items-center justify-center gap-2 rounded-full bg-foreground active:opacity-80"
       >
-        <Play size={18} color={colors.screen} fill={colors.screen} />
+        <PlayIcon size={18} color={colors.screen} fill={colors.screen} />
         <Text className="font-t3-bold text-base text-screen">Play</Text>
       </Pressable>
       {download}
       {favorite ? (
         <IconAction
           label={favorite.saved ? 'Remove from favorites' : 'Add to favorites'}
-          icon={Bookmark}
+          icon={BookmarkIcon}
           active={favorite.saved}
           onPress={favorite.toggle}
         />
       ) : null}
       {menu.length > 0 ? (
         <>
-          <IconAction label="More actions" icon={MoreHorizontal} onPress={() => setOpen(true)} />
+          <IconAction label="More actions" icon={MoreHorizontalIcon} onPress={() => setOpen(true)} />
           <ActionMenu visible={open} items={menu} onClose={() => setOpen(false)} />
         </>
       ) : null}

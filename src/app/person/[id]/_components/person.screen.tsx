@@ -1,14 +1,14 @@
 import { router } from 'expo-router';
-import { UserX } from 'lucide-react-native';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { UserXIcon } from '@/shared/ui/icons';
 import { routes } from '@/shared/navigation/routes';
 import { usePersonProfile } from '@/shared/services/metadata/hooks';
 import { filmography } from '@/shared/services/metadata/metadata.utils';
 import { Button } from '@/shared/ui/controls';
 import { PersonSkeleton } from '@/shared/ui/skeleton/page-skeletons';
-import { useColors } from '@/shared/ui/theme';
+import { useColors } from '@/shared/theme/index';
 
 import { PersonHero } from './person-hero';
 import { PersonShelves } from './person-shelves';
@@ -21,7 +21,7 @@ export function PersonScreen({ personId }: { personId: number }) {
   if (isError) {
     return (
       <View className="flex-1 items-center justify-center gap-4 bg-screen px-6">
-        <UserX size={48} color={colors.foreground} />
+        <UserXIcon size={48} color={colors.foreground} />
         <Text className="font-t3-bold text-xl text-foreground">Artist Not Found</Text>
         <Text className="text-center font-t3-regular text-sm text-foreground-muted">
           The requested artist profile could not be loaded.
