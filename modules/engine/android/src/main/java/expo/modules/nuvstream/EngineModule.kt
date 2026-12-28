@@ -1,7 +1,12 @@
 package expo.modules.nuvstream
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
 import android.net.Uri
+import androidx.core.content.ContextCompat
 import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.AnimeSearchResponse
@@ -33,6 +38,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 
 /**
  * Thin native runtime bridge. Only holds operations TypeScript cannot perform:
@@ -44,11 +50,51 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - Recording uncaught native/Kotlin crashes for safe mode (2 crashes within 60s)
  */
 class EngineModule : Module() {
+  /** Passes the download notifications' buttons on to TypeScript, which runs the downloads. */
+  private val downloadActions = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      val id = intent.getStringExtra(DownloadNotifications.EXTRA_ID) ?: return
+      val action = intent.getStringExtra(DownloadNotifications.EXTRA_ACTION) ?: return
+      sendEvent("onDownloadAction", mapOf("id" to id, "action" to action))
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("NuvstreamEngine")
 
+    Events("onDownloadAction")
+
     OnCreate {
       installCrashHandler()
+      appContext.reactContext?.let {
+        ContextCompat.registerReceiver(
+          it,
+          downloadActions,
+          IntentFilter(DownloadNotifications.ACTION),
+          ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+      }
+    }
+
+    OnDestroy {
+      appContext.reactContext?.let {
+        runCatching { it.unregisterReceiver(downloadActions) }
+        DownloadNotifications.dismissAll(it)
+      }
+    }
+
+    Function("showDownloadNotification") { id: String, title: String, text: String, progress: Int, state: String ->
+      DownloadNotifications.show(
+        appContext.reactContext ?: throw Exceptions.ReactContextLost(), id, title, text, progress, state,
+      )
+    }
+
+    Function("dismissDownloadNotification") { id: String ->
+      DownloadNotifications.dismiss(appContext.reactContext ?: throw Exceptions.ReactContextLost(), id)
+    }
+
+    Function("dismissDownloadNotifications") {
+      DownloadNotifications.dismissAll(appContext.reactContext ?: throw Exceptions.ReactContextLost())
     }
 
     AsyncFunction("getNuvioStreams") Coroutine
@@ -254,6 +300,18 @@ class EngineModule : Module() {
       }
     }
 
+    // The player's volume swipe changes the phone's media volume, as NuvioMobile does.
+    Function("getMediaVolume") {
+      val audio = audioManager()
+      audio.getStreamVolume(AudioManager.STREAM_MUSIC).toDouble() / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+    }
+
+    Function("setMediaVolume") { level: Double ->
+      val audio = audioManager()
+      val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+      audio.setStreamVolume(AudioManager.STREAM_MUSIC, (level.coerceIn(0.0, 1.0) * max).roundToInt(), 0)
+    }
+
     AsyncFunction("startDownloadService") { title: String ->
       DownloadService.start(appContext.reactContext ?: throw Exceptions.ReactContextLost(), title)
     }
@@ -336,6 +394,9 @@ class EngineModule : Module() {
     options["cache"] as String,
     (options["uploadLimit"] as Number).toLong()
   )
+
+  private fun audioManager(): AudioManager =
+    (appContext.reactContext ?: throw Exceptions.ReactContextLost()).getSystemService(AudioManager::class.java)
 
   private fun toExportPart(part: Map<String, Any?>): Part {
     val file = resolvePrivateFile(part["path"] as String)

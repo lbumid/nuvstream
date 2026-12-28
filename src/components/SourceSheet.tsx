@@ -1,10 +1,11 @@
 import BottomSheet, { BottomSheetScrollView } from '@expo/ui/community/bottom-sheet';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 
 import type { ProviderState, StreamSource } from '@/features/sources/types';
 
-import { Button, Chip, Notice } from './ui';
+import { toast } from './toast';
+import { Button, Chip } from './ui';
 import { useColors } from '@/theme';
 
 type Props = {
@@ -21,7 +22,8 @@ type Props = {
 export function SourceSheet({ heading, sources, providers, searching, onPlay, onDownload, onClose }: Props) {
   const colors = useColors();
   const [provider, setProvider] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ text: string; tone: 'error' | 'info' } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const addingRef = useRef(false);
 
   const shown = sources
     .filter((s) => provider === null || s.pluginId === provider)
@@ -30,12 +32,20 @@ export function SourceSheet({ heading, sources, providers, searching, onPlay, on
   const failed = providers.filter((p) => p.status === 'failed' || p.status === 'timeout');
   const waiting = providers.filter((p) => p.status === 'searching' || p.status === 'waiting').length;
 
+  // As in CloudStream: say the download started and close the list.
   const download = async (source: StreamSource) => {
+    if (addingRef.current) return;
+    addingRef.current = true;
+    setAdding(true);
     try {
       await onDownload(source);
-      setNotice({ text: 'Added to Downloads.', tone: 'info' });
+      toast('Download started');
+      onClose();
     } catch (err) {
-      setNotice({ text: err instanceof Error ? err.message : String(err), tone: 'error' });
+      toast(err instanceof Error ? err.message : String(err));
+    } finally {
+      addingRef.current = false;
+      setAdding(false);
     }
   };
 
@@ -54,7 +64,6 @@ export function SourceSheet({ heading, sources, providers, searching, onPlay, on
               : `${sources.length} sources from ${found.length} of ${providers.length} providers`}
           </Text>
         </View>
-        {notice ? <Notice text={notice.text} tone={notice.tone} /> : null}
 
         {found.length > 1 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -85,7 +94,7 @@ export function SourceSheet({ heading, sources, providers, searching, onPlay, on
             <View className="flex-row gap-2">
               <Button label="Play" onPress={() => onPlay(shown, index)} />
               {source.downloadable && !source.drm ? (
-                <Button label="Download" variant="secondary" onPress={() => void download(source)} />
+                <Button label="Download" variant="secondary" disabled={adding} onPress={() => void download(source)} />
               ) : null}
             </View>
           </View>

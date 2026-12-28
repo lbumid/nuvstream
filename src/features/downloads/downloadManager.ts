@@ -1,5 +1,6 @@
 import type { MediaRef, StreamSource } from '../sources/types.ts';
 import { DownloadStore } from './downloadStore.ts';
+import { sameMedia } from './library.ts';
 import {
   type DownloadExecutor,
   type DownloadMeta,
@@ -74,6 +75,16 @@ export class DownloadManager {
     }
   }
 
+  /** The download already held for this movie or episode: finished first, then running, then the rest. */
+  private findExisting(mediaRef: MediaRef | null): DownloadRecord | null {
+    if (!mediaRef) return null;
+    const rank = (r: DownloadRecord) =>
+      r.status === 'completed' ? 0 : r.status === 'downloading' || r.status === 'queued' ? 1 : 2;
+    const matches = this.store.list().filter((r) => r.mediaRef && sameMedia(r.mediaRef, mediaRef));
+    return matches.sort((a, b) => rank(a) - rank(b))[0] ?? null;
+  }
+
+  /** Starts a download. A movie or episode is only ever held once, as in CloudStream. */
   async enqueue(
     title: string,
     source: StreamSource,
@@ -101,6 +112,23 @@ export class DownloadManager {
           `Not enough free storage space for ${title}.`,
         );
       }
+    }
+
+    // Nothing may be awaited between this check and saving the new record, or a double tap gets two.
+    const existing = this.findExisting(mediaRef);
+    if (existing) {
+      if (existing.status === 'downloading' || existing.status === 'queued') {
+        throw new DownloadValidationError('ALREADY_DOWNLOADING', `${existing.title} is already downloading.`);
+      }
+      if (existing.status === 'completed' && this.executor.fileExists(existing.localPath)) {
+        throw new DownloadValidationError('ALREADY_DOWNLOADED', `${existing.title} is already downloaded.`);
+      }
+      if ((existing.status === 'paused' || existing.status === 'failed') && existing.url === source.url) {
+        void this.resume(existing.id);
+        return this.store.get(existing.id)!;
+      }
+      // Another source was picked for an unfinished download, so it takes that one's place.
+      void this.delete(existing.id);
     }
 
     const now = this.clock();

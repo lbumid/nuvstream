@@ -12,6 +12,7 @@ import {
 
 import { DownloadButton } from '@/components/DownloadButton';
 import { SourceSheet } from '@/components/SourceSheet';
+import { toast } from '@/components/toast';
 import { Button, Chip, Notice } from '@/components/ui';
 import { useColors } from '@/theme';
 import { findDownload } from '@/features/downloads/library';
@@ -22,6 +23,7 @@ import { playDownload } from '@/features/downloads/playDownload';
 import { findDownloadSource } from '@/features/downloads/seasonDownload';
 import { createPlaybackSession } from '@/features/player/playbackSession';
 import { getResumePosition } from '@/features/player/resumeStore';
+import type { SeriesContext } from '@/features/player/series';
 import { setPendingPlaybackSession } from '@/features/player/sessionBridge';
 import { getPluginManager } from '@/features/plugins/platform';
 import { cloudstreamLoad, createSourceResolverRuntime } from '@/features/sources/platform';
@@ -211,12 +213,45 @@ export default function DetailsScreen() {
     }
   };
 
+  /** What the player needs to offer other episodes of the same show. */
+  const seriesContext = (): SeriesContext | undefined => {
+    const current = activeRef.current;
+    if (metaRef.current?.kind !== 'series' || !current) return undefined;
+    if (current.kind === 'cloudstream') {
+      return csMeta ? { kind: 'cloudstream', pluginId: current.pluginId, provider: current.provider, episodes: csMeta.episodes, data: current.data } : undefined;
+    }
+    if (!tmdbDetails || !current.season || !current.episode) return undefined;
+    return {
+      kind: 'tmdb',
+      show: { id: tmdbDetails.id, title: tmdbDetails.title, year: tmdbDetails.year, alternativeTitles: tmdbDetails.alternativeTitles },
+      seasons: tmdbDetails.seasons.map((s) => ({ number: s.seasonNumber, name: s.name })),
+      season: current.season,
+      episode: current.episode,
+    };
+  };
+
   const playSource = async (list: StreamSource[], index: number) => {
     const manager = await getPluginManager();
     const key = activeResumeKey || 'default';
     closeSources();
     setPendingPlaybackSession(
-      createPlaybackSession(title, key, list, index, getResumePosition(manager.store, key)),
+      createPlaybackSession(title, key, list, index, getResumePosition(manager.store, key), {
+        title,
+        posterUrl,
+        backdropUrl: tmdbDetails?.backdropUrl,
+        imdbId: tmdbDetails?.imdbId,
+        series: seriesContext(),
+        episodeLine:
+          metaRef.current?.kind === 'series'
+            ? [`S${metaRef.current.season ?? 1} E${metaRef.current.episode ?? 1}`, metaRef.current.episodeName]
+                .filter(Boolean)
+                .join(' • ')
+            : null,
+        description:
+          tmdbEpisodes.find(
+            (ep) => ep.seasonNumber === metaRef.current?.season && ep.episodeNumber === metaRef.current?.episode,
+          )?.overview || plot,
+      }),
     );
     router.push('/player');
   };
@@ -287,6 +322,7 @@ export default function DetailsScreen() {
     batchRef.current = controller;
     const { signal } = controller;
     let queued = 0;
+    toast(`Finding sources for ${episodes.length} episodes`);
     const missed: number[] = [];
     try {
       const manager = await getPluginManager();
@@ -323,7 +359,7 @@ export default function DetailsScreen() {
             ...item.meta,
           });
           provider = source.provider;
-          queued++;
+          if (++queued === 1) toast('Download started');
         } catch {
           missed.push(item.meta.episode ?? index + 1);
         }

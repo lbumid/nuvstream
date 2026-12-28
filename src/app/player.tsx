@@ -1,36 +1,102 @@
+import engine from '@engine';
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { useEvent, useEventListener } from 'expo';
+import * as Brightness from 'expo-brightness';
+import { NavigationBar } from 'expo-navigation-bar';
 import { router } from 'expo-router';
-import { useEvent } from 'expo';
+import * as ScreenOrientation from 'expo-screen-orientation';
+import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ActionButton, type Choice, IconButton, SidePanel } from '@/components/player/parts';
+import { EpisodesPanel } from '@/components/player/EpisodesPanel';
+import { PlayerGestures } from '@/components/player/PlayerGestures';
+import { SourcesPanel, type SubtitleRow } from '@/components/player/SourcesPanel';
+import { ErrorScreen, OpeningScreen, PauseScreen } from '@/components/player/Screens';
+import { type InfoSection, StreamInfoPanel } from '@/components/player/StreamInfoPanel';
+import { Timeline } from '@/components/player/Timeline';
+import {
+  type Drag,
+  HOLD_SPEED,
+  RESIZE_LABELS,
+  RESIZE_MODES,
+  type ResizeMode,
+  SKIP_RESET_MS,
+  SKIP_SECONDS,
+  draggedLevel,
+  nextResizeMode,
+  nextSpeed,
+  swipeSeconds,
+} from '@/features/player/gestures';
+import { type Chapter, chapterAt } from '@/features/player/chapters';
+import { findNextEpisode, findSourcesToPlay } from '@/features/player/episodes';
+import { loadChapters } from '@/features/player/loadChapters';
+import { fetchParentalWarnings, type ParentalWarning } from '@/features/player/parentalGuide';
+import { atEpisode, type EpisodeItem, episodeLine } from '@/features/player/series';
+import { loadSubtitleText } from '@/features/player/loadSubtitle';
 import {
   advanceToNextSource,
+  createPlaybackSession,
+  selectSource,
   buildExpoVideoSource,
   formatTime,
   type PlaybackSession,
 } from '@/features/player/playbackSession';
-import { SubtitleOverlay } from '@/features/player/SubtitleOverlay';
-import { loadSubtitleText } from '@/features/player/loadSubtitle';
-import { saveResumePosition } from '@/features/player/resumeStore';
+import { getResumePosition, saveResumePosition } from '@/features/player/resumeStore';
 import { takePendingPlaybackSession } from '@/features/player/sessionBridge';
+import { findLanguage, languageName, numberRepeats } from '@/features/player/languages';
+import { SubtitleOverlay } from '@/features/player/SubtitleOverlay';
 import { type Cue, parseSubtitles } from '@/features/player/subtitles';
 import { getPluginManager } from '@/features/plugins/platform';
 import type { SubtitleTrack } from '@/features/sources/types';
 import { P2P_CONSENT } from '@/features/torrent/settings';
 import { torrentStatus } from '@/features/torrent/status';
+import type { StreamSource } from '@/features/sources/types';
 import { useTorrent } from '@/features/torrent/useTorrent';
 
+const HIDE_MS = 3500;
+const LOCK_REVEAL_MS = 2000;
+const PAUSE_SCREEN_MS = 5000;
+const MESSAGE_MS = 900;
+const GUIDE_MS = 6000;
+const RESIZE_KEY = 'player_resize';
+const SUBTITLE_KEY = 'player_subtitle_language';
+const AUDIO_KEY = 'player_audio_language';
+/** Stored when "No subtitles" was the last choice. */
+const SUBTITLES_OFF = 'off';
+
+/** `held` messages stay until the finger lifts. */
+type Message = { text: string; place: 'top' | 'left' | 'right'; color?: string; held?: boolean };
+
 export default function PlayerScreen() {
+  const insets = useSafeAreaInsets();
   const [session, setSession] = useState<PlaybackSession | null>(() => takePendingPlaybackSession());
   const [errorText, setErrorText] = useState<string | null>(null);
-
-  const [subtitleMenuOpen, setSubtitleMenuOpen] = useState(false);
   const [subtitleTrack, setSubtitleTrack] = useState<SubtitleTrack | null>(null);
   const [cues, setCues] = useState<Cue[]>([]);
+  /** Remembered languages, null until the store has been read. */
+  const [preferred, setPreferred] = useState<{ subtitle: string | null; audio: string | null } | null>(null);
+  /** Which of them have been applied to the current source. */
+  const autoSelected = useRef({ subtitle: false, audio: false });
+
+  const [controls, setControls] = useState(true);
+  const [locked, setLocked] = useState(false);
+  const [panel, setPanel] = useState<'sources' | 'audio' | 'episodes' | 'chapters' | 'info' | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
+  const [scrub, setScrub] = useState<number | null>(null);
+  const [remaining, setRemaining] = useState(false);
+  const [speed, setSpeed] = useState<number>(1);
+  const [resize, setResize] = useState<ResizeMode>('contain');
+  const [pip, setPip] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [pauseScreen, setPauseScreen] = useState(false);
+  /** Bumped by every touch, to restart the timer that hides the controls. */
+  const [activity, setActivity] = useState(0);
 
   const activeSource = session?.sources[session.activeIndex] ?? null;
-
   const torrent = useTorrent(activeSource);
   // A torrent is played from the engine's local address, once that exists.
   const playable = !activeSource
@@ -41,26 +107,108 @@ export default function PlayerScreen() {
         ? { ...activeSource, url: torrent.url, type: 'unknown' as const }
         : null;
 
+  const videoSource = playable
+    ? {
+        ...buildExpoVideoSource(playable),
+        metadata: { title: session!.info.title, artist: session!.info.episodeLine ?? undefined, artwork: session!.info.posterUrl ?? undefined },
+        // Two providers can return the same link. This still makes switching between them reload.
+        slot: `${session!.resumeKey}:${session!.activeIndex}`,
+      }
+    : null;
+  /** Where the next source to load should start. */
+  const resumeAt = useRef(session?.positionSeconds ?? 0);
+
   const player = useVideoPlayer(
-    playable ? buildExpoVideoSource(playable) : null,
+    videoSource,
     (p) => {
       p.timeUpdateEventInterval = 0.25;
-      if (session && session.positionSeconds > 0) {
-        p.currentTime = session.positionSeconds;
-      }
+      p.showNowPlayingNotification = true;
+      p.playbackRate = speed;
+      if (session && session.positionSeconds > 0) p.currentTime = session.positionSeconds;
       p.play();
     },
   );
 
+  // Changing the source reuses the player, so the setup above does not run again.
+  useEventListener(player, 'sourceLoad', () => {
+    if (resumeAt.current > 0) player.currentTime = resumeAt.current;
+    resumeAt.current = 0;
+    player.play();
+  });
+
   const statusEvent = useEvent(player, 'statusChange', { status: player.status });
+  const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
+  const time = useEvent(player, 'timeUpdate', {
+    currentTime: player.currentTime,
+    currentLiveTimestamp: null,
+    currentOffsetFromLive: null,
+    bufferedPosition: player.bufferedPosition,
+  });
+  const duration = player.duration > 0 ? player.duration : 0;
+  const position = scrub ?? time.currentTime;
+  const loading = statusEvent.status === 'loading' || statusEvent.status === 'idle';
+  const failure = torrent.error ?? errorText;
 
   useEffect(() => {
     if (statusEvent.status === 'error') {
       setErrorText(statusEvent.error?.message ?? 'Playback failed for this source.');
     } else if (statusEvent.status === 'readyToPlay') {
       setErrorText(null);
+      setStarted(true);
     }
   }, [statusEvent]);
+
+  // Landscape without system bars, and the brightness goes back to the phone's own afterwards.
+  useEffect(() => {
+    void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => undefined);
+    NavigationBar.setHidden(true);
+    void getPluginManager().then((m) => {
+      const saved = m.store.getSetting(RESIZE_KEY) as ResizeMode | null;
+      if (saved && RESIZE_MODES.includes(saved)) setResize(saved);
+      setPreferred({ subtitle: m.store.getSetting(SUBTITLE_KEY), audio: m.store.getSetting(AUDIO_KEY) });
+    });
+    return () => {
+      void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => undefined);
+      NavigationBar.setHidden(false);
+      void Brightness.restoreSystemBrightnessAsync().catch(() => undefined);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!controls || locked || panel || scrub !== null || !isPlaying || loading) return;
+    const timer = setTimeout(() => setControls(false), HIDE_MS);
+    return () => clearTimeout(timer);
+  }, [controls, locked, panel, scrub, isPlaying, loading, activity]);
+
+  useEffect(() => {
+    if (!controls || !locked) return;
+    const timer = setTimeout(() => setControls(false), LOCK_REVEAL_MS);
+    return () => clearTimeout(timer);
+  }, [controls, locked, activity]);
+
+  useEffect(() => {
+    setPauseScreen(false);
+    if (isPlaying || loading || !started || controls || panel || locked) return;
+    const timer = setTimeout(() => setPauseScreen(true), PAUSE_SCREEN_MS);
+    return () => clearTimeout(timer);
+  }, [isPlaying, loading, started, controls, panel, locked]);
+
+  useEffect(() => {
+    if (!message || message.held) return;
+    const timer = setTimeout(() => setMessage(null), MESSAGE_MS);
+    return () => clearTimeout(timer);
+  }, [message]);
+
+  // Back closes a panel first, and does nothing while locked.
+  useEffect(() => {
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (panel) closePanel();
+      else if (locked) setControls(true);
+      else return false;
+      return true;
+    });
+    return () => listener.remove();
+  }, [panel, locked]);
 
   useEffect(() => {
     setCues([]);
@@ -76,12 +224,97 @@ export default function PlayerScreen() {
       .catch((err: unknown) => {
         if (!active) return;
         setSubtitleTrack(null);
-        setErrorText(`Could not load subtitles: ${err instanceof Error ? err.message : String(err)}`);
+        setMessage({ text: `Could not load subtitles: ${err instanceof Error ? err.message : String(err)}`, place: 'top' });
       });
     return () => {
       active = false;
     };
   }, [subtitleTrack]);
+
+  const { availableSubtitleTracks } = useEvent(player, 'availableSubtitleTracksChange', {
+    availableSubtitleTracks: player.availableSubtitleTracks,
+  });
+  const { availableAudioTracks } = useEvent(player, 'availableAudioTracksChange', {
+    availableAudioTracks: player.availableAudioTracks,
+  });
+  useEffect(() => {
+    if (!preferred || !started) return;
+    if (!autoSelected.current.subtitle && preferred.subtitle) {
+      const off = preferred.subtitle === SUBTITLES_OFF;
+      const external = off ? null : findLanguage(activeSource?.subtitles ?? [], preferred.subtitle);
+      const embedded = off || external ? null : findLanguage(availableSubtitleTracks, preferred.subtitle);
+      setSubtitleTrack(external);
+      player.subtitleTrack = embedded;
+      autoSelected.current.subtitle = off || external !== null || embedded !== null;
+    }
+    if (!autoSelected.current.audio && preferred.audio && availableAudioTracks.length > 0) {
+      const track = findLanguage(availableAudioTracks, preferred.audio);
+      if (track) player.audioTrack = track;
+      autoSelected.current.audio = true;
+    }
+  }, [preferred, started, availableSubtitleTracks, availableAudioTracks, activeSource, player]);
+
+  const [chapters, setChapters] = useState<Chapter[]>([]);
+  // HLS and DASH have no chapters to read.
+  const chapterUrl = playable && playable.type !== 'hls' && playable.type !== 'dash' ? playable.url : null;
+  useEffect(() => {
+    setChapters([]);
+    if (!chapterUrl || !started) return;
+    const controller = new AbortController();
+    void loadChapters(chapterUrl, activeSource?.headers ?? {}, controller.signal).then((found) => {
+      if (!controller.signal.aborted) setChapters(found);
+    });
+    return () => controller.abort();
+  }, [chapterUrl, started, activeSource]);
+
+  const [warnings, setWarnings] = useState<ParentalWarning[]>([]);
+  const imdbId = session?.info.imdbId;
+  useEffect(() => {
+    setWarnings([]);
+    if (!imdbId) return;
+    const controller = new AbortController();
+    void fetchParentalWarnings(imdbId, controller.signal).then((found) => {
+      if (!controller.signal.aborted) setWarnings(found);
+    });
+    return () => controller.abort();
+  }, [imdbId]);
+
+  // Shown once per title, when it first plays.
+  const [guide, setGuide] = useState(false);
+  const guideShownFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isPlaying || warnings.length === 0 || !imdbId || guideShownFor.current === imdbId) return;
+    guideShownFor.current = imdbId;
+    setGuide(true);
+  }, [isPlaying, warnings, imdbId]);
+  useEffect(() => {
+    if (!guide) return;
+    const timer = setTimeout(() => setGuide(false), GUIDE_MS);
+    return () => clearTimeout(timer);
+  }, [guide]);
+
+  const series = session?.info.series;
+  const [nextEpisode, setNextEpisode] = useState<EpisodeItem | null>(null);
+  /** The search for the next episode's sources, while one is running. */
+  const nextSearch = useRef<AbortController | null>(null);
+  const [findingNext, setFindingNext] = useState(false);
+  const cancelNext = useCallback(() => {
+    nextSearch.current?.abort();
+    nextSearch.current = null;
+    setFindingNext(false);
+  }, []);
+  useEffect(() => {
+    setNextEpisode(null);
+    if (!series) return;
+    let active = true;
+    findNextEpisode(series)
+      .then((item) => active && setNextEpisode(item))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [series]);
+  useEffect(() => cancelNext, [cancelNext]);
 
   const persistPosition = useCallback(async () => {
     if (!session) return;
@@ -95,170 +328,539 @@ export default function PlayerScreen() {
   }, [session, player]);
 
   useEffect(() => {
-    const id = setInterval(() => {
-      void persistPosition();
-    }, 10_000);
+    const id = setInterval(() => void persistPosition(), 10_000);
     return () => {
       clearInterval(id);
       void persistPosition();
     };
   }, [persistPosition]);
 
-  const handleNextSource = () => {
-    if (!session) return;
-    const currentPos = player.currentTime > 0 ? player.currentTime : session.positionSeconds;
-    const next = advanceToNextSource(session, currentPos, Boolean(errorText ?? torrent.error));
-    if (!next) {
-      setErrorText('No remaining fallback sources.');
+  const close = () => {
+    void persistPosition();
+    router.back();
+  };
+
+  const touch = () => setActivity((n) => n + 1);
+  const seekTo = (seconds: number) => {
+    player.currentTime = Math.min(duration || seconds, Math.max(0, seconds));
+  };
+
+  // Repeated double taps add up into one figure.
+  const skips = useRef({ total: 0, time: 0 });
+  const skip = (seconds: number) => {
+    const now = Date.now();
+    const same = now - skips.current.time < SKIP_RESET_MS && Math.sign(skips.current.total) === Math.sign(seconds);
+    skips.current = { total: (same ? skips.current.total : 0) + seconds, time: now };
+    player.seekBy(seconds);
+    const total = skips.current.total;
+    setMessage({ text: `${total > 0 ? '+' : '−'}${Math.abs(total)}s`, place: 'top' });
+  };
+
+  const drag = useRef({ level: 0, position: 0, seconds: 0 });
+  const onDragStart = (kind: Drag) => {
+    drag.current = { level: 0, position: player.currentTime, seconds: 0 };
+    if (kind === 'volume') drag.current.level = engine.getMediaVolume();
+    if (kind === 'brightness') {
+      drag.current.level = -1;
+      void Brightness.getBrightnessAsync().then((level) => {
+        drag.current.level = level;
+      });
+    }
+  };
+  const onDrag = (kind: Drag, dx: number, dy: number, width: number, height: number) => {
+    if (kind === 'seek') {
+      if (!duration) return;
+      const seconds = swipeSeconds(dx, width, duration, drag.current.position);
+      drag.current.seconds = seconds;
+      setMessage({
+        text: `${formatTime(drag.current.position + seconds)}  ${seconds >= 0 ? '+' : '−'}${Math.abs(seconds)}s`,
+        place: 'top',
+        color: seconds >= 0 ? '#4ade80' : '#fb923c',
+        held: true,
+      });
       return;
     }
+    if (drag.current.level < 0) return;
+    const level = draggedLevel(drag.current.level, dy, height);
+    if (kind === 'volume') engine.setMediaVolume(level);
+    else void Brightness.setBrightnessAsync(level);
+    setMessage({
+      text: `${kind === 'volume' ? 'Volume' : 'Brightness'} ${Math.round(level * 100)}`,
+      place: kind === 'volume' ? 'right' : 'left',
+      held: true,
+    });
+  };
+  const onDragEnd = (kind: Drag) => {
+    setMessage((shown) => shown && { ...shown, held: false });
+    if (kind === 'seek' && drag.current.seconds !== 0) seekTo(drag.current.position + drag.current.seconds);
+  };
+
+  const onHold = (active: boolean) => {
+    player.playbackRate = active ? HOLD_SPEED : speed;
+    setMessage(active ? { text: `${HOLD_SPEED}x`, place: 'top', held: true } : null);
+  };
+
+  const cycleSpeed = () => {
+    const next = nextSpeed(speed);
+    setSpeed(next);
+    player.playbackRate = next;
+    setMessage({ text: `Speed ${next}x`, place: 'top' });
+    touch();
+  };
+
+  const cycleResize = () => {
+    const next = nextResizeMode(resize);
+    setResize(next);
+    setMessage({ text: RESIZE_LABELS[next], place: 'top' });
+    void getPluginManager().then((m) => m.store.setSetting(RESIZE_KEY, next));
+    touch();
+  };
+
+  const switchTo = (next: NonNullable<typeof session>) => {
+    cancelNext();
     setErrorText(null);
-    // The new source makes useVideoPlayer build a player that starts at the saved position.
+    setStarted(false);
+    setSubtitleTrack(null);
+    autoSelected.current = { subtitle: false, audio: false };
+    resumeAt.current = next.positionSeconds;
     setSession(next);
-    const language = subtitleTrack?.language;
-    setSubtitleTrack(next.sources[next.activeIndex]?.subtitles.find((t) => t.language === language) ?? null);
+  };
+  const currentPosition = () => (player.currentTime > 0 ? player.currentTime : (session?.positionSeconds ?? 0));
+
+  const handleNextSource = () => {
+    if (!session) return;
+    const next = advanceToNextSource(session, currentPosition(), Boolean(failure));
+    if (next) switchTo(next);
+    else setMessage({ text: 'No other source left', place: 'top' });
+  };
+
+  const playEpisode = async (item: EpisodeItem, sources: StreamSource[], index: number) => {
+    if (!session?.info.series) return;
+    await persistPosition();
+    const { store } = await getPluginManager();
+    const info = {
+      ...session.info,
+      series: atEpisode(session.info.series, item),
+      episodeLine: episodeLine(item),
+      description: item.description || session.info.description,
+    };
+    switchTo(createPlaybackSession(info.title, item.resumeKey, sources, index, getResumePosition(store, item.resumeKey), info));
+    wasPlaying.current = false;
+    setPanel(null);
+    setControls(true);
+  };
+
+  const playNext = async () => {
+    if (!nextEpisode || !activeSource) return;
+    if (nextSearch.current) {
+      cancelNext();
+      setMessage(null);
+      return;
+    }
+    const controller = new AbortController();
+    nextSearch.current = controller;
+    setFindingNext(true);
+    setMessage({ text: `Finding ${episodeLine(nextEpisode)}…`, place: 'top', held: true });
+    const sources = await findSourcesToPlay(nextEpisode.ref, activeSource.provider, controller.signal);
+    // Cancelled, or something else was picked in the meantime.
+    if (nextSearch.current !== controller) return;
+    cancelNext();
+    if (sources.length === 0) {
+      setMessage({ text: 'No sources found for the next episode', place: 'top' });
+      return;
+    }
+    setMessage(null);
+    await playEpisode(nextEpisode, sources, 0);
+  };
+
+  const wasPlaying = useRef(false);
+  const openPanel = (which: NonNullable<typeof panel>) => {
+    wasPlaying.current = isPlaying;
+    player.pause();
+    setPanel(which);
+  };
+  const closePanel = () => {
+    setPanel(null);
+    if (wasPlaying.current) player.play();
+    wasPlaying.current = false;
+    touch();
   };
 
   if (!session || !activeSource) {
     return (
       <View className="flex-1 items-center justify-center bg-black p-6">
         <Text className="text-base text-white">No active playback source.</Text>
-        <Pressable
-          onPress={() => router.back()}
-          className="mt-4 rounded-lg bg-white/15 px-5 py-2.5"
-        >
+        <Pressable onPress={() => router.back()} className="mt-4 rounded-lg bg-white/15 px-5 py-2.5">
           <Text className="text-sm font-semibold text-white">Go back</Text>
         </Pressable>
       </View>
     );
   }
 
+  const externalRows = activeSource.subtitles.map((track, i) => ({ key: `external-${i}`, language: track.language, detail: 'From the source', track }));
+  const embeddedRows = availableSubtitleTracks.map((track, i) => ({ key: `embedded-${i}`, language: track.language, detail: track.label || 'In the video', track }));
+  const subtitleRows: SubtitleRow[] = [...externalRows, ...embeddedRows];
+  const selectedSubtitle = subtitleTrack
+    ? (externalRows.find((row) => row.track.url === subtitleTrack.url)?.key ?? null)
+    : (embeddedRows.find((row) => row.track.id === player.subtitleTrack?.id)?.key ?? null);
+  const sourceRows = session.sources
+    .map((source, index) => ({
+      index,
+      label: [source.title || source.provider, source.quality ? `${source.quality}p` : null].filter(Boolean).join(' · '),
+      detail: [source.provider, source.type === 'unknown' ? null : source.type.toUpperCase()].filter(Boolean).join(' · '),
+      failed: session.failedIndices.includes(index),
+      quality: source.quality ?? 0,
+    }))
+    .sort((a, b) => b.quality - a.quality);
+
+  const applySources = (sourceIndex: number, subtitleKey: string | null) => {
+    if (subtitleKey !== selectedSubtitle) {
+      const external = externalRows.find((row) => row.key === subtitleKey);
+      const embedded = embeddedRows.find((row) => row.key === subtitleKey);
+      setSubtitleTrack(external?.track ?? null);
+      player.subtitleTrack = embedded?.track ?? null;
+      autoSelected.current.subtitle = true;
+      const chosen = external ?? embedded;
+      const language = chosen ? languageName(chosen.language) : SUBTITLES_OFF;
+      setPreferred((current) => current && { ...current, subtitle: language });
+      void getPluginManager().then((m) => m.store.setSetting(SUBTITLE_KEY, language));
+    }
+    if (sourceIndex !== session.activeIndex) {
+      const position = currentPosition();
+      switchTo(selectSource(session, sourceIndex, position));
+    }
+    closePanel();
+  };
+
+  const audioNames = numberRepeats(availableAudioTracks.map((track) => languageName(track.language)));
+  // The player names a track only once one has been picked, so until then it is the default.
+  const playingAudio = player.audioTrack?.id ?? (availableAudioTracks.find((track) => track.isDefault) ?? availableAudioTracks[0])?.id;
+  const audioChoices: Choice[] = availableAudioTracks.map((track, i) => ({
+    key: `audio-${i}`,
+    label: track.label && languageName(track.label) !== languageName(track.language) ? `${audioNames[i]} · ${track.label}` : audioNames[i],
+    selected: playingAudio === track.id,
+    onPress: () => {
+      player.audioTrack = track;
+      autoSelected.current.audio = true;
+      const language = languageName(track.language);
+      setPreferred((current) => current && { ...current, audio: language });
+      void getPluginManager().then((m) => m.store.setSetting(AUDIO_KEY, language));
+      closePanel();
+    },
+  }));
+
+  const chapterNow = chapterAt(chapters, position);
+  const chapterChoices: Choice[] = chapters.map((chapter, i) => ({
+    key: `chapter-${i}`,
+    label: `${formatTime(chapter.start)}  ${chapter.title}`,
+    selected: i === chapterNow,
+    onPress: () => {
+      seekTo(chapter.start);
+      closePanel();
+    },
+  }));
+
+  const infoSections = (): InfoSection[] => {
+    const video = player.videoTrack;
+    const bitrate = video?.averageBitrate ?? video?.peakBitrate;
+    const audio = availableAudioTracks.find((track) => track.id === playingAudio);
+    const embedded = embeddedRows.find((row) => row.key === selectedSubtitle);
+    const external = externalRows.find((row) => row.key === selectedSubtitle);
+    const subtitle = external ?? embedded;
+    return [
+      {
+        title: 'Source',
+        rows: [
+          ['Provider', activeSource.provider],
+          ['Name', activeSource.title],
+          ['Quality', activeSource.quality ? `${activeSource.quality}p` : null],
+          ['Type', torrent.isTorrent ? 'Torrent' : activeSource.type === 'unknown' ? null : activeSource.type.toUpperCase()],
+          ['Size', activeSource.sizeBytes ? `${(activeSource.sizeBytes / 1024 ** 3).toFixed(2)} GB` : null],
+        ],
+      },
+      {
+        title: 'Video',
+        rows: [
+          ['Codec', video?.mimeType?.replace('video/', '').toUpperCase()],
+          ['Resolution', video?.size.width ? `${video.size.width} × ${video.size.height}` : null],
+          ['Frame rate', video?.frameRate && video.frameRate > 0 ? `${Math.round(video.frameRate * 100) / 100} fps` : null],
+          ['Bitrate', bitrate && bitrate > 0 ? `${(bitrate / 1_000_000).toFixed(1)} Mbps` : null],
+        ],
+      },
+      {
+        title: 'Audio',
+        rows: [
+          ['Language', audio ? languageName(audio.language) : null],
+          ['Name', audio?.label],
+        ],
+      },
+      {
+        title: 'Subtitle',
+        rows: [
+          ['Language', subtitle ? languageName(subtitle.language) : 'Off'],
+          ['From', external ? 'The source' : embedded ? 'The video' : null],
+        ],
+      },
+    ];
+  };
+
+  const overlayOpen = torrent.needsConsent || failure !== null;
+  const waitingText = torrent.isTorrent
+    ? torrentStatus(torrent.stats, {
+        hideStats: torrent.hideStats,
+        // Once something has played, a wait is rebuffering.
+        bufferedSeconds: started ? time.bufferedPosition - time.currentTime : undefined,
+      })
+    : 'Buffering…';
+  const badges = [
+    activeSource.provider,
+    activeSource.quality ? `${activeSource.quality}p` : null,
+    activeSource.type === 'unknown' ? null : activeSource.type.toUpperCase(),
+    session.sources.length > 1 ? `${session.activeIndex + 1}/${session.sources.length}` : null,
+  ].filter((badge) => badge !== null);
+  const timeText = remaining && duration ? `−${formatTime(duration - position)}` : formatTime(position);
+
   return (
     <View className="flex-1 bg-black">
-      <View className="flex-row items-center justify-between px-4 pb-2 pt-10">
-        <Pressable
-          onPress={() => {
-            void persistPosition();
-            router.back();
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Close player"
-          className="rounded-lg bg-white/15 px-3 py-1.5"
-        >
-          <Text className="text-sm font-semibold text-white">Close</Text>
-        </Pressable>
-        <View className="flex-1 px-3">
-          <Text className="text-sm font-semibold text-white" numberOfLines={1}>
-            {session.title}
-          </Text>
-          <Text className="text-xs text-slate-300" numberOfLines={1}>
-            {`${activeSource.provider}${activeSource.quality ? ` · ${activeSource.quality}p` : ''} · ${activeSource.type.toUpperCase()} (${session.activeIndex + 1}/${session.sources.length})`}
-          </Text>
-        </View>
-        {activeSource.subtitles.length > 0 ? (
-          <Pressable
-            onPress={() => setSubtitleMenuOpen((open) => !open)}
-            accessibilityRole="button"
-            accessibilityLabel="Choose subtitles"
-            accessibilityState={{ expanded: subtitleMenuOpen }}
-            className="mr-2 rounded-lg bg-white/15 px-3 py-1.5"
-          >
-            <Text className="text-xs font-semibold text-white">Subtitles</Text>
-          </Pressable>
-        ) : null}
-        {session.sources.length > 1 ? (
-          <Pressable
-            onPress={handleNextSource}
-            accessibilityRole="button"
-            accessibilityLabel="Switch to next source"
-            className="rounded-lg bg-white/15 px-3 py-1.5"
-          >
-            <Text className="text-xs font-semibold text-white">Next source</Text>
-          </Pressable>
-        ) : null}
-      </View>
+      <StatusBar hidden />
+      <VideoView
+        player={player}
+        style={StyleSheet.absoluteFill}
+        nativeControls={false}
+        contentFit={resize}
+        allowsPictureInPicture
+        startsPictureInPictureAutomatically={isPlaying}
+        onPictureInPictureStart={() => setPip(true)}
+        onPictureInPictureStop={() => setPip(false)}
+      />
+      {cues.length > 0 ? <SubtitleOverlay player={player} cues={cues} raised={controls && !locked && !pip} /> : null}
 
-      {subtitleMenuOpen ? (
-        <ScrollView className="max-h-48 grow-0 px-4 pb-2">
-          {[null, ...activeSource.subtitles].map((track, i) => {
-            const selected = track?.url === subtitleTrack?.url;
-            return (
-              <Pressable
-                key={`${i}:${track?.url ?? 'off'}`}
-                onPress={() => {
-                  setSubtitleTrack(track);
-                  setSubtitleMenuOpen(false);
-                }}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: selected }}
-                className={`mt-1 rounded-lg px-3 py-2.5 ${selected ? 'bg-white/30' : 'bg-white/10'}`}
-              >
-                <Text className="text-sm text-white">{track?.language ?? 'Off'}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      ) : null}
+      {pip ? null : (
+        <>
+          <PlayerGestures
+            locked={locked}
+            onTap={() => {
+              setControls((shown) => !shown);
+              touch();
+            }}
+            onSkip={(zone) => skip(zone === 'back' ? -SKIP_SECONDS : SKIP_SECONDS)}
+            onHold={onHold}
+            onDragStart={onDragStart}
+            onDrag={onDrag}
+            onDragEnd={onDragEnd}
+          />
 
-      <View className="flex-1">
-        <VideoView
-          player={player}
-          style={{ flex: 1 }}
-          nativeControls
-          contentFit="contain"
-          allowsPictureInPicture
-        />
-        {cues.length > 0 ? <SubtitleOverlay player={player} cues={cues} /> : null}
-        {torrent.isTorrent && !torrent.needsConsent && !torrent.error ? (
-          statusEvent.status !== 'readyToPlay' ? (
-            <View pointerEvents="none" className="absolute inset-0 items-center justify-center gap-3 px-6">
+          {started && loading && !controls ? (
+            <View pointerEvents="none" style={StyleSheet.absoluteFill} className="items-center justify-center gap-3">
               <ActivityIndicator size="large" color="#ffffff" />
-              <Text className="text-center text-sm text-white">
-                {torrentStatus(torrent.stats, {
-                  hideStats: torrent.hideStats,
-                  // Once something has played, a wait is rebuffering.
-                  bufferedSeconds: player.currentTime > 0 ? player.bufferedPosition - player.currentTime : undefined,
-                })}
-              </Text>
-              {!torrent.hideStats && torrent.stats?.phase === 'streaming' ? (
-                <View className="h-1 w-56 overflow-hidden rounded-full bg-white/20">
-                  <View
-                    className="h-full bg-white"
-                    style={{ width: `${Math.min(100, torrent.stats.bufferProgress * 100)}%` }}
-                  />
-                </View>
-              ) : null}
+              {torrent.isTorrent && !torrent.hideStats ? <Text className="text-sm text-white">{waitingText}</Text> : null}
             </View>
-          ) : null
-        ) : null}
-        {torrent.needsConsent ? (
-          <View className="absolute inset-0 justify-center gap-4 bg-black px-8">
-            <Text className="text-lg font-semibold text-white">P2P Streaming</Text>
-            <Text className="text-sm leading-5 text-slate-300">{P2P_CONSENT}</Text>
-            <View className="flex-row justify-end gap-3">
-              <Pressable accessibilityRole="button" onPress={() => router.back()} className="rounded-lg bg-white/15 px-4 py-2.5">
-                <Text className="text-sm font-semibold text-white">Cancel</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" onPress={() => void torrent.enable()} className="rounded-lg bg-white px-4 py-2.5">
-                <Text className="text-sm font-semibold text-slate-900">Enable P2P</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : null}
-      </View>
-
-      {(torrent.error ?? errorText) ? (
-        <View className="flex-row items-center justify-between bg-red-900/90 px-4 py-3">
-          <Text className="flex-1 pr-3 text-xs text-red-100" numberOfLines={2}>
-            {`${torrent.error ?? errorText} (at ${formatTime(player.currentTime)})`}
-          </Text>
-          {session.sources.length > 1 ? (
-            <Pressable onPress={handleNextSource} className="rounded bg-white px-3 py-1.5">
-              <Text className="text-xs font-semibold text-slate-900">Try next</Text>
-            </Pressable>
           ) : null}
-        </View>
-      ) : null}
+
+          {controls && !locked && started ? (
+            <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+              <View
+                pointerEvents="none"
+                className="absolute inset-x-0 top-0"
+                style={{ height: 160, experimental_backgroundImage: 'linear-gradient(to bottom, rgba(0,0,0,0.7), rgba(0,0,0,0))' }}
+              />
+              <View
+                pointerEvents="none"
+                className="absolute inset-x-0 bottom-0"
+                style={{ height: 260, experimental_backgroundImage: 'linear-gradient(to top, rgba(0,0,0,0.85), rgba(0,0,0,0))' }}
+              />
+
+              <View className="absolute top-2 flex-row" style={{ right: 16 + insets.right }}>
+                <IconButton icon="info-outline" label="Stream info" onPress={() => openPanel('info')} />
+                <IconButton
+                  icon="lock-outline"
+                  label="Lock controls"
+                  onPress={() => {
+                    setLocked(true);
+                    setPanel(null);
+                  }}
+                />
+                <IconButton icon="close" label="Close player" onPress={close} />
+              </View>
+
+              <View pointerEvents="box-none" style={StyleSheet.absoluteFill} className="flex-row items-center justify-center gap-14">
+                <IconButton icon="replay-10" label="Back 10 seconds" size={40} onPress={() => skip(-SKIP_SECONDS)} />
+                <IconButton
+                  icon={isPlaying ? 'pause' : 'play-arrow'}
+                  label={isPlaying ? 'Pause' : 'Play'}
+                  onPress={() => {
+                    if (isPlaying) player.pause();
+                    else player.play();
+                    touch();
+                  }}
+                >
+                  {loading ? (
+                    <ActivityIndicator size="large" color="#ffffff" />
+                  ) : (
+                    <MaterialIcons name={isPlaying ? 'pause' : 'play-arrow'} size={56} color="#ffffff" />
+                  )}
+                </IconButton>
+                <IconButton icon="forward-10" label="Forward 10 seconds" size={40} onPress={() => skip(SKIP_SECONDS)} />
+              </View>
+
+              <View
+                pointerEvents="box-none"
+                className="absolute inset-x-0 bottom-2 gap-1"
+                style={{ paddingLeft: 24 + insets.left, paddingRight: 24 + insets.right }}
+              >
+                <View pointerEvents="none" className="gap-1">
+                  <Text className="font-t3-bold text-xl text-white" numberOfLines={1}>
+                    {session.info.title}
+                  </Text>
+                  {session.info.episodeLine ? (
+                    <Text className="font-t3-medium text-sm text-white/80" numberOfLines={1}>
+                      {session.info.episodeLine}
+                    </Text>
+                  ) : null}
+                  <View className="flex-row flex-wrap gap-1.5">
+                    {badges.map((badge) => (
+                      <Text key={badge} className="rounded bg-white/15 px-2 py-0.5 font-t3-medium text-[11px] text-white">
+                        {badge}
+                      </Text>
+                    ))}
+                  </View>
+                </View>
+                <Timeline
+                  position={position}
+                  buffered={time.bufferedPosition}
+                  duration={duration}
+                  onScrub={setScrub}
+                  onScrubEnd={(seconds) => {
+                    setScrub(null);
+                    seekTo(seconds);
+                    touch();
+                  }}
+                />
+                <View className="flex-row flex-wrap items-center">
+                  <ActionButton icon="layers" label="Sources" onPress={() => openPanel('sources')} />
+                  <ActionButton icon="audiotrack" label="Audio" onPress={() => openPanel('audio')} />
+                  {session.info.series ? <ActionButton icon="video-library" label="Episodes" onPress={() => openPanel('episodes')} /> : null}
+                  {nextEpisode ? (
+                    <ActionButton icon="skip-next" label={findingNext ? 'Cancel' : 'Next episode'} onPress={() => void playNext()} />
+                  ) : null}
+                  {chapters.length > 0 ? <ActionButton icon="bookmarks" label="Chapters" onPress={() => openPanel('chapters')} /> : null}
+                  <ActionButton icon="speed" label={`${speed}x`} onPress={cycleSpeed} />
+                  <ActionButton icon="aspect-ratio" label={RESIZE_LABELS[resize]} onPress={cycleResize} />
+                  <View className="flex-1" />
+                  <Pressable onPress={() => setRemaining((value) => !value)} accessibilityRole="button" className="px-2 py-2">
+                    <Text className="font-t3-medium text-xs text-white">{`${timeText} / ${formatTime(duration)}`}</Text>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          ) : null}
+
+          {controls && locked ? (
+            <View pointerEvents="box-none" style={StyleSheet.absoluteFill} className="items-center justify-center">
+              <IconButton
+                icon="lock"
+                label="Unlock"
+                size={40}
+                onPress={() => {
+                  setLocked(false);
+                  setControls(true);
+                  touch();
+                }}
+              />
+              <Text className="rounded-full bg-black/70 px-4 py-2 font-t3-medium text-sm text-white">Tap to unlock</Text>
+              <View className="absolute inset-x-6 bottom-3">
+                <Timeline position={position} buffered={time.bufferedPosition} duration={duration} disabled onScrub={() => undefined} onScrubEnd={() => undefined} />
+                <Text className="text-right font-t3-medium text-xs text-white">{`${formatTime(position)} / ${formatTime(duration)}`}</Text>
+              </View>
+            </View>
+          ) : null}
+
+          {guide && !panel && !locked && !pip ? (
+            <View pointerEvents="none" className="absolute left-8 top-6 gap-0.5 rounded-lg border-l-2 border-white bg-black/70 px-3 py-2">
+              {warnings.map((warning) => (
+                <Text key={warning.label} className="font-t3-medium text-xs text-white">
+                  {warning.label}
+                  <Text className="text-white/60">{` · ${warning.severity}`}</Text>
+                </Text>
+              ))}
+            </View>
+          ) : null}
+
+          {message ? (
+            <View
+              pointerEvents="none"
+              style={StyleSheet.absoluteFill}
+              className={
+                message.place === 'top' ? 'items-center pt-6' : message.place === 'left' ? 'items-start justify-center pl-10' : 'items-end justify-center pr-10'
+              }
+            >
+              <Text className="rounded-full bg-black/70 px-4 py-2 font-t3-bold text-sm text-white" style={message.color ? { color: message.color } : undefined}>
+                {message.text}
+              </Text>
+            </View>
+          ) : null}
+
+          {pauseScreen ? (
+            <PauseScreen
+              info={session.info}
+              provider={activeSource.provider}
+              onPress={() => {
+                setPauseScreen(false);
+                setControls(true);
+              }}
+            />
+          ) : null}
+
+          {!started && !overlayOpen ? (
+            <OpeningScreen
+              info={session.info}
+              status={torrent.isTorrent ? waitingText : playable ? 'Buffering…' : 'Starting stream…'}
+              progress={torrent.isTorrent && !torrent.hideStats && torrent.stats?.phase === 'streaming' ? torrent.stats.bufferProgress : null}
+              onClose={close}
+            />
+          ) : null}
+
+          {panel === 'sources' ? (
+            <SourcesPanel
+              sources={sourceRows}
+              activeIndex={session.activeIndex}
+              subtitles={subtitleRows}
+              subtitleKey={selectedSubtitle}
+              onApply={applySources}
+              onClose={closePanel}
+            />
+          ) : null}
+          {panel === 'episodes' && session.info.series ? (
+            <EpisodesPanel series={session.info.series} onPlay={(item, sources, index) => void playEpisode(item, sources, index)} onClose={closePanel} />
+          ) : null}
+          {panel === 'chapters' ? (
+            <SidePanel title="Chapters" choices={chapterChoices} empty="No chapters." onClose={closePanel} />
+          ) : null}
+          {panel === 'info' ? <StreamInfoPanel sections={infoSections()} onClose={closePanel} /> : null}
+          {panel === 'audio' ? (
+            <SidePanel title="Audio" choices={audioChoices} empty="This video has one audio track." onClose={closePanel} />
+          ) : null}
+
+          {failure !== null ? (
+            <ErrorScreen message={failure} onBack={close} onNext={session.sources.length > 1 ? handleNextSource : null} />
+          ) : null}
+
+          {torrent.needsConsent ? (
+            <View style={StyleSheet.absoluteFill} className="items-center justify-center gap-3 bg-black px-16">
+              <Text className="font-t3-bold text-lg text-white">P2P Streaming</Text>
+              <Text className="max-w-xl font-t3-regular text-xs leading-4 text-white/80">{P2P_CONSENT}</Text>
+              <View className="flex-row gap-3">
+                <Pressable accessibilityRole="button" onPress={close} className="rounded-full bg-white/15 px-5 py-2.5">
+                  <Text className="font-t3-medium text-sm text-white">Cancel</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" onPress={() => void torrent.enable()} className="rounded-full bg-white px-5 py-2.5">
+                  <Text className="font-t3-medium text-sm text-black">Enable P2P</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+        </>
+      )}
     </View>
   );
 }

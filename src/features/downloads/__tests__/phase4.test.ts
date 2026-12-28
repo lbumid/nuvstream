@@ -143,6 +143,41 @@ describe('Phase 4 DownloadManager (Drizzle + SQLite)', () => {
     }
   });
 
+  it('holds each movie or episode once, however often download is tapped', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nuvstream-dl-'));
+    const { db, close } = openTestDrizzleDb(path.join(dir, 'test.db'));
+    try {
+      migrateDatabase(db);
+      let now = 0;
+      const dm = new DownloadManager({
+        store: new DownloadStore(db),
+        clock: () => ++now,
+        executor: createFakeExecutor(dir, { run: () => new Promise(() => undefined) }),
+      });
+      const movie = { kind: 'tmdb' as const, type: 'movie' as const, id: 7, title: 'Movie', year: 2020, alternativeTitles: [] };
+      const sized = makeSource({ sizeBytes: 1000 });
+      // Two taps at once, both waiting on the free space check.
+      const results = await Promise.allSettled([dm.enqueue('Movie', sized, movie), dm.enqueue('Movie', sized, movie)]);
+      assert.deepEqual(results.map((r) => r.status), ['fulfilled', 'rejected']);
+      assert.equal(dm.list().length, 1);
+      const id = dm.list()[0]!.id;
+
+      // The same source again resumes a paused download.
+      await dm.pause(id);
+      assert.equal((await dm.enqueue('Movie', sized, movie)).id, id);
+      assert.equal(dm.list().length, 1);
+
+      // Another source takes an unfinished download's place.
+      await dm.pause(id);
+      const other = await dm.enqueue('Movie', makeSource({ url: 'https://cdn.example/other.mp4' }), movie);
+      assert.notEqual(other.id, id);
+      assert.deepEqual(dm.list().map((r) => r.id), [other.id]);
+    } finally {
+      close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('recovers interrupted downloads as paused on restart (T4.3)', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nuvstream-dl-'));
     const { db, close } = openTestDrizzleDb(path.join(dir, 'test.db'));

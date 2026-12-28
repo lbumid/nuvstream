@@ -26,13 +26,17 @@
           "android": {
             "cmakeVersion": "3.31.6",
             "kotlinVersion": "2.4.10",
-            "usesCleartextTraffic": true
+            "usesCleartextTraffic": true,
+            "extraProguardRules": "# FFmpeg audio decoder: native code calls these by name.\n-keep class io.github.anilbeesetti.nextlib.** { *; }\n-keep class androidx.media3.decoder.** { *; }"
           }
         }
       ],
       "expo-router",
       "expo-sqlite",
-      "expo-video",
+      [
+        "expo-video",
+        { "supportsBackgroundPlayback": true, "supportsPictureInPicture": true }
+      ],
       "expo-font",
       "expo-status-bar"
     ],

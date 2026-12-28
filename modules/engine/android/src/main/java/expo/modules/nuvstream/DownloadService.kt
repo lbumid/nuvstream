@@ -1,8 +1,6 @@
 package expo.modules.nuvstream
 
 import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
@@ -53,10 +51,8 @@ class DownloadService : Service() {
 
   private fun buildNotification(title: String): Notification {
     val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      getSystemService(NotificationManager::class.java).createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, "Downloads", NotificationManager.IMPORTANCE_LOW),
-      )
-      Notification.Builder(this, CHANNEL_ID)
+      DownloadNotifications.createServiceChannel(this)
+      Notification.Builder(this, DownloadNotifications.SERVICE_CHANNEL_ID)
     } else {
       @Suppress("DEPRECATION")
       Notification.Builder(this)
@@ -65,7 +61,7 @@ class DownloadService : Service() {
       PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
     }
     return builder
-      .setContentTitle("Downloading")
+      .setContentTitle("Downloads running")
       .setContentText(title)
       .setSmallIcon(android.R.drawable.stat_sys_download)
       .setContentIntent(open)
@@ -74,7 +70,6 @@ class DownloadService : Service() {
   }
 
   companion object {
-    private const val CHANNEL_ID = "downloads"
     private const val NOTIFICATION_ID = 4201
     private const val EXTRA_TITLE = "title"
     private const val ACTION_STOP = "nuvstream.downloads.STOP"

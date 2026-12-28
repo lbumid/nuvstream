@@ -33,6 +33,8 @@ export type TorrentStats = {
   bufferProgress: number;
 };
 
+export type DownloadAction = { id: string; action: 'pause' | 'resume' | 'cancel' };
+
 type NuvstreamEngine = {
   getNuvioStreams(
     code: string,
@@ -67,8 +69,16 @@ type NuvstreamEngine = {
   torrentShutdown(): Promise<void>;
   /** Resolves with the bytes still cached. */
   torrentClearCache(options: TorrentOptions): Promise<number>;
+  /** The phone's media volume, from 0 to 1. */
+  getMediaVolume(): number;
+  setMediaVolume(level: number): void;
   startDownloadService(title: string): Promise<void>;
   stopDownloadService(): Promise<void>;
+  /** One notification per download; progress is a percentage, or -1 when unknown. */
+  showDownloadNotification(id: string, title: string, text: string, progress: number, state: string): void;
+  dismissDownloadNotification(id: string): void;
+  dismissDownloadNotifications(): void;
+  addListener(event: 'onDownloadAction', listener: (e: DownloadAction) => void): { remove(): void };
   setFileReadOnly(pathOrUri: string): Promise<boolean>;
   getSafeModeState(): Promise<SafeModeState>;
   exitSafeMode(): Promise<SafeModeState>;

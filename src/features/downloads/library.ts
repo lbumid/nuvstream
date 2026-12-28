@@ -51,7 +51,7 @@ export function groupDownloads(records: DownloadRecord[]): LibraryGroup[] {
   return [...groups.values()];
 }
 
-function sameMedia(a: MediaRef, b: MediaRef): boolean {
+export function sameMedia(a: MediaRef, b: MediaRef): boolean {
   if (a.kind === 'cloudstream') return b.kind === 'cloudstream' && a.pluginId === b.pluginId && a.data === b.data;
   if (b.kind !== 'tmdb' || a.id !== b.id || a.type !== b.type) return false;
   return a.type === 'movie' || (b.type === 'tv' && a.season === b.season && a.episode === b.episode);

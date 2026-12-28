@@ -15,6 +15,7 @@ import type { StreamSource, StreamType } from '../sources/types';
 import { DownloadManager } from './downloadManager';
 import { DownloadStore } from './downloadStore';
 import { type ExportPlan, planDashExport, planHlsExport } from './exportPlan';
+import { createNotificationTracker } from './notifications';
 import { pickRefreshedSource } from './refreshSource';
 import { type SegmentedIo, createSegmentedTask } from './segmented/segmentedTask';
 import type { DownloadExecutor, DownloadRecord, DownloadTaskHandle } from './types';
@@ -280,6 +281,15 @@ function updateKeepAlive(records: DownloadRecord[]): void {
   void (title ? engine.startDownloadService(title) : engine.stopDownloadService()).catch(() => undefined);
 }
 
+const trackNotifications = createNotificationTracker();
+
+function updateNotifications(records: DownloadRecord[]): void {
+  if (Platform.OS !== 'android') return;
+  const { show, dismiss } = trackNotifications(records, Date.now());
+  for (const n of show) engine.showDownloadNotification(n.id, n.title, n.text, n.progress, n.state);
+  for (const id of dismiss) engine.dismissDownloadNotification(id);
+}
+
 /** Asks to show download progress; downloads work without it. */
 export async function requestDownloadNotifications(): Promise<void> {
   if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
@@ -310,6 +320,7 @@ export async function getDownloadManager(): Promise<DownloadManager> {
       refreshSource,
       onChange(records) {
         updateKeepAlive(records);
+        updateNotifications(records);
         listeners.forEach((cb) => cb(records));
       },
     });
@@ -318,7 +329,16 @@ export async function getDownloadManager(): Promise<DownloadManager> {
     manager.repairSizes((record) =>
       isSegmented(record.streamType) ? new File(record.localPath!).parentDirectory.size : null,
     );
+    if (Platform.OS === 'android') {
+      engine.dismissDownloadNotifications();
+      engine.addListener('onDownloadAction', ({ id, action }) => {
+        if (action === 'pause') void manager.pause(id);
+        else if (action === 'resume') void manager.resume(id);
+        else void manager.delete(id);
+      });
+    }
     for (const id of manager.recover()) void manager.resume(id);
+    updateNotifications(manager.list());
   }
   return singleton;
 }

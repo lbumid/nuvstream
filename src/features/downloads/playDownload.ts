@@ -13,6 +13,17 @@ export async function playDownload(record: DownloadRecord): Promise<void> {
   if (!source) throw new Error('The downloaded file is missing.');
   const key = record.meta?.resumeKey ?? `offline:${record.id}`;
   const position = getResumePosition((await getPluginManager()).store, key);
-  setPendingPlaybackSession(createPlaybackSession(record.title, key, [source], 0, position));
+  const meta = record.meta;
+  const info = meta
+    ? {
+        title: meta.showTitle,
+        posterUrl: meta.posterUrl,
+        episodeLine:
+          meta.kind === 'series'
+            ? [`S${meta.season ?? 1} E${meta.episode ?? 1}`, meta.episodeName].filter(Boolean).join(' • ')
+            : null,
+      }
+    : undefined;
+  setPendingPlaybackSession(createPlaybackSession(record.title, key, [source], 0, position, info));
   router.push('/player');
 }

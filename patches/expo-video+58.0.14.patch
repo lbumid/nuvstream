@@ -1,3 +1,17 @@
+diff --git a/node_modules/expo-video/android/build.gradle b/node_modules/expo-video/android/build.gradle
+index dcbcd7a..24020f6 100644
+--- a/node_modules/expo-video/android/build.gradle
++++ b/node_modules/expo-video/android/build.gradle
+@@ -25,6 +25,9 @@ dependencies {
+   implementation "androidx.media3:media3-exoplayer-hls:${androidxMedia3Version}"
+   implementation "androidx.media3:media3-ui:${androidxMedia3Version}"
+   implementation "androidx.media3:media3-datasource-okhttp:${androidxMedia3Version}"
++  // Software audio decoders for codecs a device lacks (AC-3, E-AC-3, DTS, TrueHD). GPL-3.0.
++  // The part before the dash must match androidxMedia3Version.
++  implementation "io.github.anilbeesetti:nextlib-media3ext:${androidxMedia3Version}-0.11.0"
+ 
+   def fragment_version = "1.8.9"
+   implementation "androidx.fragment:fragment:$fragment_version"
 diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoRequestInterceptors.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/VideoRequestInterceptors.kt
 new file mode 100644
 index 0000000..a507a02
@@ -25,6 +39,56 @@ index 0000000..a507a02
 +  @Synchronized
 +  fun get(url: String?): Interceptor? = byUrl[url]
 +}
+diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayer.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
+index 7ccce96..cfb27cc 100644
+--- a/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
++++ b/node_modules/expo-video/android/src/main/java/expo/modules/video/player/VideoPlayer.kt
+@@ -18,6 +18,11 @@ import androidx.media3.common.Tracks
+ import androidx.media3.common.util.UnstableApi
+ import androidx.media3.exoplayer.DecoderReuseEvaluation
+ import androidx.media3.exoplayer.DefaultRenderersFactory
++import androidx.media3.exoplayer.Renderer
++import androidx.media3.exoplayer.audio.AudioRendererEventListener
++import androidx.media3.exoplayer.audio.AudioSink
++import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
++import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegAudioRenderer
+ import androidx.media3.exoplayer.ExoPlayer
+ import androidx.media3.exoplayer.analytics.AnalyticsListener
+ import androidx.media3.exoplayer.hls.HlsManifest
+@@ -57,11 +62,32 @@ import java.io.FileInputStream
+ import java.lang.ref.WeakReference
+ import kotlin.time.DurationUnit
+ 
++// Puts FFmpeg ahead of the platform audio decoders. It can't go after them: ExoPlayer hands a whole track
++// group to one renderer, and an HLS group mixing AAC with AC-3 would go to the platform one, which then
++// fails on AC-3. NextLib's own factory also replaces the video and subtitle renderers, which we don't want.
++@UnstableApi
++private class FfmpegAudioRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
++  override fun buildAudioRenderers(
++    context: Context,
++    extensionRendererMode: Int,
++    mediaCodecSelector: MediaCodecSelector,
++    enableDecoderFallback: Boolean,
++    audioSink: AudioSink,
++    eventHandler: android.os.Handler,
++    eventListener: AudioRendererEventListener,
++    out: java.util.ArrayList<Renderer>
++  ) {
++    val first = out.size
++    super.buildAudioRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, audioSink, eventHandler, eventListener, out)
++    out.add(first, FfmpegAudioRenderer(eventHandler, eventListener, audioSink))
++  }
++}
++
+ // https://developer.android.com/guide/topics/media/media3/getting-started/migration-guide#improvements_in_media3
+ @UnstableApi
+ class VideoPlayer(val context: Context, appContext: AppContext, source: VideoSource?, playerBuilderOptions: expo.modules.video.records.PlayerBuilderOptions? = null) : AutoCloseable, SharedObject(appContext), IntervalUpdateEmitter {
+   // This improves the performance of playing DRM-protected content
+-  private var renderersFactory = DefaultRenderersFactory(context)
++  private var renderersFactory = FfmpegAudioRenderersFactory(context)
+     .forceEnableMediaCodecAsynchronousQueueing()
+     .setEnableDecoderFallback(true)
+   private val listeners: MutableList<WeakReference<VideoPlayerListener>> = mutableListOf()
 diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt b/node_modules/expo-video/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
 index 0f1207c..3a279e9 100644
 --- a/node_modules/expo-video/android/src/main/java/expo/modules/video/utils/DataSourceUtils.kt
