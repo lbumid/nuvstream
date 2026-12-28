@@ -7,6 +7,8 @@ export type SubtitleTrack = {
   url: string;
   language: string;
   headers?: Record<string, string>;
+  /** The add-on it came from, when not from the source. */
+  addon?: string;
 };
 
 export type StreamSource = {
@@ -22,6 +24,8 @@ export type StreamSource = {
   headers: Record<string, string>;
   subtitles: SubtitleTrack[];
   drm: boolean;
+  /** Keys that open a ClearKey stream, as `kid:key,kid:key` in hex. */
+  clearKeys?: string;
   downloadable: boolean;
   /** Set for torrent sources, whose `url` only identifies them. */
   torrent?: TorrentInfo;
@@ -129,6 +133,8 @@ export type CloudstreamRawLink = {
   type: string;
   headers: Record<string, string>;
   drm?: boolean;
+  kid?: string;
+  key?: string;
 };
 
 export type CloudstreamRawSubtitle = {

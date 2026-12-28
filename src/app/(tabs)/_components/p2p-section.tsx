@@ -1,7 +1,7 @@
 import engine from '@engine';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
 
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import {
@@ -12,29 +12,11 @@ import {
   saveTorrentSettings,
 } from '@/shared/services/torrent/settings';
 import { ListSection, ListToggleRow } from '@/shared/ui/list';
-import { Button, Chip, Notice } from '@/shared/ui/controls';
+import { Button, Choices, Notice } from '@/shared/ui/controls';
 
 const PROFILES = [['soft', 'Soft'], ['balanced', 'Balanced'], ['fast', 'Fast']] as const;
 const CACHES = [['memory', 'Memory only'], ['none', 'No cache'], ['2gb', '2 GB'], ['5gb', '5 GB'], ['10gb', '10 GB']] as const;
 const UPLOADS = [[0, 'Off'], [256 * 1024, '256 KB/s'], [1024 * 1024, '1 MB/s'], [-1, 'Unlimited']] as const;
-
-function Choices<T extends string | number>(props: {
-  label: string;
-  options: readonly (readonly [T, string])[];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <View className="gap-2">
-      <Text className="font-t3-medium text-sm text-foreground">{props.label}</Text>
-      <View className="flex-row flex-wrap gap-2">
-        {props.options.map(([value, label]) => (
-          <Chip key={value} label={label} selected={props.value === value} onPress={() => props.onChange(value)} />
-        ))}
-      </View>
-    </View>
-  );
-}
 
 /** Torrent streaming settings. */
 export function P2pSection() {

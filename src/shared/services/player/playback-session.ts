@@ -17,6 +17,8 @@ export type PlayerInfo = {
   year?: number | null;
   /** For the parental guide. */
   imdbId?: string | null;
+  /** The names an anime goes by, to look up its skip times. Unset for anything else. */
+  animeTitles?: string[];
   /** Set for episodes, for the episodes panel. */
   series?: SeriesContext;
   /** What is playing, to search the providers again when every source has failed. */

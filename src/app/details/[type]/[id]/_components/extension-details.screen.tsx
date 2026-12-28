@@ -58,6 +58,7 @@ export function ExtensionDetailsScreen({ pluginId, url, title }: { pluginId: str
     posterUrl: meta.posterUrl,
     library: { mediaKey, pluginId, pageUrl: url },
     description: meta.plot,
+    ...(/anime|ova/i.test(meta.type) ? { animeTitles: [name] } : {}),
   };
   const ref = (data: string) => ({ kind: 'cloudstream' as const, pluginId, provider: meta.provider, data });
 

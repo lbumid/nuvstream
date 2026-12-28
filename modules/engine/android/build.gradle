@@ -17,10 +17,25 @@ android {
 
 // Keep versions in step with modules/engine/tests/gradle/libs.versions.toml.
 dependencies {
-  // Built from source with patches/expo-video+*.patch, which adds VideoRequestInterceptors.
+  // Built from source with patches/expo-video+*.patch, which adds VideoRequestInterceptors and VideoPlayerHooks.
   implementation project(':expo-video')
   // Torrent engine, fetched by scripts/fetch-nuvio-engine.mjs and wrapped by Expo autolinking.
   implementation project(":${project.name}\$nuvio-engine")
+  // Styled (ASS/SSA) subtitles, fetched and wrapped the same way.
+  implementation project(":${project.name}\$nuvio-libass")
+
+  // The same version as expo-video's build.gradle.
+  def media3 = '1.9.1'
+  implementation "androidx.media3:media3-exoplayer:$media3"
+  implementation "androidx.media3:media3-exoplayer-dash:$media3"
+  implementation "androidx.media3:media3-exoplayer-hls:$media3"
+  implementation "androidx.media3:media3-ui:$media3"
+  // Software audio decoders for codecs a device lacks (AC-3, E-AC-3, DTS, TrueHD). FFmpeg is linked into
+  // its one library, so it does not clash with the FFmpeg libraries of MPV.
+  implementation 'org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1'
+  // The other player engine.
+  implementation 'io.github.abdallahmehiz:mpv-android-lib-android:0.2.2'
+
   implementation('com.github.recloudstream.cloudstream:library-android:dce18a3020') {
     // NiceHttp names the JVM build, which duplicates the Android build below.
     exclude group: 'com.squareup.okhttp3', module: 'okhttp-jvm'

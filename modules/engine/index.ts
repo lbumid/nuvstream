@@ -1,4 +1,7 @@
-import { requireNativeModule } from 'expo';
+import { requireNativeModule, requireNativeView, SharedObject } from 'expo';
+import type { AudioTrack, SubtitleTrack, VideoPlayerStatus, VideoTrack } from 'expo-video';
+import type { ComponentType } from 'react';
+import type { ViewProps } from 'react-native';
 
 export type CloudstreamProbe = {
   provider: string;
@@ -35,7 +38,75 @@ export type TorrentStats = {
 
 export type DownloadAction = { id: string; action: 'pause' | 'resume' | 'cancel' };
 
+/** Settings of whichever player is playing. What is left out goes back to its default. */
+export type PlayerOptions = {
+  gainDb?: number;
+  nightMode?: string;
+  audioDelayMs?: number;
+  subtitleDelayMs?: number;
+  /** Speakers to mix surround sound down to, 0 for none. Applies to the next video. */
+  channels?: number;
+  /** Draw ASS/SSA subtitles with libass. Applies to the next player. */
+  styledSubtitles?: boolean;
+  styledSubtitleScale?: number;
+  /** Hide the text of subtitles inside the video, because the `cuesChange` listener draws it. */
+  drawsCues?: boolean;
+  /** Seconds MPV reads ahead. */
+  bufferSeconds?: number;
+};
+
+type MpvPlayerEvents = {
+  statusChange(event: { status: VideoPlayerStatus; error?: { message: string } | null }): void;
+  playingChange(event: { isPlaying: boolean }): void;
+  timeUpdate(event: { currentTime: number; bufferedPosition: number }): void;
+  sourceLoad(event: { duration: number }): void;
+  playToEnd(): void;
+  availableAudioTracksChange(event: { availableAudioTracks: AudioTrack[] }): void;
+  availableSubtitleTracksChange(event: { availableSubtitleTracks: SubtitleTrack[] }): void;
+  cuesChange(event: { text: string }): void;
+};
+
+/** What the engine adds to the events of expo-video's player. */
+export type ExoPlayerEvents = {
+  cuesChange(event: { text: string }): void;
+  /** The phone cannot decode the picture, so only the sound plays. */
+  videoUnsupported(): void;
+};
+
+/** MPV, with the parts of expo-video's `VideoPlayer` that the player screen uses. */
+export declare class MpvPlayer extends SharedObject<MpvPlayerEvents> {
+  readonly status: VideoPlayerStatus;
+  readonly playing: boolean;
+  readonly duration: number;
+  readonly bufferedPosition: number;
+  readonly videoTrack: VideoTrack | null;
+  readonly availableAudioTracks: AudioTrack[];
+  readonly availableSubtitleTracks: SubtitleTrack[];
+  currentTime: number;
+  playbackRate: number;
+  audioTrack: AudioTrack | null;
+  subtitleTrack: SubtitleTrack | null;
+  /** Opens a video, from `start` seconds in. */
+  load(source: { url: string; headers: Record<string, string>; start: number } | null): void;
+  play(): void;
+  pause(): void;
+  seekBy(seconds: number): void;
+  setStyledSubtitle(text: string | null): void;
+}
+
 type NuvstreamEngine = {
+  MpvPlayer: typeof MpvPlayer;
+  setPlayerOptions(options: PlayerOptions): void;
+  /** Remembers the keys, as `kid:key,kid:key` in hex, that open the video at this address. */
+  setClearKeys(url: string, keys: string | null): void;
+  /** Why ExoPlayer last failed, as one of its error codes, or 0. */
+  getPlayerErrorCode(): number;
+  /** When the lines of each text track inside the video start, in seconds, as far as it has been read. */
+  getEmbeddedCueTimes(): number[][];
+  /** Has libass draw a subtitle file over ExoPlayer. False when it cannot. */
+  setStyledSubtitle(text: string | null): boolean;
+  /** Names the device that sound plays on. */
+  getAudioOutput(): string | null;
   getNuvioStreams(
     code: string,
     tmdbId: string,
@@ -83,6 +154,7 @@ type NuvstreamEngine = {
   dismissDownloadNotification(id: string): void;
   dismissDownloadNotifications(): void;
   addListener(event: 'onDownloadAction', listener: (e: DownloadAction) => void): { remove(): void };
+  addListener(event: 'onAudioOutputChange', listener: (e: { output: string | null }) => void): { remove(): void };
   /** The phone's processor types, best first. */
   getSupportedAbis(): string[];
   /** Opens Android's installer for a downloaded APK. */
@@ -92,5 +164,9 @@ type NuvstreamEngine = {
   exitSafeMode(): Promise<SafeModeState>;
   probeCloudstream(url: string, sha256: string, query: string): Promise<CloudstreamProbe>;
 };
+
+/** The picture of an `MpvPlayer`. */
+export const MpvView: ComponentType<ViewProps & { player: MpvPlayer; contentFit: 'contain' | 'cover' | 'fill' }> =
+  requireNativeView('NuvstreamEngine');
 
 export default requireNativeModule<NuvstreamEngine>('NuvstreamEngine');

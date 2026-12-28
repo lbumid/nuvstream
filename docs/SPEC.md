@@ -93,6 +93,10 @@ Code under `nuvstream/` in the module must not import Android classes, so it can
 - **PL-3** If a source fails, offer the next one without losing the position.
 - **PL-4** Send each source and subtitle its own headers, including HLS and DASH segment requests.
 - **PL-5** Apply a CloudStream extension's network interceptor.
+- **PL-6** Play with ExoPlayer, and with MPV what ExoPlayer cannot. The viewer can choose either.
+- **PL-7** Apply the viewer's subtitle size, colour and delay to subtitles inside the video too. Draw ASS/SSA with libass.
+- **PL-8** Offer audio boost, night mode, and an audio delay remembered per output device.
+- **PL-9** Play ClearKey streams whose source hands out the keys. They stay excluded from downloads.
 
 ### Downloads
 - **DL-1** Queue, pause, resume, cancel, retry and delete.

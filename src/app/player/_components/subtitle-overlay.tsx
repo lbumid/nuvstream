@@ -1,28 +1,15 @@
+import type { MpvPlayer } from '@engine';
 import { useEvent } from 'expo';
 import type { VideoPlayer } from 'expo-video';
 import { Text, View } from 'react-native';
 
 import type { PlayerPreferences } from '@/shared/services/player/preferences';
-import { type Cue, subtitleTextAt } from '@/shared/services/player/subtitles';
+import { type Cue, subtitleTextAt, withoutSdh } from '@/shared/services/player/subtitles';
 
-type Props = {
-  player: VideoPlayer;
-  cues: Cue[];
-  raised?: boolean;
-  style: PlayerPreferences;
-  /** Seconds the subtitles are shown late. */
-  delay: number;
-};
+type Look = { raised?: boolean; style: PlayerPreferences };
 
-/** Draws external subtitles, because expo-video can only show ones inside the video. */
-export function SubtitleOverlay({ player, cues, raised, style, delay }: Props) {
-  const { currentTime } = useEvent(player, 'timeUpdate', {
-    currentTime: player.currentTime,
-    currentLiveTimestamp: null,
-    currentOffsetFromLive: null,
-    bufferedPosition: 0,
-  });
-  const text = subtitleTextAt(cues, currentTime - delay);
+function SubtitleText({ text: raw, raised, style }: Look & { text: string }) {
+  const text = style.hideSdh ? withoutSdh(raw) : raw;
   if (!text) return null;
   return (
     <View pointerEvents="none" className="absolute inset-x-4 items-center" style={{ bottom: (raised ? 144 : 20) + style.subtitleLift }}>
@@ -40,4 +27,21 @@ export function SubtitleOverlay({ player, cues, raised, style, delay }: Props) {
       </Text>
     </View>
   );
+}
+
+/** Draws a subtitle file. `delay` is the seconds it is shown late. */
+export function SubtitleOverlay({ player, cues, delay, ...look }: Look & { player: VideoPlayer; cues: Cue[]; delay: number }) {
+  const { currentTime } = useEvent(player, 'timeUpdate', {
+    currentTime: player.currentTime,
+    currentLiveTimestamp: null,
+    currentOffsetFromLive: null,
+    bufferedPosition: 0,
+  });
+  return <SubtitleText text={subtitleTextAt(cues, currentTime - delay)} {...look} />;
+}
+
+/** Draws the subtitles inside the video. Both players report their text, already delayed. */
+export function EmbeddedSubtitleOverlay({ player, ...look }: Look & { player: VideoPlayer }) {
+  const { text } = useEvent(player as unknown as MpvPlayer, 'cuesChange', { text: '' });
+  return <SubtitleText text={text} {...look} />;
 }
