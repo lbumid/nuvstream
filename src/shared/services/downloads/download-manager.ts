@@ -1,4 +1,5 @@
 import type { MediaRef, StreamSource } from '../sources/types.ts';
+import { withDefaultUserAgent } from '../sources/user-agent.ts';
 import { DownloadStore } from './download-store.ts';
 import { sameMedia } from './library.ts';
 import { type DownloadViewer, downloadOwners, isVisible } from './sharing.ts';
@@ -318,7 +319,9 @@ export class DownloadManager {
     let handle: DownloadTaskHandle;
     // Pausing, canceling or deleting detaches the handle, so a late result cannot change anything.
     const isCurrent = () => this.handles.get(id) === handle;
-    handle = this.executor.createTask(active, (bytesDownloaded, totalBytes) => {
+    // Added here, not saved on the record, so every kind of transfer sends it, resumed ones too.
+    const request = { ...active, headers: withDefaultUserAgent(active.headers) };
+    handle = this.executor.createTask(request, (bytesDownloaded, totalBytes) => {
       if (!isCurrent()) return;
       const latest = this.store.get(id);
       if (latest) this.update(id, { bytesDownloaded, totalBytes: totalBytes ?? latest.totalBytes });
