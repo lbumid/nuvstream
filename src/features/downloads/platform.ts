@@ -8,6 +8,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import { loadSubtitleText } from '../player/loadSubtitle';
 import { migrateDatabase } from '../plugins/database';
 import { getPluginManager } from '../plugins/platform';
+import { recordErrorReport } from '../errorReports/platform';
 import { schema } from '../plugins/schema';
 import { createSourceResolverRuntime } from '../sources/platform';
 import { resolveSources } from '../sources/sourceResolver';
@@ -313,12 +314,30 @@ export async function getDownloadManager(): Promise<DownloadManager> {
     const db = drizzle(sqlite, { schema });
     migrateDatabase(db);
     const store = new DownloadStore(db);
+    const reportedFailedIds = new Set<string>();
     singleton = new DownloadManager({
       store,
       executor: createExpoDownloadExecutor(),
       maxActive: 2,
       refreshSource,
       onChange(records) {
+        for (const record of records) {
+          if (record.status === 'failed' && !reportedFailedIds.has(record.id)) {
+            reportedFailedIds.add(record.id);
+            recordErrorReport({
+              category: 'download_error',
+              error: record.error ?? 'Download failed',
+              context: {
+                operation: 'download',
+                pluginId: record.pluginId,
+                mediaTitle: record.title,
+                extra: { streamType: record.streamType },
+              },
+            });
+          } else if (record.status !== 'failed') {
+            reportedFailedIds.delete(record.id);
+          }
+        }
         updateKeepAlive(records);
         updateNotifications(records);
         listeners.forEach((cb) => cb(records));

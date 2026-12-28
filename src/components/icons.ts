@@ -42,3 +42,5 @@ export { default as ShieldPlusIcon } from 'lucide-react-native/icons/shield-plus
 export { default as SkipForwardIcon } from 'lucide-react-native/icons/skip-forward';
 export { default as SunIcon } from 'lucide-react-native/icons/sun';
 export { default as XIcon } from 'lucide-react-native/icons/x';
+export { default as BugIcon } from 'lucide-react-native/icons/bug';
+export { default as SendIcon } from 'lucide-react-native/icons/send';

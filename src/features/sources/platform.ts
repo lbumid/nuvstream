@@ -1,5 +1,6 @@
 import engine from '@engine';
 
+import { recordErrorReport } from '../errorReports/platform';
 import { getPluginManager } from '../plugins/platform';
 import type { InstalledPlugin } from '../plugins/types';
 import { TmdbClient } from '../tmdb/tmdbClient';
@@ -12,12 +13,39 @@ import type {
   CloudstreamSearchResponse,
 } from './types';
 
+function captureProviderError(
+  plugin: InstalledPlugin,
+  operation: string,
+  err: unknown,
+  extra?: Record<string, string | number | boolean | null>,
+  knownSecrets: readonly string[] = [],
+): never {
+  recordErrorReport({
+    category: 'provider_error',
+    error: err,
+    knownSecrets,
+    context: {
+      operation,
+      pluginId: plugin.id,
+      pluginName: plugin.name,
+      pluginOrigin: plugin.origin,
+      pluginVersion: plugin.version,
+      extra,
+    },
+  });
+  throw err;
+}
+
 export async function cloudstreamHome(
   plugin: InstalledPlugin,
   page = 1,
 ): Promise<CloudstreamHomeResponse> {
-  const json = await engine.cloudstreamHome(plugin.activePath, page);
-  return JSON.parse(json) as CloudstreamHomeResponse;
+  try {
+    const json = await engine.cloudstreamHome(plugin.activePath, page);
+    return JSON.parse(json) as CloudstreamHomeResponse;
+  } catch (err) {
+    captureProviderError(plugin, 'cloudstreamHome', err, { page });
+  }
 }
 
 export async function cloudstreamSearch(
@@ -25,38 +53,61 @@ export async function cloudstreamSearch(
   query: string,
   page = 1,
 ): Promise<CloudstreamSearchResponse> {
-  const json = await engine.cloudstreamSearch(plugin.activePath, query, page);
-  return JSON.parse(json) as CloudstreamSearchResponse;
+  try {
+    const json = await engine.cloudstreamSearch(plugin.activePath, query, page);
+    return JSON.parse(json) as CloudstreamSearchResponse;
+  } catch (err) {
+    captureProviderError(plugin, 'cloudstreamSearch', err, { query, page });
+  }
 }
 
 export async function cloudstreamLoad(
   plugin: InstalledPlugin,
   url: string,
 ): Promise<CloudstreamLoadResponse> {
-  const json = await engine.cloudstreamLoad(plugin.activePath, url);
-  return JSON.parse(json) as CloudstreamLoadResponse;
+  try {
+    const json = await engine.cloudstreamLoad(plugin.activePath, url);
+    return JSON.parse(json) as CloudstreamLoadResponse;
+  } catch (err) {
+    captureProviderError(plugin, 'cloudstreamLoad', err, { url });
+  }
 }
 
 export async function cloudstreamLoadLinks(
   plugin: InstalledPlugin,
   data: string,
 ): Promise<CloudstreamLinksResponse> {
-  const json = await engine.cloudstreamLoadLinks(plugin.activePath, data);
-  return JSON.parse(json) as CloudstreamLinksResponse;
+  try {
+    const json = await engine.cloudstreamLoadLinks(plugin.activePath, data);
+    return JSON.parse(json) as CloudstreamLinksResponse;
+  } catch (err) {
+    captureProviderError(plugin, 'cloudstreamLoadLinks', err);
+  }
 }
 
 export async function createSourceResolverRuntime(): Promise<SourceResolverRuntime> {
   const manager = await getPluginManager();
   const tmdbKey = getTmdbApiKey(manager.store);
   const tmdbClient = tmdbKey ? new TmdbClient({ apiKey: tmdbKey }) : null;
+  const secrets = tmdbKey ? [tmdbKey] : [];
 
   return {
     async runNuvio(plugin, tmdbId, mediaType, season, episode, settingsJson) {
-      const code = await manager.fileStore.readText(plugin.activePath);
-      return engine.getNuvioStreams(code, tmdbId, mediaType, season, episode, settingsJson, {
-        scraperId: plugin.internalName,
-        tmdbApiKey: tmdbKey ?? '',
-      });
+      try {
+        const code = await manager.fileStore.readText(plugin.activePath);
+        return await engine.getNuvioStreams(code, tmdbId, mediaType, season, episode, settingsJson, {
+          scraperId: plugin.internalName,
+          tmdbApiKey: tmdbKey ?? '',
+        });
+      } catch (err) {
+        captureProviderError(
+          plugin,
+          'runNuvio',
+          err,
+          { tmdbId, mediaType, season, episode },
+          secrets,
+        );
+      }
     },
     searchCloudstream: (plugin, query) => cloudstreamSearch(plugin, query),
     loadCloudstream: (plugin, url) => cloudstreamLoad(plugin, url),

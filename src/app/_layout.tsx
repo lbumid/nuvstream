@@ -5,9 +5,13 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { getDownloadManager } from '@/features/downloads/platform';
+import { installGlobalErrorHandlers } from '@/features/errorReports/platform';
 import { getPluginManager } from '@/features/plugins/platform';
 import { AppThemeProvider, useAppTheme, useColors } from '@/theme';
+
+installGlobalErrorHandlers();
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_700Bold });
@@ -48,11 +52,13 @@ function Navigation() {
       }}
     >
       <StatusBar style={appearance === 'dark' ? 'light' : 'dark'} />
-      {/* Screens draw their own header (components/Screen). */}
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="player" options={{ presentation: 'fullScreenModal' }} />
-      </Stack>
+      <ErrorBoundary>
+        {/* Screens draw their own header (components/Screen). */}
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="player" options={{ presentation: 'fullScreenModal' }} />
+        </Stack>
+      </ErrorBoundary>
     </ThemeProvider>
   );
 }

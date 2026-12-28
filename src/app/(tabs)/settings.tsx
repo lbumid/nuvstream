@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 
 import {
   ArrowUpDownIcon,
+  BugIcon,
   DownloadIcon,
   InfoIcon,
   KeyRoundIcon,
@@ -10,10 +11,12 @@ import {
   PanelBottomIcon,
   PuzzleIcon,
   RefreshCwIcon,
+  SendIcon,
   ShieldPlusIcon,
 } from '@/components/icons';
 import { ListRow, ListSection, ListToggleRow, SettingsPage } from '@/components/list';
 import { Screen } from '@/components/Screen';
+import { useErrorReports } from '@/features/errorReports/platform';
 import { getPluginManager } from '@/features/plugins/platform';
 import { getTorrentSettings } from '@/features/torrent/settings';
 import { THEMES, useAppTheme } from '@/theme';
@@ -22,6 +25,7 @@ const MODES = { system: 'System', light: 'Light', dark: 'Dark' };
 
 export default function SettingsScreen() {
   const theme = useAppTheme();
+  const reports = useErrorReports();
   const [autoUpdate, setAutoUpdate] = useState(false);
   const [safeMode, setSafeMode] = useState(false);
   const [p2p, setP2p] = useState(false);
@@ -95,6 +99,21 @@ export default function SettingsScreen() {
               onPress={() => void exitSafeMode()}
             />
           ) : null}
+        </ListSection>
+
+        <ListSection title="Error reports & AI fix">
+          <ListRow
+            icon={BugIcon}
+            label="Error reports"
+            description={reports.length === 0 ? 'No errors captured yet' : `${reports.length} captured`}
+            onPress={() => router.push('/error-reports')}
+          />
+          <ListRow
+            icon={SendIcon}
+            label="Report delivery"
+            description="GitHub Issues or a webhook"
+            onPress={() => router.push('/report-delivery')}
+          />
         </ListSection>
 
         <ListSection>
