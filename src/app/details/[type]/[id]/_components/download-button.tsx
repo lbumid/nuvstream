@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Alert, type AlertButton, Pressable, Text } from 'react-native';
 
 import { routes } from '@/shared/navigation/routes';
+import { downloadErrorText } from '@/shared/services/downloads/download-error';
 import { percent } from '@/shared/services/downloads/library';
 import { getDownloadManager } from '@/shared/services/downloads/platform';
 import type { DownloadRecord, DownloadStatus } from '@/shared/services/downloads/types';
@@ -95,7 +96,8 @@ export function DownloadButton({ record, onPlay, onPick, wide }: Props) {
                 .catch(fail),
           },
     ];
-    Alert.alert(item.title, undefined, buttons, { cancelable: true });
+    const reason = item.status === 'failed' && item.error ? downloadErrorText(item.error) : undefined;
+    Alert.alert(item.title, reason, buttons, { cancelable: true });
   };
 
   const press = () => {

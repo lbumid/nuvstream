@@ -8,7 +8,8 @@ import { useEffect } from 'react';
 
 import { queryClient } from '@/shared/query/client';
 import { ErrorBoundary } from '@/shared/ui/error-boundary';
-import { getDownloadManager } from '@/shared/services/downloads/platform';
+import { toast } from '@/shared/ui/toast';
+import { getDownloadManager, subscribeDownloadNotices } from '@/shared/services/downloads/platform';
 import { installGlobalErrorHandlers } from '@/shared/services/errorReports/platform';
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import { maybeAutoSyncPlayback } from '@/shared/services/sync/service';
@@ -19,6 +20,7 @@ installGlobalErrorHandlers();
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_700Bold });
+  useEffect(() => subscribeDownloadNotices(toast), []);
   // Creating the manager continues downloads that were cut off when the app stopped.
   useEffect(() => {
     getDownloadManager().catch(() => undefined);

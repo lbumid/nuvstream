@@ -14,6 +14,7 @@ import { schema } from '@/shared/services/plugins/schema';
 import { createSourceResolverRuntime } from '@/shared/services/sources/platform';
 import { resolveSources } from '@/shared/services/sources/source-resolver';
 import type { StreamSource, StreamType } from '@/shared/services/sources/types';
+import { providerSwitchText } from './download-error';
 import { DownloadManager } from './download-manager';
 import { DownloadStore } from './download-store';
 import { type ExportPlan, planDashExport, planHlsExport } from './export-plan';
@@ -335,6 +336,16 @@ export function subscribeDownloads(listener: (records: DownloadRecord[]) => void
   };
 }
 
+const noticeListeners = new Set<(text: string) => void>();
+
+/** Short messages about downloads, for the app to show while it is open. */
+export function subscribeDownloadNotices(listener: (text: string) => void): () => void {
+  noticeListeners.add(listener);
+  return () => {
+    noticeListeners.delete(listener);
+  };
+}
+
 export async function getDownloadManager(): Promise<DownloadManager> {
   if (!singleton) {
     const sqlite = SQLite.openDatabaseSync('nuvstream.db');
@@ -350,6 +361,10 @@ export async function getDownloadManager(): Promise<DownloadManager> {
       getViewer: () => getDownloadViewer(settings),
       refreshSource,
       findAlternative,
+      onProviderChange(record, from) {
+        const text = providerSwitchText(record.title, from, record.provider);
+        noticeListeners.forEach((cb) => cb(text));
+      },
       onChange(records) {
         for (const record of records) {
           if (record.status === 'failed' && !reportedFailedIds.has(record.id)) {
