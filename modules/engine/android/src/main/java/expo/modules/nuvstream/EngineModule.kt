@@ -6,8 +6,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.AnimeSearchResponse
@@ -48,6 +50,7 @@ import kotlin.math.roundToInt
  * - Marking plugin files read-only inside app-private storage (Android 14+ DEX rule)
  * - Giving extensions' network interceptors to the video player
  * - Keeping the app alive while downloads run
+ * - Opening Android's installer for app updates
  * - Recording uncaught native/Kotlin crashes for safe mode (2 crashes within 60s)
  */
 class EngineModule : Module() {
@@ -319,6 +322,21 @@ class EngineModule : Module() {
 
     AsyncFunction("stopDownloadService") {
       DownloadService.stop(appContext.reactContext ?: throw Exceptions.ReactContextLost())
+    }
+
+    Function("getSupportedAbis") { Build.SUPPORTED_ABIS.toList() }
+
+    // Android asks for permission to install unknown apps itself, and checks the signature.
+    AsyncFunction("installApk") { pathOrUri: String ->
+      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      val file = resolvePrivateFile(pathOrUri)
+      check(file.exists()) { "The downloaded update is missing" }
+      val uri = FileProvider.getUriForFile(context, "${context.packageName}.FileSystemFileProvider", file)
+      context.startActivity(
+        Intent(Intent.ACTION_VIEW)
+          .setDataAndType(uri, "application/vnd.android.package-archive")
+          .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+      )
     }
 
     AsyncFunction("setFileReadOnly") { pathOrUri: String ->

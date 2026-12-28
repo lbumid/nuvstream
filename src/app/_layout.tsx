@@ -8,6 +8,7 @@ import { useColorScheme } from 'react-native';
 
 import { getDownloadManager } from '@/features/downloads/platform';
 import { getPluginManager } from '@/features/plugins/platform';
+import { startUpdater } from '@/features/updates/updater';
 import { fonts, useColors } from '@/theme';
 
 export default function RootLayout() {
@@ -21,6 +22,7 @@ export default function RootLayout() {
     getPluginManager()
       .then((manager) => manager.updateAll(true))
       .catch(() => undefined);
+    startUpdater().catch(() => undefined);
   }, []);
 
   if (!fontsLoaded && !fontError) return null;

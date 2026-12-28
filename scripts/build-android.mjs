@@ -1,5 +1,5 @@
-// Builds an arm64 release APK with live Gradle output and copies it to dist/.
-// Pass --prebuild to regenerate android/ before building.
+// Builds a release APK for one processor type with live Gradle output and copies it to dist/.
+// Pass --prebuild to regenerate android/ first, and --abi=armeabi-v7a for 32-bit phones.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -26,6 +26,9 @@ const env = {
     : {}),
 };
 
+const abi = process.argv.find((arg) => arg.startsWith('--abi='))?.slice('--abi='.length) ?? 'arm64-v8a';
+if (!['arm64-v8a', 'armeabi-v7a'].includes(abi)) throw new Error(`Unsupported processor type: ${abi}`);
+
 const run = (cmd, args, cwd = root) => {
   const result = isWin
     ? spawnSync([cmd, ...args].join(' '), { cwd, env, stdio: 'inherit', shell: true })
@@ -40,7 +43,7 @@ if (process.argv.includes('--prebuild') || !existsSync(join(root, 'android'))) {
 const gradlew = isWin ? '.\\gradlew.bat' : './gradlew';
 const gradleArgs = [
   ':app:assembleRelease',
-  '-PreactNativeArchitectures=arm64-v8a',
+  `-PreactNativeArchitectures=${abi}`,
   isWin ? '"-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g"' : '-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g',
   '--max-workers=8',
   '--console=rich',
@@ -49,10 +52,10 @@ const gradleArgs = [
 run(gradlew, gradleArgs, join(root, 'android'));
 
 const appConfig = JSON.parse(readFileSync(join(root, 'app.json'), 'utf8'));
-const version = appConfig.expo.version;
+const version = process.env.NUVSTREAM_VERSION || `${appConfig.expo.version}-dev`;
 const srcApk = join(root, 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
 const distDir = join(root, 'dist');
-const outApk = join(distDir, `nuvstream-${version}-arm64.apk`);
+const outApk = join(distDir, `nuvstream-${version}-${abi}.apk`);
 
 mkdirSync(distDir, { recursive: true });
 copyFileSync(srcApk, outApk);

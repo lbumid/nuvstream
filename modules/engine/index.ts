@@ -79,6 +79,10 @@ type NuvstreamEngine = {
   dismissDownloadNotification(id: string): void;
   dismissDownloadNotifications(): void;
   addListener(event: 'onDownloadAction', listener: (e: DownloadAction) => void): { remove(): void };
+  /** The phone's processor types, best first. */
+  getSupportedAbis(): string[];
+  /** Opens Android's installer for a downloaded APK. */
+  installApk(pathOrUri: string): Promise<void>;
   setFileReadOnly(pathOrUri: string): Promise<boolean>;
   getSafeModeState(): Promise<SafeModeState>;
   exitSafeMode(): Promise<SafeModeState>;

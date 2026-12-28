@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Text, useWindowDimensions, View } from 'react-native';
 
+import { UpdateCard } from '@/components/AppUpdate';
 import { MediaCard } from '@/components/MediaCard';
 import { Button, Notice, SearchField, SegmentedControl } from '@/components/ui';
 import { normalizeCloudstreamType } from '@/features/matching/matcher';
@@ -116,6 +117,7 @@ export default function HomeScreen() {
           accessibilityLabel="Search"
         />
         <SegmentedControl options={FILTERS} value={filter} onChange={setFilter} />
+        <UpdateCard />
       </View>
 
       <FlatList
