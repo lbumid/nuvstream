@@ -1,6 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CheckIcon, XIcon } from '@/shared/ui/icons';
 import { Screen } from '@/shared/ui/screen';
@@ -17,6 +18,7 @@ import { useColors } from '@/shared/theme/index';
 /** One provider: its switch, a test that runs it for real, and everything else done to it. */
 export default function ProviderScreen() {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const { pluginId } = useLocalSearchParams<{ pluginId: string }>();
   const pm = usePluginManager();
   const { results } = useProviderTests();
@@ -69,7 +71,7 @@ export default function ProviderScreen() {
 
   return (
     <Screen title={plugin.name}>
-    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 14 }}>
+    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 40 + insets.bottom, gap: 14 }}>
       <View className="flex-row items-center gap-3 rounded-[22px] bg-grouped-card p-4">
         <View className="flex-1">
           <Text className="font-t3-bold text-base text-foreground">{plugin.enabled ? 'Enabled' : 'Disabled'}</Text>

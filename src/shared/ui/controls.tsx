@@ -29,6 +29,9 @@ export function Button({ label, onPress, variant = 'primary', disabled }: Button
   );
 }
 
+// Chips and segments sit on the screen and on grouped cards, so their resting fill is a tint
+// of the text color: a surface token would vanish against one of the two.
+
 /** A selectable pill, for filters that can scroll or wrap. */
 export function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
   return (
@@ -36,7 +39,7 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      className={`rounded-2xl px-3 py-2 active:opacity-70 ${selected ? 'bg-primary' : 'bg-grouped-card'}`}
+      className={`rounded-2xl px-3 py-2 active:opacity-70 ${selected ? 'bg-primary' : 'bg-foreground/10'}`}
     >
       <Text className={`font-t3-medium text-sm ${selected ? 'text-primary-foreground' : 'text-foreground'}`}>
         {label}
@@ -74,7 +77,7 @@ export function SegmentedControl<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <View className="flex-row rounded-full bg-grouped-card p-[3px]">
+    <View className="flex-row rounded-full bg-foreground/10 p-[3px]">
       {options.map(([option, label]) => {
         const selected = option === value;
         return (

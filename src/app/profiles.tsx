@@ -164,7 +164,7 @@ export default function ProfilesScreen() {
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 24 }}>
+      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 20 + insets.bottom, gap: 24 }}>
         <View className="items-center gap-1 pt-2">
           <Text className="font-t3-bold text-2xl text-foreground">
             {managing ? 'Select a profile to edit' : "Who's watching?"}
@@ -267,7 +267,7 @@ export default function ProfilesScreen() {
 
       {/* Add / Edit Profile Modal */}
       <Modal visible={editorVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setEditorVisible(false)}>
-        <View className="flex-1 bg-screen">
+        <View className="flex-1 bg-screen" style={{ paddingTop: insets.top }}>
           <View className="flex-row items-center justify-between border-b border-border px-4 py-3">
             <Pressable onPress={() => setEditorVisible(false)} className="px-2 py-1">
               <Text className="font-t3-medium text-base text-foreground-muted">Cancel</Text>
@@ -280,7 +280,7 @@ export default function ProfilesScreen() {
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={{ padding: 18, gap: 18 }}>
+          <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 18 + insets.bottom, gap: 18 }}>
             <View className="items-center gap-2 py-2">
               <ProfileAvatar avatarId={avatarId} size={96} isKids={isKids} isLocked={Boolean(pin.trim())} />
               <Text className="font-t3-medium text-xs text-foreground-muted">

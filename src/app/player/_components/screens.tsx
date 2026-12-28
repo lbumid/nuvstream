@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { PlayerInfo } from '@/shared/services/player/playback-session';
 
@@ -24,6 +25,7 @@ export function OpeningScreen(props: {
   progress: number | null;
   onClose(): void;
 }) {
+  const insets = useSafeAreaInsets();
   const appear = useRef(new Animated.Value(0)).current;
   const scale = useRef(new Animated.Value(1)).current;
   const { logo, onError } = useLogo(props.info);
@@ -85,7 +87,7 @@ export function OpeningScreen(props: {
         ) : null}
       </View>
 
-      <View className="absolute right-6 top-4 rounded-full bg-black/30">
+      <View className="absolute rounded-full bg-black/30" style={{ right: 24 + insets.right, top: 16 + insets.top }}>
         <IconButton icon={XIcon} label="Close player" onPress={props.onClose} />
       </View>
     </View>

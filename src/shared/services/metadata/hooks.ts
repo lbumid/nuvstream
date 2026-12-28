@@ -113,5 +113,6 @@ export function usePersonProfile(id: number) {
     images: images.data ?? [],
     isLoading: person.isLoading,
     isError: person.isError,
+    retry: () => void Promise.all([person.refetch(), credits.refetch()]),
   };
 }

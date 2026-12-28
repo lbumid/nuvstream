@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { CatalogItem, MediaType } from '@/shared/services/metadata/catalog.types';
 import { type SectionId, useInfiniteSection } from '@/shared/services/metadata/hooks';
@@ -70,6 +71,7 @@ function Page({ title, subtitle, items, mediaType, loading, loadingMore, onEndRe
   const [sortBy, setSortBy] = useState<SortField>('default');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const insets = useSafeAreaInsets();
 
   return (
     <Screen title={title}>
@@ -98,6 +100,7 @@ function Page({ title, subtitle, items, mediaType, loading, loadingMore, onEndRe
           viewMode={viewMode}
           onEndReached={onEndReached}
           loadingMore={loadingMore}
+          bottomInset={insets.bottom}
         />
       )}
     </Screen>

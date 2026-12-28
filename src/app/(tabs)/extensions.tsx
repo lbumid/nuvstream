@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Screen } from '@/shared/ui/screen';
 import { ThemedSwitch } from '@/shared/ui/themed-switch';
@@ -32,6 +33,7 @@ export default function ExtensionsTab() {
 
 /** Also opened from Settings while its tab is hidden. */
 export function ExtensionsScreen({ back = true }: { back?: boolean }) {
+  const insets = useSafeAreaInsets();
   const pm = usePluginManager();
   const [tab, setTab] = useState<Tab>('repositories');
   const [repoUrl, setRepoUrl] = useState('');
@@ -321,7 +323,7 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
         }
         keyboardShouldPersistTaps="handled"
         keyExtractor={(row) => (row.kind === 'repository' ? row.repo.url : row.plugin.id)}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32, gap: 10 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 + (back ? insets.bottom : 0), gap: 10 }}
         renderItem={({ item }) => renderRow(item)}
         ListEmptyComponent={
           <EmptyState
