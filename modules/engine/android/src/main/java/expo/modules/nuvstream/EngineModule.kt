@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Looper
 import androidx.core.content.ContextCompat
 import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.APIHolder
@@ -431,8 +432,14 @@ class EngineModule : Module() {
 
   private fun installCrashHandler() {
     if (!crashHandlerInstalled.compareAndSet(false, true)) return
+    PluginGuard.guardMainThread()
     val previous = Thread.getDefaultUncaughtExceptionHandler()
     Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+      // A thread an extension started can end on its own; the app carries on.
+      if (thread !== Looper.getMainLooper().thread && PluginGuard.fromExtension(throwable)) {
+        PluginGuard.report(throwable)
+        return@setDefaultUncaughtExceptionHandler
+      }
       runCatching { recordCrash(System.currentTimeMillis()) }
       previous?.uncaughtException(thread, throwable)
     }

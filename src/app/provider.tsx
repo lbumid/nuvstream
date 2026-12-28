@@ -1,0 +1,153 @@
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback } from 'react';
+import { ActivityIndicator, Alert, ScrollView, Switch, Text, View } from 'react-native';
+
+import { Button, EmptyState, Notice } from '@/components/ui';
+import { createPlaybackSession } from '@/features/player/playbackSession';
+import { setPendingPlaybackSession } from '@/features/player/sessionBridge';
+import { usePluginManager } from '@/features/plugins/usePluginManager';
+import { runProviderTest, testSummary, useProviderTests } from '@/features/providers/testStore';
+import { useColors } from '@/theme';
+
+/** One provider: its switch, a test that runs it for real, and everything else done to it. */
+export default function ProviderScreen() {
+  const colors = useColors();
+  const { pluginId } = useLocalSearchParams<{ pluginId: string }>();
+  const pm = usePluginManager();
+  const { results } = useProviderTests();
+  const { reload } = pm;
+
+  useFocusEffect(
+    useCallback(() => {
+      void reload();
+    }, [reload]),
+  );
+
+  const plugin = pm.installed.find((p) => p.id === pluginId);
+  if (!plugin) return <EmptyState title={pm.loading ? 'Loading…' : 'This provider is not installed.'} />;
+
+  const catalog = pm.catalog.find((p) => p.id === plugin.id);
+  const repo = pm.repositories.find((r) => r.url === plugin.repositoryUrl);
+  const result = results.get(plugin.id);
+  const summary = testSummary(result);
+  const sources = result && !result.running ? result.sources : [];
+  const update = plugin.status === 'update' || (catalog && catalog.version !== plugin.version);
+
+  const details = [
+    ['Type', plugin.origin === 'nuvio' ? 'Nuvio' : 'CloudStream'],
+    ['Version', plugin.version],
+    ['Repository', repo?.name],
+    ['Language', catalog?.language],
+    ['Content', (catalog?.tvTypes.length ? catalog.tvTypes : catalog?.types)?.join(', ')],
+  ].filter((row): row is [string, string] => Boolean(row[1]));
+
+  const play = (index: number) => {
+    setPendingPlaybackSession(createPlaybackSession(`${plugin.name} test`, `test:${plugin.id}`, sources, index, 0));
+    router.push('/player');
+  };
+
+  const remove = () =>
+    Alert.alert('Remove provider', `Remove ${plugin.name}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () => void pm.uninstallPlugin(plugin.id).then(() => router.back()),
+      },
+    ]);
+
+  return (
+    <ScrollView className="flex-1 bg-screen" contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 14 }}>
+      <Stack.Screen options={{ headerTitle: plugin.name }} />
+
+      <View className="flex-row items-center gap-3 rounded-[22px] bg-grouped-card p-4">
+        <View className="flex-1">
+          <Text className="font-t3-bold text-base text-foreground">{plugin.enabled ? 'Enabled' : 'Disabled'}</Text>
+          <Text className="font-t3-regular text-xs text-foreground-muted">
+            {plugin.enabled ? 'Searched for sources.' : 'Left out of searches.'}
+          </Text>
+        </View>
+        <Switch
+          value={plugin.enabled}
+          trackColor={{ true: colors.primary }}
+          thumbColor="#ffffff"
+          accessibilityLabel={`Enable ${plugin.name}`}
+          onValueChange={(value) => void pm.setPluginsEnabled([plugin.id], value)}
+        />
+      </View>
+
+      <View className="gap-1">
+        {details.map(([label, value]) => (
+          <View key={label} className="flex-row gap-3">
+            <Text className="w-24 font-t3-regular text-sm text-foreground-muted">{label}</Text>
+            <Text className="flex-1 font-t3-regular text-sm text-foreground">{value}</Text>
+          </View>
+        ))}
+      </View>
+      {catalog?.description ? (
+        <Text className="font-t3-regular text-sm leading-5 text-foreground-muted">{catalog.description}</Text>
+      ) : null}
+      {plugin.lastError ? <Notice text={plugin.lastError} /> : null}
+      {pm.error ? <Notice text={pm.error} /> : null}
+      {pm.message ? <Notice text={pm.message} tone="info" /> : null}
+
+      <View className="flex-row flex-wrap gap-2">
+        {plugin.origin === 'cloudstream' ? (
+          <Button
+            label="Browse"
+            variant="secondary"
+            disabled={!plugin.enabled}
+            onPress={() => router.push({ pathname: '/browse', params: { pluginId: plugin.id } })}
+          />
+        ) : (
+          <Button
+            label="Settings"
+            variant="secondary"
+            onPress={() => router.push({ pathname: '/plugin-settings', params: { pluginId: plugin.id } })}
+          />
+        )}
+        {update ? (
+          <Button label="Update" variant="secondary" disabled={pm.busy} onPress={() => void pm.updatePlugin(plugin.id)} />
+        ) : null}
+        {plugin.previousVersion ? (
+          <Button label="Rollback" variant="plain" disabled={pm.busy} onPress={() => void pm.rollbackPlugin(plugin.id)} />
+        ) : null}
+        <Button label="Remove" variant="plain" disabled={pm.busy} onPress={remove} />
+      </View>
+
+      <Button
+        label={result?.running ? 'Testing…' : 'Test provider'}
+        disabled={result?.running}
+        onPress={() => void runProviderTest(plugin)}
+      />
+      {result?.running ? <ActivityIndicator color={colors.primary} /> : null}
+      {summary && !result?.running ? (
+        <Text
+          className={`font-t3-bold text-base ${summary.tone === 'bad' ? 'text-danger-foreground' : summary.tone === 'good' ? 'text-primary-text' : 'text-foreground'}`}
+        >
+          {summary.text}
+        </Text>
+      ) : null}
+      {result?.steps.map((step, i) => (
+        <View key={i} className="flex-row gap-2">
+          <Text className={`font-t3-bold text-sm ${step.ok ? 'text-primary-text' : 'text-danger-foreground'}`}>
+            {step.ok ? '✓' : '✕'}
+          </Text>
+          <Text className="flex-1 font-t3-regular text-sm text-foreground-muted" numberOfLines={4}>
+            {`${step.label}: ${step.detail}`}
+          </Text>
+        </View>
+      ))}
+      {sources.slice(0, 20).map((source, index) => (
+        <View key={source.id} className="flex-row items-center gap-3 rounded-2xl border border-border p-3">
+          <Text className="flex-1 font-t3-regular text-xs text-foreground" numberOfLines={3}>
+            {[source.quality ? `${source.quality}p` : null, source.type.toUpperCase(), source.title ?? source.provider]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+          <Button label="Play" variant="secondary" onPress={() => play(index)} />
+        </View>
+      ))}
+    </ScrollView>
+  );
+}

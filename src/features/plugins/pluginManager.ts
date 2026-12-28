@@ -461,6 +461,23 @@ export class PluginManager {
     });
   }
 
+  /** Switches several providers at once. */
+  setPluginsEnabled(pluginIds: string[], enabled: boolean): Promise<void> {
+    return this.runExclusive(async () => {
+      if (enabled && (await this.safeMode.getState()).active) {
+        throw new PluginManagerError('SAFE_MODE_ACTIVE', 'Exit safe mode before enabling plugins');
+      }
+      this.store.transaction(() => {
+        for (const id of pluginIds) {
+          const existing = this.store.getInstalledPlugin(id);
+          if (existing && existing.enabled !== enabled) {
+            this.store.upsertInstalledPlugin({ ...existing, enabled, updatedAt: this.clock() });
+          }
+        }
+      });
+    });
+  }
+
   uninstallPlugin(pluginId: string): Promise<void> {
     return this.runExclusive(async () => {
       const existing = this.store.getInstalledPlugin(pluginId);

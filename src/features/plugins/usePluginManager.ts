@@ -146,11 +146,16 @@ export function usePluginManager() {
         const plugin = await manager.rollbackPlugin(pluginId);
         return `Rolled back ${plugin.name} to v${plugin.version}`;
       }),
-    setPluginEnabled: (pluginId: string, enabled: boolean) =>
-      runAction(async () => {
-        const manager = await getPluginManager();
-        await manager.setPluginEnabled(pluginId, enabled);
-      }),
+    // Switches do not go through runAction, which would grey out the screen for each tap.
+    setPluginsEnabled: async (pluginIds: string[], enabled: boolean) => {
+      setError(null);
+      try {
+        await (await getPluginManager()).setPluginsEnabled(pluginIds, enabled);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+      await reload();
+    },
     uninstallPlugin: (pluginId: string) =>
       runAction(async () => {
         const manager = await getPluginManager();
