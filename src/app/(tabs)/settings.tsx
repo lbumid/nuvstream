@@ -1,6 +1,8 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
+import { Pressable, Text, View } from 'react-native';
+
 import {
   ArrowUpDownIcon,
   BugIcon,
@@ -16,9 +18,12 @@ import {
   ShieldPlusIcon,
 } from '@/components/icons';
 import { ListRow, ListSection, ListToggleRow, SettingsPage } from '@/components/list';
+import { ProfileAvatar } from '@/components/ProfileAvatar';
 import { Screen } from '@/components/Screen';
 import { useErrorReports } from '@/features/errorReports/platform';
 import { getPluginManager } from '@/features/plugins/platform';
+import { getCharacterAvatar } from '@/features/profiles/avatars';
+import { useProfiles } from '@/features/profiles/useProfiles';
 import { getTorrentSettings } from '@/features/torrent/settings';
 import { currentVersion } from '@/features/updates/updater';
 import { THEMES, useAppTheme } from '@/theme';
@@ -28,6 +33,7 @@ const MODES = { system: 'System', light: 'Light', dark: 'Dark' };
 export default function SettingsScreen() {
   const theme = useAppTheme();
   const reports = useErrorReports();
+  const { activeProfile, profiles } = useProfiles();
   const [autoUpdate, setAutoUpdate] = useState(false);
   const [safeMode, setSafeMode] = useState(false);
   const [p2p, setP2p] = useState(false);
@@ -57,6 +63,28 @@ export default function SettingsScreen() {
   return (
     <Screen title="Settings" back={false}>
       <SettingsPage>
+        <ListSection title="Profiles">
+          <Pressable
+            onPress={() => router.push('/profiles')}
+            accessibilityRole="button"
+            className="flex-row items-center gap-3.5 px-4 py-3.5 active:opacity-75"
+          >
+            <ProfileAvatar
+              avatarId={activeProfile?.avatarId ?? 'heisenberg'}
+              size={48}
+              isKids={activeProfile?.isKids}
+              isLocked={Boolean(activeProfile?.pin)}
+            />
+            <View className="flex-1 gap-0.5">
+              <Text className="font-t3-bold text-base text-foreground">{activeProfile?.name ?? 'Profile 1'}</Text>
+              <Text className="font-t3-regular text-xs text-foreground-muted">
+                {getCharacterAvatar(activeProfile?.avatarId ?? 'heisenberg').name} · {profiles.length}{' '}
+                {profiles.length === 1 ? 'profile' : 'profiles'} · Tap to switch or manage
+              </Text>
+            </View>
+          </Pressable>
+        </ListSection>
+
         {theme.hiddenTabs.length > 0 ? (
           <ListSection>
             {theme.hiddenTabs.includes('downloads') ? (
