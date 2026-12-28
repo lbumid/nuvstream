@@ -1,5 +1,4 @@
 import engine from '@engine';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useEvent, useEventListener } from 'expo';
 import * as Brightness from 'expo-brightness';
 import { NavigationBar } from 'expo-navigation-bar';
@@ -11,13 +10,34 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import {
+  AudioLinesIcon,
+  BookmarkIcon,
+  GaugeIcon,
+  type Icon,
+  InfoIcon,
+  LayersIcon,
+  ListVideoIcon,
+  LockIcon,
+  LockOpenIcon,
+  PauseIcon,
+  PlayIcon,
+  RatioIcon,
+  RotateCcwIcon,
+  RotateCwIcon,
+  SkipForwardIcon,
+  XIcon,
+} from '@/components/icons';
 import { ActionButton, type Choice, IconButton, SidePanel } from '@/components/player/parts';
 import { EpisodesPanel } from '@/components/player/EpisodesPanel';
+import { LevelBar, type LevelBarHandle } from '@/components/player/LevelBar';
 import { PlayerGestures } from '@/components/player/PlayerGestures';
 import { SourcesPanel, type SubtitleRow } from '@/components/player/SourcesPanel';
 import { ErrorScreen, OpeningScreen, PauseScreen } from '@/components/player/Screens';
 import { type InfoSection, StreamInfoPanel } from '@/components/player/StreamInfoPanel';
 import { Timeline } from '@/components/player/Timeline';
+import { toast } from '@/components/toast';
+import { recordErrorReport, sendReportToAiAgent } from '@/features/errorReports/platform';
 import {
   type Drag,
   HOLD_SPEED,
@@ -30,6 +50,7 @@ import {
   nextResizeMode,
   nextSpeed,
   swipeSeconds,
+  volumeStart,
 } from '@/features/player/gestures';
 import { type Chapter, chapterAt } from '@/features/player/chapters';
 import { findNextEpisode, findSourcesToPlay } from '@/features/player/episodes';
@@ -72,7 +93,7 @@ const AUDIO_KEY = 'player_audio_language';
 const SUBTITLES_OFF = 'off';
 
 /** `held` messages stay until the finger lifts. */
-type Message = { text: string; place: 'top' | 'left' | 'right'; color?: string; held?: boolean; long?: boolean };
+type Message = { text: string; color?: string; held?: boolean; long?: boolean };
 
 export default function PlayerScreen() {
   const insets = useSafeAreaInsets();
@@ -96,6 +117,10 @@ export default function PlayerScreen() {
   const [pip, setPip] = useState(false);
   const [started, setStarted] = useState(false);
   const [pauseScreen, setPauseScreen] = useState(false);
+  const levelBar = useRef<LevelBarHandle>(null);
+  /** The exact levels of the last swipes, null until known. */
+  const levels = useRef<{ brightness: number | null; volume: number | null }>({ brightness: null, volume: null });
+  const volumeSteps = useRef(engine.getMediaVolumeSteps());
   /** Bumped by every touch, to restart the timer that hides the controls. */
   const [activity, setActivity] = useState(0);
 
@@ -153,20 +178,38 @@ export default function PlayerScreen() {
   const failure = torrent.error ?? errorText;
   /** Set while another source is being looked for, so the error screen stays away. */
   const [recovering, setRecovering] = useState(false);
+  const playing = session?.sources[session.activeIndex];
+  const mediaTitle = session?.info.title;
 
   useEffect(() => {
     if (statusEvent.status === 'error') {
-      setErrorText(statusEvent.error?.message ?? 'Playback failed for this source.');
+      const msg = statusEvent.error?.message ?? 'Playback failed for this source.';
+      setErrorText(msg);
+      recordErrorReport({
+        category: 'playback_error',
+        error: statusEvent.error ?? msg,
+        context: {
+          screen: 'player',
+          operation: 'video_playback',
+          pluginId: playing?.pluginId,
+          pluginName: playing?.provider,
+          mediaTitle,
+        },
+      });
     } else if (statusEvent.status === 'readyToPlay') {
       setErrorText(null);
       setStarted(true);
     }
-  }, [statusEvent]);
+  }, [mediaTitle, playing?.pluginId, playing?.provider, statusEvent]);
 
   // Landscape without system bars, and the brightness goes back to the phone's own afterwards.
   useEffect(() => {
     void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => undefined);
     NavigationBar.setHidden(true);
+    // Read ahead, so the first brightness swipe can start at once.
+    void Brightness.getBrightnessAsync()
+      .then((level) => (levels.current.brightness ??= level))
+      .catch(() => undefined);
     void getPluginManager().then((m) => {
       const saved = m.store.getSetting(RESIZE_KEY) as ResizeMode | null;
       if (saved && RESIZE_MODES.includes(saved)) setResize(saved);
@@ -229,7 +272,7 @@ export default function PlayerScreen() {
       .catch((err: unknown) => {
         if (!active) return;
         setSubtitleTrack(null);
-        setMessage({ text: `Could not load subtitles: ${err instanceof Error ? err.message : String(err)}`, place: 'top' });
+        setMessage({ text: `Could not load subtitles: ${err instanceof Error ? err.message : String(err)}` });
       });
     return () => {
       active = false;
@@ -361,19 +404,16 @@ export default function PlayerScreen() {
     seekedAt.current = Date.now();
     player.seekBy(seconds);
     const total = skips.current.total;
-    setMessage({ text: `${total > 0 ? '+' : '−'}${Math.abs(total)}s`, place: 'top' });
+    setMessage({ text: `${total > 0 ? '+' : '−'}${Math.abs(total)}s` });
   };
 
-  const drag = useRef({ level: 0, position: 0, seconds: 0 });
+  const drag = useRef({ level: 0, applied: -1, position: 0, seconds: 0 });
   const onDragStart = (kind: Drag) => {
-    drag.current = { level: 0, position: player.currentTime, seconds: 0 };
-    if (kind === 'volume') drag.current.level = engine.getMediaVolume();
-    if (kind === 'brightness') {
-      drag.current.level = -1;
-      void Brightness.getBrightnessAsync().then((level) => {
-        drag.current.level = level;
-      });
+    drag.current = { level: 0, applied: -1, position: player.currentTime, seconds: 0 };
+    if (kind === 'volume') {
+      drag.current.level = volumeStart(engine.getMediaVolume(), levels.current.volume, volumeSteps.current);
     }
+    if (kind === 'brightness') drag.current.level = levels.current.brightness ?? 0.5;
   };
   const onDrag = (kind: Drag, dx: number, dy: number, width: number, height: number) => {
     if (kind === 'seek') {
@@ -382,44 +422,47 @@ export default function PlayerScreen() {
       drag.current.seconds = seconds;
       setMessage({
         text: `${formatTime(drag.current.position + seconds)}  ${seconds >= 0 ? '+' : '−'}${Math.abs(seconds)}s`,
-        place: 'top',
         color: seconds >= 0 ? '#4ade80' : '#fb923c',
         held: true,
       });
       return;
     }
-    if (drag.current.level < 0) return;
     const level = draggedLevel(drag.current.level, dy, height);
+    levels.current[kind] = level;
+    levelBar.current?.show(kind, level);
+    // The bar follows the finger; the phone is only told when its own step changes.
+    const step = Math.round(level * (kind === 'volume' ? volumeSteps.current : 255));
+    if (step === drag.current.applied) return;
+    drag.current.applied = step;
     if (kind === 'volume') engine.setMediaVolume(level);
-    else void Brightness.setBrightnessAsync(level);
-    setMessage({
-      text: `${kind === 'volume' ? 'Volume' : 'Brightness'} ${Math.round(level * 100)}`,
-      place: kind === 'volume' ? 'right' : 'left',
-      held: true,
-    });
+    else void Brightness.setBrightnessAsync(level).catch(() => undefined);
   };
   const onDragEnd = (kind: Drag) => {
+    if (kind !== 'seek') {
+      levelBar.current?.release();
+      return;
+    }
     setMessage((shown) => shown && { ...shown, held: false });
-    if (kind === 'seek' && drag.current.seconds !== 0) seekTo(drag.current.position + drag.current.seconds);
+    if (drag.current.seconds !== 0) seekTo(drag.current.position + drag.current.seconds);
   };
 
   const onHold = (active: boolean) => {
     player.playbackRate = active ? HOLD_SPEED : speed;
-    setMessage(active ? { text: `${HOLD_SPEED}x`, place: 'top', held: true } : null);
+    setMessage(active ? { text: `${HOLD_SPEED}x`, held: true } : null);
   };
 
   const cycleSpeed = () => {
     const next = nextSpeed(speed);
     setSpeed(next);
     player.playbackRate = next;
-    setMessage({ text: `Speed ${next}x`, place: 'top' });
+    setMessage({ text: `Speed ${next}x` });
     touch();
   };
 
   const cycleResize = () => {
     const next = nextResizeMode(resize);
     setResize(next);
-    setMessage({ text: RESIZE_LABELS[next], place: 'top' });
+    setMessage({ text: RESIZE_LABELS[next] });
     void getPluginManager().then((m) => m.store.setSetting(RESIZE_KEY, next));
     touch();
   };
@@ -446,7 +489,7 @@ export default function PlayerScreen() {
     if (!session) return;
     const next = fallbackSession(session, currentPosition());
     if (next) switchTo(next);
-    else setMessage({ text: 'No other source left', place: 'top' });
+    else setMessage({ text: 'No other source left' });
   };
 
   /** Titles whose providers have already been asked again. */
@@ -459,7 +502,7 @@ export default function PlayerScreen() {
       const next = fallbackSession(from, currentPosition());
       if (!next) return false;
       switchTo(next);
-      setMessage({ text: `Source failed. Trying ${describe(next.sources[next.activeIndex]!)}`, place: 'top', long: true });
+      setMessage({ text: `Source failed. Trying ${describe(next.sources[next.activeIndex]!)}`, long: true });
       return true;
     };
     if (move(session)) return;
@@ -469,7 +512,7 @@ export default function PlayerScreen() {
     const controller = new AbortController();
     recovery.current = controller;
     setRecovering(true);
-    setMessage({ text: 'Source failed. Searching other providers…', place: 'top', held: true });
+    setMessage({ text: 'Source failed. Searching other providers…', held: true });
     const found = await findSourcesToPlay(ref, '', controller.signal).catch(() => []);
     if (controller.signal.aborted) return;
     setRecovering(false);
@@ -508,7 +551,7 @@ export default function PlayerScreen() {
     if (index === null) return;
     const next = selectSource(session, index, currentPosition());
     switchTo(next);
-    setMessage({ text: `Slow network. Switched to ${describe(next.sources[index]!)}`, place: 'top', long: true });
+    setMessage({ text: `Slow network. Switched to ${describe(next.sources[index]!)}`, long: true });
   };
   const dropRef = useRef(dropQuality);
   dropRef.current = dropQuality;
@@ -548,13 +591,13 @@ export default function PlayerScreen() {
     const controller = new AbortController();
     nextSearch.current = controller;
     setFindingNext(true);
-    setMessage({ text: `Finding ${episodeLine(nextEpisode)}…`, place: 'top', held: true });
+    setMessage({ text: `Finding ${episodeLine(nextEpisode)}…`, held: true });
     const sources = await findSourcesToPlay(nextEpisode.ref, activeSource.provider, controller.signal);
     // Cancelled, or something else was picked in the meantime.
     if (nextSearch.current !== controller) return;
     cancelNext();
     if (sources.length === 0) {
-      setMessage({ text: 'No sources found for the next episode', place: 'top' });
+      setMessage({ text: 'No sources found for the next episode' });
       return;
     }
     setMessage(null);
@@ -759,22 +802,24 @@ export default function PlayerScreen() {
               />
 
               <View className="absolute top-2 flex-row" style={{ right: 16 + insets.right }}>
-                <IconButton icon="info-outline" label="Stream info" onPress={() => openPanel('info')} />
+                <IconButton icon={InfoIcon} label="Stream info" onPress={() => openPanel('info')} />
                 <IconButton
-                  icon="lock-outline"
+                  icon={LockOpenIcon}
                   label="Lock controls"
                   onPress={() => {
                     setLocked(true);
                     setPanel(null);
                   }}
                 />
-                <IconButton icon="close" label="Close player" onPress={close} />
+                <IconButton icon={XIcon} label="Close player" onPress={close} />
               </View>
 
               <View pointerEvents="box-none" style={StyleSheet.absoluteFill} className="flex-row items-center justify-center gap-14">
-                <IconButton icon="replay-10" label="Back 10 seconds" size={40} onPress={() => skip(-SKIP_SECONDS)} />
+                <IconButton icon={RotateCcwIcon} label="Back 10 seconds" onPress={() => skip(-SKIP_SECONDS)}>
+                  <SkipGlyph icon={RotateCcwIcon} />
+                </IconButton>
                 <IconButton
-                  icon={isPlaying ? 'pause' : 'play-arrow'}
+                  icon={isPlaying ? PauseIcon : PlayIcon}
                   label={isPlaying ? 'Pause' : 'Play'}
                   onPress={() => {
                     if (isPlaying) player.pause();
@@ -785,10 +830,12 @@ export default function PlayerScreen() {
                   {loading ? (
                     <ActivityIndicator size="large" color="#ffffff" />
                   ) : (
-                    <MaterialIcons name={isPlaying ? 'pause' : 'play-arrow'} size={56} color="#ffffff" />
+                    isPlaying ? <PauseIcon size={48} color="#ffffff" fill="#ffffff" /> : <PlayIcon size={48} color="#ffffff" fill="#ffffff" />
                   )}
                 </IconButton>
-                <IconButton icon="forward-10" label="Forward 10 seconds" size={40} onPress={() => skip(SKIP_SECONDS)} />
+                <IconButton icon={RotateCwIcon} label="Forward 10 seconds" onPress={() => skip(SKIP_SECONDS)}>
+                  <SkipGlyph icon={RotateCwIcon} />
+                </IconButton>
               </View>
 
               <View
@@ -825,15 +872,15 @@ export default function PlayerScreen() {
                   }}
                 />
                 <View className="flex-row flex-wrap items-center">
-                  <ActionButton icon="layers" label="Sources" onPress={() => openPanel('sources')} />
-                  <ActionButton icon="audiotrack" label="Audio" onPress={() => openPanel('audio')} />
-                  {session.info.series ? <ActionButton icon="video-library" label="Episodes" onPress={() => openPanel('episodes')} /> : null}
+                  <ActionButton icon={LayersIcon} label="Sources" onPress={() => openPanel('sources')} />
+                  <ActionButton icon={AudioLinesIcon} label="Audio" onPress={() => openPanel('audio')} />
+                  {session.info.series ? <ActionButton icon={ListVideoIcon} label="Episodes" onPress={() => openPanel('episodes')} /> : null}
                   {nextEpisode ? (
-                    <ActionButton icon="skip-next" label={findingNext ? 'Cancel' : 'Next episode'} onPress={() => void playNext()} />
+                    <ActionButton icon={SkipForwardIcon} label={findingNext ? 'Cancel' : 'Next episode'} onPress={() => void playNext()} />
                   ) : null}
-                  {chapters.length > 0 ? <ActionButton icon="bookmarks" label="Chapters" onPress={() => openPanel('chapters')} /> : null}
-                  <ActionButton icon="speed" label={`${speed}x`} onPress={cycleSpeed} />
-                  <ActionButton icon="aspect-ratio" label={RESIZE_LABELS[resize]} onPress={cycleResize} />
+                  {chapters.length > 0 ? <ActionButton icon={BookmarkIcon} label="Chapters" onPress={() => openPanel('chapters')} /> : null}
+                  <ActionButton icon={GaugeIcon} label={`${speed}x`} onPress={cycleSpeed} />
+                  <ActionButton icon={RatioIcon} label={RESIZE_LABELS[resize]} onPress={cycleResize} />
                   <View className="flex-1" />
                   <Pressable onPress={() => setRemaining((value) => !value)} accessibilityRole="button" className="px-2 py-2">
                     <Text className="font-t3-medium text-xs text-white">{`${timeText} / ${formatTime(duration)}`}</Text>
@@ -846,7 +893,7 @@ export default function PlayerScreen() {
           {controls && locked ? (
             <View pointerEvents="box-none" style={StyleSheet.absoluteFill} className="items-center justify-center">
               <IconButton
-                icon="lock"
+                icon={LockIcon}
                 label="Unlock"
                 size={40}
                 onPress={() => {
@@ -874,13 +921,13 @@ export default function PlayerScreen() {
             </View>
           ) : null}
 
+          <LevelBar ref={levelBar} left={insets.left} right={insets.right} />
+
           {message ? (
             <View
               pointerEvents="none"
               style={StyleSheet.absoluteFill}
-              className={
-                message.place === 'top' ? 'items-center pt-6' : message.place === 'left' ? 'items-start justify-center pl-10' : 'items-end justify-center pr-10'
-              }
+              className="items-center pt-6"
             >
               <Text className="rounded-full bg-black/70 px-4 py-2 font-t3-bold text-sm text-white" style={message.color ? { color: message.color } : undefined}>
                 {message.text}
@@ -930,7 +977,28 @@ export default function PlayerScreen() {
           ) : null}
 
           {failure !== null && !recovering ? (
-            <ErrorScreen message={failure} onBack={close} onNext={fallbackSession(session, 0) ? handleNextSource : null} />
+            <ErrorScreen
+              message={failure}
+              onBack={close}
+              onNext={fallbackSession(session, 0) ? handleNextSource : null}
+              onReport={() => {
+                const report = recordErrorReport({
+                  category: 'playback_error',
+                  error: failure,
+                  context: {
+                    screen: 'player',
+                    operation: 'playback_error_screen',
+                    pluginId: playing?.pluginId,
+                    pluginName: playing?.provider,
+                    mediaTitle,
+                  },
+                });
+                void sendReportToAiAgent(report).then((res) => {
+                  if (res.ok && res.method === 'webhook') toast('Sent to AI agent');
+                  else if (!res.ok && res.error !== 'Share dismissed') toast(res.error);
+                });
+              }}
+            />
           ) : null}
 
           {torrent.needsConsent ? (
@@ -949,6 +1017,16 @@ export default function PlayerScreen() {
           ) : null}
         </>
       )}
+    </View>
+  );
+}
+
+/** A circular arrow with the number of seconds it skips. */
+function SkipGlyph({ icon: Arrow }: { icon: Icon }) {
+  return (
+    <View className="items-center justify-center">
+      <Arrow size={40} color="#ffffff" strokeWidth={1.75} />
+      <Text className="absolute font-t3-bold text-[11px] text-white">{SKIP_SECONDS}</Text>
     </View>
   );
 }

@@ -1,112 +1,133 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ScrollView, Switch, Text, View } from 'react-native';
 
-import { P2pSection } from '@/components/P2pSection';
-import { Button, Input, Notice } from '@/components/ui';
-import { DISCLAIMER, TMDB_NOTICE } from '@/features/legal/disclaimer';
+import {
+  ArrowUpDownIcon,
+  BugIcon,
+  DownloadIcon,
+  InfoIcon,
+  KeyRoundIcon,
+  PaletteIcon,
+  PanelBottomIcon,
+  PuzzleIcon,
+  RefreshCwIcon,
+  RocketIcon,
+  SendIcon,
+  ShieldPlusIcon,
+} from '@/components/icons';
+import { ListRow, ListSection, ListToggleRow, SettingsPage } from '@/components/list';
+import { Screen } from '@/components/Screen';
+import { useErrorReports } from '@/features/errorReports/platform';
 import { getPluginManager } from '@/features/plugins/platform';
-import { getTmdbApiKey, setTmdbApiKey } from '@/features/sources/pluginSettings';
-import { useColors } from '@/theme';
+import { getTorrentSettings } from '@/features/torrent/settings';
+import { currentVersion } from '@/features/updates/updater';
+import { THEMES, useAppTheme } from '@/theme';
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <View className="gap-2">
-      <Text className="px-4 font-t3-medium text-xs text-foreground-muted">{title}</Text>
-      <View className="gap-3 rounded-[22px] bg-grouped-card p-4">{children}</View>
-    </View>
-  );
-}
+const MODES = { system: 'System', light: 'Light', dark: 'Dark' };
 
 export default function SettingsScreen() {
-  const colors = useColors();
-  const [tmdbKey, setTmdbKey] = useState('');
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const theme = useAppTheme();
+  const reports = useErrorReports();
   const [autoUpdate, setAutoUpdate] = useState(false);
-  const [safeModeActive, setSafeModeActive] = useState(false);
-
-  const load = useCallback(async () => {
-    const manager = await getPluginManager();
-    setTmdbKey(getTmdbApiKey(manager.store) ?? '');
-    setAutoUpdate(manager.getSettings().autoUpdateEnabled);
-    setSafeModeActive((await manager.getSafeModeState()).active);
-  }, []);
+  const [safeMode, setSafeMode] = useState(false);
+  const [p2p, setP2p] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      void load();
-    }, [load]),
+      void getPluginManager().then(async (manager) => {
+        setAutoUpdate(manager.getSettings().autoUpdateEnabled);
+        setP2p(getTorrentSettings(manager.store).enabled);
+        setSafeMode((await manager.getSafeModeState()).active);
+      });
+    }, []),
   );
 
-  const handleSaveKey = async () => {
-    const manager = await getPluginManager();
-    setTmdbApiKey(manager.store, tmdbKey);
-    setSavedNotice('TMDB API key saved.');
-    setTimeout(() => setSavedNotice(null), 2500);
-  };
-
-  const handleToggleAutoUpdate = async (value: boolean) => {
-    const manager = await getPluginManager();
-    manager.setAutoUpdateEnabled(value);
+  const toggleAutoUpdate = async (value: boolean) => {
+    (await getPluginManager()).setAutoUpdateEnabled(value);
     setAutoUpdate(value);
   };
 
-  const handleExitSafeMode = async () => {
-    const manager = await getPluginManager();
-    await manager.exitSafeMode();
-    setSafeModeActive(false);
+  const exitSafeMode = async () => {
+    await (await getPluginManager()).exitSafeMode();
+    setSafeMode(false);
   };
 
+  const themeLabel = THEMES.find(([id]) => id === theme[theme.appearance])?.[1];
+
   return (
-    <ScrollView className="flex-1 bg-screen" contentContainerStyle={{ padding: 16, gap: 20 }}>
-      <Section title="TMDB API key">
-        <Text className="font-t3-regular text-sm text-foreground-muted">
-          Used for Home, search and episode lists. A key is built in; replace it to use your own. Nuvio plugins can
-          read this key.
-        </Text>
-        <Input
-          value={tmdbKey}
-          onChangeText={setTmdbKey}
-          placeholder="TMDB v3 key or v4 read token"
-          secureTextEntry
-          accessibilityLabel="TMDB API key"
-        />
-        <Button label="Save key" onPress={() => void handleSaveKey()} />
-        {savedNotice ? <Notice text={savedNotice} tone="info" /> : null}
-      </Section>
-
-      <Section title="P2P streaming">
-        <P2pSection />
-      </Section>
-
-      <Section title="Extensions">
-        <View className="flex-row items-center gap-3">
-          <Text className="flex-1 font-t3-medium text-base text-foreground">Automatic updates</Text>
-          <Switch
-            value={autoUpdate}
-            accessibilityLabel="Automatic updates"
-            trackColor={{ true: colors.primary }}
-            thumbColor="#ffffff"
-            onValueChange={(v) => void handleToggleAutoUpdate(v)}
-          />
-        </View>
-        <Text className="font-t3-regular text-sm text-foreground-muted">
-          {safeModeActive
-            ? 'Safe mode is active after repeated crashes. All plugins are disabled.'
-            : 'Safe mode turns on after two crashes within 60 seconds.'}
-        </Text>
-        {safeModeActive ? (
-          <Button label="Exit safe mode" variant="secondary" onPress={() => void handleExitSafeMode()} />
+    <Screen title="Settings" back={false}>
+      <SettingsPage>
+        {theme.hiddenTabs.length > 0 ? (
+          <ListSection>
+            {theme.hiddenTabs.includes('downloads') ? (
+              <ListRow icon={DownloadIcon} label="Downloads" onPress={() => router.push('/all-downloads')} />
+            ) : null}
+            {theme.hiddenTabs.includes('extensions') ? (
+              <ListRow icon={PuzzleIcon} label="Extensions" onPress={() => router.push('/all-extensions')} />
+            ) : null}
+          </ListSection>
         ) : null}
-      </Section>
 
-      <Section title="Disclaimer">
-        {[...DISCLAIMER, TMDB_NOTICE].map((paragraph) => (
-          <Text key={paragraph} className="font-t3-regular text-sm leading-5 text-foreground-muted">
-            {paragraph}
-          </Text>
-        ))}
-      </Section>
-    </ScrollView>
+        <ListSection>
+          <ListRow
+            icon={PaletteIcon}
+            label="Appearance"
+            description={`${MODES[theme.mode]} · ${themeLabel}`}
+            onPress={() => router.push('/appearance')}
+          />
+          <ListRow icon={PanelBottomIcon} label="Navigation tabs" onPress={() => router.push('/navigation')} />
+          <ListRow
+            icon={ArrowUpDownIcon}
+            label="P2P streaming"
+            description={p2p ? 'On' : 'Off'}
+            onPress={() => router.push('/p2p')}
+          />
+          <ListRow icon={KeyRoundIcon} label="TMDB API key" onPress={() => router.push('/tmdb')} />
+        </ListSection>
+
+        <ListSection title="Extensions">
+          <ListToggleRow
+            icon={RefreshCwIcon}
+            label="Automatic updates"
+            description="Safe mode turns on after two crashes within 60 seconds."
+            value={autoUpdate}
+            onValueChange={(value) => void toggleAutoUpdate(value)}
+          />
+          {safeMode ? (
+            <ListRow
+              icon={ShieldPlusIcon}
+              label="Exit safe mode"
+              description="All plugins are disabled after repeated crashes."
+              onPress={() => void exitSafeMode()}
+            />
+          ) : null}
+        </ListSection>
+
+        <ListSection title="Error reports & AI fix">
+          <ListRow
+            icon={BugIcon}
+            label="Error reports"
+            description={reports.length === 0 ? 'No errors captured yet' : `${reports.length} captured`}
+            onPress={() => router.push('/error-reports')}
+          />
+          <ListRow
+            icon={SendIcon}
+            label="Report delivery"
+            description="GitHub Issues or a webhook"
+            onPress={() => router.push('/report-delivery')}
+          />
+        </ListSection>
+
+        <ListSection>
+          <ListRow
+            icon={RocketIcon}
+            label="App updates"
+            description={`Version ${currentVersion}`}
+            onPress={() => router.push('/updates')}
+          />
+          <ListRow icon={InfoIcon} label="About" onPress={() => router.push('/about')} />
+        </ListSection>
+      </SettingsPage>
+    </Screen>
   );
 }

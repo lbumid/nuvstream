@@ -1,31 +1,39 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Tabs } from 'expo-router';
+import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import type { ImageSourcePropType } from 'react-native';
 
-import { fonts, useColors } from '@/theme';
+import { type TabName, useAppTheme, useColors, useTypography } from '@/theme';
 
-const icon =
-  (name: keyof typeof MaterialIcons.glyphMap) =>
-  ({ color }: { color: unknown }) => <MaterialIcons name={name} size={24} color={color as string} />;
+// Lucide icons drawn to PNG, as the native bar takes images rather than views.
+const TABS: Record<TabName | 'settings', [string, ImageSourcePropType]> = {
+  index: ['Home', require('../../../assets/tabs/home.png')],
+  downloads: ['Downloads', require('../../../assets/tabs/downloads.png')],
+  extensions: ['Extensions', require('../../../assets/tabs/extensions.png')],
+  settings: ['Settings', require('../../../assets/tabs/settings.png')],
+};
 
+/** The system's own bottom navigation bar, in theme colors. */
 export default function TabsLayout() {
   const colors = useColors();
+  const { fonts } = useTypography();
+  const { tabOrder, hiddenTabs } = useAppTheme();
   return (
-    <Tabs
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.screen },
-        headerTintColor: colors.foreground,
-        headerTitleStyle: { fontFamily: fonts.bold },
-        headerShadowVisible: false,
-        tabBarStyle: { backgroundColor: colors.screen, borderTopColor: colors.border },
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.muted,
-        tabBarLabelStyle: { fontFamily: fonts.medium },
+    <NativeTabs
+      backgroundColor={colors.header}
+      indicatorColor={colors.groupedCard}
+      rippleColor={colors.subtleStrong}
+      iconColor={{ default: colors.muted, selected: colors.primary }}
+      labelStyle={{
+        default: { color: colors.muted, fontFamily: fonts.medium },
+        selected: { color: colors.foreground, fontFamily: fonts.medium },
       }}
+      labelVisibilityMode="labeled"
     >
-      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home') }} />
-      <Tabs.Screen name="downloads" options={{ title: 'Downloads', tabBarIcon: icon('download') }} />
-      <Tabs.Screen name="extensions" options={{ title: 'Extensions', tabBarIcon: icon('extension') }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon('settings') }} />
-    </Tabs>
+      {[...tabOrder, 'settings' as const].map((name) => (
+        <NativeTabs.Trigger key={name} name={name} hidden={name !== 'settings' && hiddenTabs.includes(name)}>
+          <NativeTabs.Trigger.Icon src={TABS[name][1]} />
+          <NativeTabs.Trigger.Label>{TABS[name][0]}</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+      ))}
+    </NativeTabs>
   );
 }

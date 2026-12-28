@@ -2,7 +2,9 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Text, useWindowDimensions, View } from 'react-native';
 
+import { UpdateCard } from '@/components/AppUpdate';
 import { MediaCard } from '@/components/MediaCard';
+import { Screen } from '@/components/Screen';
 import { Button, Notice, SearchField, SegmentedControl } from '@/components/ui';
 import { normalizeCloudstreamType } from '@/features/matching/matcher';
 import { getPluginManager } from '@/features/plugins/platform';
@@ -107,7 +109,7 @@ export default function HomeScreen() {
     .filter((group) => group.csItems.length > 0);
 
   return (
-    <View className="flex-1 bg-screen">
+    <Screen title="Nuvstream" back={false}>
       <View className="gap-3 px-4 pb-3 pt-3">
         <SearchField
           value={query}
@@ -116,6 +118,7 @@ export default function HomeScreen() {
           accessibilityLabel="Search"
         />
         <SegmentedControl options={FILTERS} value={filter} onChange={setFilter} />
+        <UpdateCard />
       </View>
 
       <FlatList
@@ -187,6 +190,6 @@ export default function HomeScreen() {
           </View>
         }
       />
-    </View>
+    </Screen>
   );
 }

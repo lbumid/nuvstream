@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 
 import type { ProviderState, StreamSource } from '@/features/sources/types';
+import { recordErrorReport, sendBatchToAiAgent } from '@/features/errorReports/platform';
 
 import { toast } from './toast';
 import { Button, Chip } from './ui';
@@ -109,12 +110,35 @@ export function SourceSheet({ heading, sources, providers, searching, onPlay, on
         ) : null}
 
         {!searching && failed.length > 0 ? (
-          <View className="gap-1 pt-2">
+          <View className="gap-2 pt-2">
             {failed.map((p) => (
               <Text key={p.pluginId} className="font-t3-regular text-xs text-danger-foreground" numberOfLines={2}>
                 {`${p.provider}: ${p.error ?? p.status}`}
               </Text>
             ))}
+            <Button
+              label="Send Provider Errors to AI Agent"
+              variant="secondary"
+              onPress={() => {
+                const batch = failed.map((p) =>
+                  recordErrorReport({
+                    category: 'provider_error',
+                    error: p.error ?? p.status,
+                    context: {
+                      screen: 'SourceSheet',
+                      operation: 'resolveSources',
+                      pluginId: p.pluginId,
+                      pluginName: p.provider,
+                      mediaTitle: heading,
+                    },
+                  }),
+                );
+                void sendBatchToAiAgent(batch, { title: `${heading} — Provider Errors` }).then((res) => {
+                  if (res.ok && res.method === 'webhook') toast('Sent to AI agent');
+                  else if (!res.ok && res.error !== 'Share dismissed') toast(res.error);
+                });
+              }}
+            />
           </View>
         ) : null}
       </BottomSheetScrollView>

@@ -1,10 +1,12 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 
+import { CircleCheckIcon } from '@/components/icons';
+import { DownloadProgress } from '@/components/DownloadProgress';
+import { Screen } from '@/components/Screen';
 import { Button, EmptyState, Notice } from '@/components/ui';
-import { formatBytes, groupDownloads, percent } from '@/features/downloads/library';
+import { formatBytes, groupDownloads } from '@/features/downloads/library';
 import { getDownloadManager, saveToPhone } from '@/features/downloads/platform';
 import { playDownload } from '@/features/downloads/playDownload';
 import type { DownloadRecord } from '@/features/downloads/types';
@@ -65,12 +67,17 @@ export default function LibraryScreen() {
       return item.status === 'downloading' || item.status === 'queued' ? dm.pause(item.id) : dm.resume(item.id);
     });
 
-  if (!group) return <EmptyState title="Nothing here" detail="These downloads have been deleted." />;
+  if (!group) {
+    return (
+      <Screen title="Downloads">
+        <EmptyState title="Nothing here" detail="These downloads have been deleted." />
+      </Screen>
+    );
+  }
 
   let season: number | null | undefined;
   return (
-    <View className="flex-1 bg-screen">
-      <Stack.Screen options={{ headerTitle: group.title }} />
+    <Screen title={group.title}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 40 }}>
         <Text className="font-t3-regular text-sm text-foreground-muted">
           {`${group.items.length} ${group.items.length === 1 ? 'file' : 'files'} · ${formatBytes(group.bytes)} · Long-press to select`}
@@ -87,7 +94,6 @@ export default function LibraryScreen() {
         {group.items.map((item) => {
           const header =
             group.kind === 'series' && item.meta?.season !== season ? (season = item.meta?.season) : undefined;
-          const pct = percent(item);
           const marked = selected.includes(item.id);
           const name =
             group.kind === 'series' && item.meta
@@ -107,24 +113,18 @@ export default function LibraryScreen() {
                   <Text className="flex-1 font-t3-bold text-sm text-foreground" numberOfLines={2}>
                     {name}
                   </Text>
-                  {marked ? <MaterialIcons name="check-circle" size={20} color={colors.primary} /> : null}
+                  {marked ? <CircleCheckIcon size={20} color={colors.primary} /> : null}
                 </View>
                 <Text className="font-t3-regular text-xs text-foreground-muted">
                   {[
                     item.provider,
-                    item.status,
-                    item.status !== 'completed' && pct !== null ? `${pct}%` : null,
-                    formatBytes(item.bytesDownloaded),
+                    item.status === 'completed' ? formatBytes(item.bytesDownloaded) : item.status === 'canceled' ? 'Canceled' : null,
                   ]
                     .filter(Boolean)
                     .join(' · ')}
                 </Text>
                 {item.error ? <Text className="font-t3-regular text-xs text-danger-foreground">{item.error}</Text> : null}
-                {pct !== null && item.status !== 'completed' ? (
-                  <View className="h-1.5 overflow-hidden rounded-full bg-grouped-card">
-                    <View className="h-full bg-primary" style={{ width: `${pct}%` }} />
-                  </View>
-                ) : null}
+                {item.status !== 'completed' && item.status !== 'canceled' ? <DownloadProgress record={item} /> : null}
                 {selected.length === 0 ? (
                   <View className="flex-row flex-wrap gap-2">
                     {item.status === 'completed' ? (
@@ -155,6 +155,6 @@ export default function LibraryScreen() {
           );
         })}
       </ScrollView>
-    </View>
+    </Screen>
   );
 }

@@ -8,6 +8,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import { loadSubtitleText } from '../player/loadSubtitle';
 import { migrateDatabase } from '../plugins/database';
 import { getPluginManager } from '../plugins/platform';
+import { recordErrorReport } from '../errorReports/platform';
 import { schema } from '../plugins/schema';
 import { createSourceResolverRuntime } from '../sources/platform';
 import { resolveSources } from '../sources/sourceResolver';
@@ -16,6 +17,7 @@ import { DownloadManager } from './downloadManager';
 import { DownloadStore } from './downloadStore';
 import { type ExportPlan, planDashExport, planHlsExport } from './exportPlan';
 import { createNotificationTracker } from './notifications';
+import { createSpeedTracker } from './progress';
 import { pickRefreshedSource } from './refreshSource';
 import { findDownloadSource } from './seasonDownload';
 import { type SegmentedIo, createSegmentedTask } from './segmented/segmentedTask';
@@ -301,11 +303,16 @@ function updateKeepAlive(records: DownloadRecord[]): void {
   void (title ? engine.startDownloadService(title) : engine.stopDownloadService()).catch(() => undefined);
 }
 
+const speeds = createSpeedTracker();
+
+/** Bytes per second of a running download, or null when unknown. */
+export const getDownloadSpeed = (id: string) => speeds.speed(id, Date.now());
+
 const trackNotifications = createNotificationTracker();
 
 function updateNotifications(records: DownloadRecord[]): void {
   if (Platform.OS !== 'android') return;
-  const { show, dismiss } = trackNotifications(records, Date.now());
+  const { show, dismiss } = trackNotifications(records, Date.now(), getDownloadSpeed);
   for (const n of show) engine.showDownloadNotification(n.id, n.title, n.text, n.progress, n.state);
   for (const id of dismiss) engine.dismissDownloadNotification(id);
 }
@@ -333,6 +340,7 @@ export async function getDownloadManager(): Promise<DownloadManager> {
     const db = drizzle(sqlite, { schema });
     migrateDatabase(db);
     const store = new DownloadStore(db);
+    const reportedFailedIds = new Set<string>();
     singleton = new DownloadManager({
       store,
       executor: createExpoDownloadExecutor(),
@@ -340,6 +348,24 @@ export async function getDownloadManager(): Promise<DownloadManager> {
       refreshSource,
       findAlternative,
       onChange(records) {
+        for (const record of records) {
+          if (record.status === 'failed' && !reportedFailedIds.has(record.id)) {
+            reportedFailedIds.add(record.id);
+            recordErrorReport({
+              category: 'download_error',
+              error: record.error ?? 'Download failed',
+              context: {
+                operation: 'download',
+                pluginId: record.pluginId,
+                mediaTitle: record.title,
+                extra: { streamType: record.streamType },
+              },
+            });
+          } else if (record.status !== 'failed') {
+            reportedFailedIds.delete(record.id);
+          }
+        }
+        speeds.update(records, Date.now());
         updateKeepAlive(records);
         updateNotifications(records);
         listeners.forEach((cb) => cb(records));

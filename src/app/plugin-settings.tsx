@@ -1,7 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 
+import { Screen } from '@/components/Screen';
+import { ThemedSwitch } from '@/components/ThemedSwitch';
 import { Button, Chip, Input, Notice } from '@/components/ui';
 import { useColors } from '@/theme';
 import { getPluginManager } from '@/features/plugins/platform';
@@ -33,17 +35,16 @@ export default function PluginSettingsScreen() {
     router.back();
   };
 
-  if (error) {
-    return (
-      <View className="flex-1 bg-screen p-4">
-        <Notice text={error} />
-      </View>
-    );
-  }
-  if (!fields) return <ActivityIndicator size="large" color={colors.primary} className="py-20" />;
-
   return (
-    <ScrollView className="flex-1 bg-screen" contentContainerStyle={{ padding: 16, gap: 16 }}>
+    <Screen title="Plugin settings">
+      {error ? (
+        <View className="p-4">
+          <Notice text={error} />
+        </View>
+      ) : !fields ? (
+        <ActivityIndicator size="large" color={colors.primary} className="py-20" />
+      ) : (
+    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, gap: 16 }}>
       {fields.length === 0 ? <Text className="font-t3-regular text-foreground-muted">This plugin has no settings.</Text> : null}
       {fields.map((field, i) => {
         const key = field.key ?? '';
@@ -65,7 +66,9 @@ export default function PluginSettingsScreen() {
               />
             ) : null}
             {field.type === 'toggle' ? (
-              <Switch value={Boolean(current)} onValueChange={(value) => set(key, value)} accessibilityLabel={field.label} />
+              <View className="items-start">
+                <ThemedSwitch value={Boolean(current)} onValueChange={(value) => set(key, value)} accessibilityLabel={field.label ?? key} />
+              </View>
             ) : null}
             {field.type === 'select' ? (
               <View className="flex-row flex-wrap gap-2">
@@ -79,5 +82,7 @@ export default function PluginSettingsScreen() {
       })}
       {fields.length > 0 ? <Button label="Save" onPress={() => void save()} /> : null}
     </ScrollView>
+      )}
+    </Screen>
   );
 }

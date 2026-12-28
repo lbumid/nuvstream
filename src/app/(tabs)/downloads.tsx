@@ -1,28 +1,50 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, FlatList, Image, Pressable, Text, View } from 'react-native';
 
+import { CheckIcon, ChevronRightIcon } from '@/components/icons';
+import { DownloadProgress, ProgressBar } from '@/components/DownloadProgress';
+import { Screen } from '@/components/Screen';
 import { toast } from '@/components/toast';
 import { Button, EmptyState } from '@/components/ui';
-import { formatBytes, groupDownloads, type LibraryGroup, percent } from '@/features/downloads/library';
+import { formatBytes, groupDownloads, type LibraryGroup } from '@/features/downloads/library';
 import { getDownloadManager, getFreeSpace } from '@/features/downloads/platform';
+import { overallProgress } from '@/features/downloads/progress';
 import { useDownloads } from '@/features/downloads/useDownloads';
 import { useColors } from '@/theme';
 
 function summary(group: LibraryGroup): string {
-  const running = group.items.find((i) => i.status === 'downloading');
-  const count =
-    group.kind === 'series' ? `${group.completed} of ${group.items.length} episodes` : (group.completed ? 'Downloaded' : null);
-  const state = running
-    ? `Downloading ${percent(running) ?? 0}%`
-    : group.unfinished > 0
-      ? (group.items.find((i) => i.status !== 'completed')?.status ?? null)
-      : null;
-  return [count, state, formatBytes(group.bytes)].filter(Boolean).join(' · ');
+  // A single file's state is shown with its progress bar.
+  if (group.items.length === 1) {
+    if (group.completed) return `Downloaded · ${formatBytes(group.bytes)}`;
+    const item = group.items[0]!;
+    return item.status === 'canceled' ? 'Canceled' : item.provider;
+  }
+  const running = group.items.filter((i) => i.status === 'downloading').length;
+  const waiting = group.items.find((i) => i.status !== 'completed' && i.status !== 'canceled')?.status;
+  return [
+    `${group.completed} of ${group.items.length} ${group.kind === 'series' ? 'episodes' : 'files'}`,
+    running > 0 ? `Downloading ${running}` : waiting,
+    formatBytes(group.bytes),
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
-export default function DownloadsScreen() {
+/** One download shows its own progress; a season shows how much of it is done. */
+function GroupProgress({ group }: { group: LibraryGroup }) {
+  const open = group.items.filter((i) => i.status !== 'completed' && i.status !== 'canceled');
+  if (open.length === 0) return null;
+  if (group.items.length === 1) return <DownloadProgress record={open[0]!} />;
+  return <ProgressBar value={overallProgress(group.items)} active={open.some((i) => i.status === 'downloading')} />;
+}
+
+export default function DownloadsTab() {
+  return <DownloadsScreen back={false} />;
+}
+
+/** Also opened from Settings while its tab is hidden. */
+export function DownloadsScreen({ back = true }: { back?: boolean }) {
   const colors = useColors();
   const records = useDownloads();
   const groups = groupDownloads(records);
@@ -59,8 +81,9 @@ export default function DownloadsScreen() {
   };
 
   return (
+    <Screen title="Downloads" back={back}>
     <FlatList
-      className="flex-1 bg-screen"
+      className="flex-1"
       data={groups}
       keyExtractor={(group) => group.key}
       contentContainerStyle={{ padding: 16, gap: 10 }}
@@ -85,7 +108,6 @@ export default function DownloadsScreen() {
         <EmptyState title="No downloads yet" detail="Open a movie or episode and tap its download button." />
       }
       renderItem={({ item }) => {
-        const running = item.items.find((i) => i.status === 'downloading');
         const selected = held.includes(item.key);
         return (
         <Pressable
@@ -105,20 +127,13 @@ export default function DownloadsScreen() {
               {item.title}
             </Text>
             <Text className="font-t3-regular text-xs text-foreground-muted">{summary(item)}</Text>
-            {running ? (
-              <View className="h-1.5 overflow-hidden rounded-full bg-grouped-card">
-                <View className="h-full bg-primary" style={{ width: `${percent(running) ?? 0}%` }} />
-              </View>
-            ) : null}
+            <GroupProgress group={item} />
           </View>
-          <MaterialIcons
-            name={selected ? 'check-circle' : 'chevron-right'}
-            size={22}
-            color={selected ? colors.primary : colors.muted}
-          />
+          {selected ? <CheckIcon size={20} color={colors.primary} /> : <ChevronRightIcon size={20} color={colors.muted} />}
         </Pressable>
         );
       }}
     />
+    </Screen>
   );
 }

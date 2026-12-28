@@ -33,6 +33,8 @@ export function PlayerGestures(props: GestureHandlers) {
     (() => {
       const start = { x: 0, y: 0 };
       let drag: Drag | null = null;
+      /** How far the finger had moved when the drag began, so the level does not jump. */
+      const origin = { dx: 0, dy: 0 };
       let holding = false;
       let moved = false;
       let last: { time: number; zone: Zone; skipped: boolean } | null = null;
@@ -87,9 +89,11 @@ export function PlayerGestures(props: GestureHandlers) {
           if (!drag) {
             drag = classifyDrag(start.x, start.y, dx, dy, width, height);
             if (!drag) return;
+            origin.dx = drag === 'seek' ? 0 : dx;
+            origin.dy = drag === 'seek' ? 0 : dy;
             handlers.current.onDragStart(drag);
           }
-          handlers.current.onDrag(drag, dx, dy, width, height);
+          handlers.current.onDrag(drag, dx - origin.dx, dy - origin.dy, width, height);
         },
         onPanResponderRelease: () => {
           const wasTap = !moved && !holding;
