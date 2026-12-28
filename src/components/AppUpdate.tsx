@@ -2,7 +2,7 @@ import BottomSheet, { BottomSheetScrollView } from '@expo/ui/community/bottom-sh
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { useDownloads } from '@/features/downloads/useDownloads';
+import { useAllDownloads } from '@/features/downloads/useDownloads';
 import type { AppUpdate } from '@/features/updates/releases';
 import {
   canUpdate,
@@ -22,7 +22,7 @@ import { Button, Notice, SegmentedControl } from './ui';
 function UpdateSheet({ update, onClose }: { update: AppUpdate; onClose: () => void }) {
   const colors = useColors();
   const { progress, error } = useUpdater();
-  const downloading = useDownloads().some((d) => d.status === 'downloading' || d.status === 'queued');
+  const downloading = useAllDownloads().some((d) => d.status === 'downloading' || d.status === 'queued');
   return (
     <BottomSheet
       snapPoints={['60%', '92%']}

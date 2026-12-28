@@ -24,6 +24,7 @@ import { Screen } from '@/components/Screen';
 import { useErrorReports } from '@/features/errorReports/platform';
 import { getPluginManager } from '@/features/plugins/platform';
 import { getCharacterAvatar } from '@/features/profiles/avatars';
+import { getShareDownloads, setShareDownloads } from '@/features/profiles/profileStore';
 import { useProfiles } from '@/features/profiles/useProfiles';
 import { getTorrentSettings } from '@/features/torrent/settings';
 import { currentVersion } from '@/features/updates/updater';
@@ -38,12 +39,14 @@ export default function SettingsScreen() {
   const [autoUpdate, setAutoUpdate] = useState(false);
   const [safeMode, setSafeMode] = useState(false);
   const [p2p, setP2p] = useState(false);
+  const [shareDownloads, setShare] = useState(true);
 
   useFocusEffect(
     useCallback(() => {
       void getPluginManager().then(async (manager) => {
         setAutoUpdate(manager.getSettings().autoUpdateEnabled);
         setP2p(getTorrentSettings(manager.store).enabled);
+        setShare(getShareDownloads(manager.store));
         setSafeMode((await manager.getSafeModeState()).active);
       });
     }, []),
@@ -52,6 +55,11 @@ export default function SettingsScreen() {
   const toggleAutoUpdate = async (value: boolean) => {
     (await getPluginManager()).setAutoUpdateEnabled(value);
     setAutoUpdate(value);
+  };
+
+  const toggleShareDownloads = async (value: boolean) => {
+    setShareDownloads((await getPluginManager()).store, value);
+    setShare(value);
   };
 
   const exitSafeMode = async () => {
@@ -84,6 +92,13 @@ export default function SettingsScreen() {
               </Text>
             </View>
           </Pressable>
+          <ListToggleRow
+            icon={DownloadIcon}
+            label="Share downloads"
+            description={shareDownloads ? 'Every profile sees all downloads' : 'Each profile sees only its own'}
+            value={shareDownloads}
+            onValueChange={(value) => void toggleShareDownloads(value)}
+          />
         </ListSection>
 
         {theme.hiddenTabs.length > 0 ? (

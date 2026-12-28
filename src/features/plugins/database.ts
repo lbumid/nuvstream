@@ -139,6 +139,10 @@ export const MIGRATIONS: readonly SqlMigration[] = [
     version: 5,
     statements: ['ALTER TABLE downloads ADD COLUMN meta TEXT'],
   },
+  {
+    version: 6,
+    statements: ['ALTER TABLE downloads ADD COLUMN profile_ids TEXT'],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

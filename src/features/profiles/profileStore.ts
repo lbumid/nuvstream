@@ -1,3 +1,4 @@
+import type { DownloadViewer } from '../downloads/sharing.ts';
 import { DEFAULT_AVATAR_ID, getCharacterAvatar } from './avatars.ts';
 import type { KeyValueStore, Profile, ProfileDraft, ProfilesState } from './types.ts';
 
@@ -76,6 +77,27 @@ function saveState(store: KeyValueStore, state: ProfilesState): ProfilesState {
   store.setSetting(PROFILES_KEY, JSON.stringify(state));
   notifyProfilesChanged();
   return state;
+}
+
+const SHARE_DOWNLOADS_KEY = 'share_downloads';
+
+/** On unless switched off: every profile then sees every download. */
+export function getShareDownloads(store: KeyValueStore): boolean {
+  return store.getSetting(SHARE_DOWNLOADS_KEY) !== 'false';
+}
+
+export function setShareDownloads(store: KeyValueStore, shared: boolean): void {
+  store.setSetting(SHARE_DOWNLOADS_KEY, String(shared));
+  notifyProfilesChanged();
+}
+
+export function getDownloadViewer(store: KeyValueStore): DownloadViewer {
+  const state = loadProfilesState(store);
+  return {
+    profileId: state.activeProfileId,
+    profileIds: state.profiles.map((p) => p.id),
+    shared: getShareDownloads(store),
+  };
 }
 
 export function loadProfilesState(store: KeyValueStore): ProfilesState {

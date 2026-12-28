@@ -88,6 +88,7 @@ export const downloads = sqliteTable('downloads', {
   sourceTitle: text('source_title'),
   mediaRef: text('media_ref'),
   meta: text('meta'),
+  profileIds: text('profile_ids'),
   subtitles: text('subtitles'),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
