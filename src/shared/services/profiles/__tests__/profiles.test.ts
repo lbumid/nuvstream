@@ -40,6 +40,16 @@ describe('profiles and avatars', () => {
     assert.equal(files.length, ids.length);
   });
 
+  it('gives the first eight profiles and the first eight old characters different pictures', () => {
+    // The editor suggests CHARACTER_AVATARS[profiles.length % length] for each new profile (profiles.tsx).
+    const suggested = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => CHARACTER_AVATARS[n % CHARACTER_AVATARS.length].id);
+    assert.equal(new Set(suggested).size, 8, suggested.join(', '));
+
+    const oldFirstEight = ['heisenberg', 'jesse', 'saul', 'gus', 'spiderman', 'batman', 'ironman', 'deadpool'];
+    const mapped = oldFirstEight.map((old) => getCharacterAvatar(old).id);
+    assert.equal(new Set(mapped).size, 8, mapped.join(', '));
+  });
+
   it('shows the default for an unknown ID and a mapped avatar for each of the 18 old ones', () => {
     assert.equal(DEFAULT_AVATAR_ID, 'kovi');
     assert.equal(getCharacterAvatar('unknown-id').id, DEFAULT_AVATAR_ID);
