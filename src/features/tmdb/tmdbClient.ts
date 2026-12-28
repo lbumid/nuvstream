@@ -117,7 +117,9 @@ export class TmdbClient {
 
   async getDetails(id: number, mediaType: TmdbMediaType): Promise<TmdbDetails> {
     const data = await this.requestJson<Record<string, unknown>>(`/${mediaType}/${id}`, {
-      append_to_response: 'external_ids,alternative_titles',
+      append_to_response: 'external_ids,alternative_titles,images',
+      // Without this, logos that carry no language are left out.
+      include_image_language: `${this.language.slice(0, 2)},en,null`,
     });
     const base = this.mapSummary(data, mediaType);
     if (!base) {
@@ -147,8 +149,14 @@ export class TmdbClient {
       .filter((t): t is string => Boolean(t));
 
     const genresRaw = Array.isArray(data.genres) ? (data.genres as Record<string, unknown>[]) : [];
+    const images = (data.images ?? {}) as { logos?: { file_path?: string; iso_639_1?: string | null }[] };
+    // The app cannot draw SVG logos.
+    const logos = (images.logos ?? []).filter((logo) => logo.file_path && !logo.file_path.endsWith('.svg'));
+    const language = this.language.slice(0, 2);
+    const logo = logos.find((l) => l.iso_639_1 === language) ?? logos.find((l) => l.iso_639_1 === 'en') ?? logos[0];
     return {
       ...base,
+      logoUrl: imageUrl(logo?.file_path, 'w500'),
       imdbId:
         typeof externalIds.imdb_id === 'string'
           ? externalIds.imdb_id

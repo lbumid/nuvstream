@@ -60,8 +60,6 @@ export const volumeStart = (actual: number, last: number | null, steps: number) 
   last !== null && Math.round(last * steps) === Math.round(actual * steps) ? last : actual;
 
 export const SPEEDS = [1, 1.25, 1.5, 2] as const;
-export const HOLD_SPEED = 2;
-
 export const nextSpeed = (speed: number) => SPEEDS[(SPEEDS.indexOf(speed as 1) + 1) % SPEEDS.length]!;
 
 export const RESIZE_MODES = ['contain', 'fill', 'cover'] as const;

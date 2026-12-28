@@ -1,9 +1,9 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ArrowLeftIcon, CheckIcon, PencilIcon, PlusIcon } from '@/components/icons';
 import { ProfileAvatar } from '@/components/ProfileAvatar';
 import { Button, Chip, Input, Notice } from '@/components/ui';
 import { AVATAR_CATEGORIES, CHARACTER_AVATARS, DEFAULT_AVATAR_ID } from '@/features/profiles/avatars';
@@ -145,7 +145,7 @@ export default function ProfilesScreen() {
           accessibilityLabel="Back"
           className="h-9 w-9 items-center justify-center rounded-full active:opacity-70"
         >
-          <MaterialIcons name="arrow-back" size={22} color={colors.foreground} />
+          <ArrowLeftIcon size={22} color={colors.foreground} />
         </Pressable>
         <Text className="font-t3-bold text-base text-foreground">
           {managing ? 'Manage Profiles' : "Who's watching?"}
@@ -155,7 +155,11 @@ export default function ProfilesScreen() {
           accessibilityRole="button"
           className="flex-row items-center gap-1 rounded-full bg-grouped-card px-3 py-1.5 active:opacity-70"
         >
-          <MaterialIcons name={managing ? 'check' : 'edit'} size={16} color={colors.foreground} />
+          {managing ? (
+            <CheckIcon size={16} color={colors.foreground} />
+          ) : (
+            <PencilIcon size={16} color={colors.foreground} />
+          )}
           <Text className="font-t3-medium text-xs text-foreground">{managing ? 'Done' : 'Manage'}</Text>
         </Pressable>
       </View>
@@ -196,7 +200,7 @@ export default function ProfilesScreen() {
                   {managing ? (
                     <View className="absolute inset-0 items-center justify-center rounded-[24px] bg-black/50">
                       <View className="h-9 w-9 items-center justify-center rounded-full bg-white/90">
-                        <MaterialIcons name="edit" size={18} color="#18181b" />
+                        <PencilIcon size={18} color="#18181b" />
                       </View>
                     </View>
                   ) : null}
@@ -220,7 +224,7 @@ export default function ProfilesScreen() {
               className="w-[104px] items-center gap-2 active:opacity-75"
             >
               <View className="h-[88px] w-[88px] items-center justify-center rounded-[24px] border border-dashed border-input-border bg-grouped-card">
-                <MaterialIcons name="add" size={32} color={colors.muted} />
+                <PlusIcon size={32} color={colors.muted} />
               </View>
               <Text className="font-t3-medium text-sm text-foreground-muted">Add profile</Text>
             </Pressable>

@@ -18,6 +18,8 @@ export async function playDownload(record: DownloadRecord): Promise<void> {
     ? {
         title: meta.showTitle,
         posterUrl: meta.posterUrl,
+        backdropUrl: meta.backdropUrl,
+        logoUrl: meta.logoUrl,
         episodeLine:
           meta.kind === 'series'
             ? [`S${meta.season ?? 1} E${meta.episode ?? 1}`, meta.episodeName].filter(Boolean).join(' • ')

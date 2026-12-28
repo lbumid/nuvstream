@@ -1,4 +1,4 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { LockIcon } from '@/components/icons';
 import React from 'react';
 import { Text, View } from 'react-native';
 
@@ -446,7 +446,7 @@ export function ProfileAvatar({
             justifyContent: 'center',
           }}
         >
-          <MaterialIcons name="lock" size={Math.max(10, Math.round(size * 0.16))} color="#f4f4f5" />
+          <LockIcon size={Math.max(10, Math.round(size * 0.16))} color="#f4f4f5" />
         </View>
       ) : null}
     </View>

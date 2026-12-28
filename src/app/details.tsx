@@ -133,6 +133,8 @@ export default function DetailsScreen() {
       kind: episode ? 'series' : 'movie',
       showTitle: title,
       posterUrl,
+      backdropUrl: tmdbDetails?.backdropUrl,
+      logoUrl: tmdbDetails?.logoUrl,
       resumeKey,
       ...episode,
     };
@@ -241,6 +243,8 @@ export default function DetailsScreen() {
         ref: activeRef.current ?? undefined,
         posterUrl,
         backdropUrl: tmdbDetails?.backdropUrl,
+        logoUrl: tmdbDetails?.logoUrl,
+        year,
         imdbId: tmdbDetails?.imdbId,
         series: seriesContext(),
         episodeLine:

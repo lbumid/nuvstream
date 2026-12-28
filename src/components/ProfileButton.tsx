@@ -1,4 +1,4 @@
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import { ChevronDownIcon } from '@/components/icons';
 import { router } from 'expo-router';
 import { Pressable, Text } from 'react-native';
 
@@ -25,7 +25,7 @@ export function ProfileHeaderButton() {
       <Text numberOfLines={1} className="max-w-[92px] font-t3-medium text-xs text-foreground">
         {activeProfile?.name ?? 'Profile'}
       </Text>
-      <MaterialIcons name="keyboard-arrow-down" size={16} color={colors.muted} />
+      <ChevronDownIcon size={16} color={colors.muted} />
     </Pressable>
   );
 }

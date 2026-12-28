@@ -11,6 +11,8 @@ export type PlayerInfo = {
   description?: string | null;
   backdropUrl?: string | null;
   posterUrl?: string | null;
+  logoUrl?: string | null;
+  year?: number | null;
   /** For the parental guide. */
   imdbId?: string | null;
   /** Set for episodes, for the episodes panel. */
