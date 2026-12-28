@@ -2,6 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, Switch, Text, View } from 'react-native';
 
+import { UpdatesSection } from '@/components/AppUpdate';
 import { P2pSection } from '@/components/P2pSection';
 import { Button, Input, Notice } from '@/components/ui';
 import { DISCLAIMER, TMDB_NOTICE } from '@/features/legal/disclaimer';
@@ -98,6 +99,10 @@ export default function SettingsScreen() {
         {safeModeActive ? (
           <Button label="Exit safe mode" variant="secondary" onPress={() => void handleExitSafeMode()} />
         ) : null}
+      </Section>
+
+      <Section title="App updates">
+        <UpdatesSection />
       </Section>
 
       <Section title="Disclaimer">
