@@ -11,6 +11,7 @@ import {
   PanelBottomIcon,
   PuzzleIcon,
   RefreshCwIcon,
+  RocketIcon,
   SendIcon,
   ShieldPlusIcon,
 } from '@/components/icons';
@@ -19,6 +20,7 @@ import { Screen } from '@/components/Screen';
 import { useErrorReports } from '@/features/errorReports/platform';
 import { getPluginManager } from '@/features/plugins/platform';
 import { getTorrentSettings } from '@/features/torrent/settings';
+import { currentVersion } from '@/features/updates/updater';
 import { THEMES, useAppTheme } from '@/theme';
 
 const MODES = { system: 'System', light: 'Light', dark: 'Dark' };
@@ -117,6 +119,12 @@ export default function SettingsScreen() {
         </ListSection>
 
         <ListSection>
+          <ListRow
+            icon={RocketIcon}
+            label="App updates"
+            description={`Version ${currentVersion}`}
+            onPress={() => router.push('/updates')}
+          />
           <ListRow icon={InfoIcon} label="About" onPress={() => router.push('/about')} />
         </ListSection>
       </SettingsPage>

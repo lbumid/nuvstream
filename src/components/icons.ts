@@ -44,3 +44,4 @@ export { default as SunIcon } from 'lucide-react-native/icons/sun';
 export { default as XIcon } from 'lucide-react-native/icons/x';
 export { default as BugIcon } from 'lucide-react-native/icons/bug';
 export { default as SendIcon } from 'lucide-react-native/icons/send';
+export { default as RocketIcon } from 'lucide-react-native/icons/rocket';

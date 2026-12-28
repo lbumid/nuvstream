@@ -1,0 +1,137 @@
+name: Release
+
+# A merge to develop publishes a beta and a merge to main publishes a stable release.
+# See docs/RELEASING.md.
+on:
+  push:
+    branches: [main, develop]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release. Off builds and signs the APK only.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  version:
+    name: Version
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      channel: ${{ steps.version.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: version
+        run: |
+          channel=$([[ "$GITHUB_REF_NAME" == main ]] && echo stable || echo beta)
+          version=$(git tag --list | node scripts/version.cjs "$channel")
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "$channel release: $version" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build ${{ matrix.abi }}
+    needs: version
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a]
+    timeout-minutes: 90
+    env:
+      NUVSTREAM_VERSION: ${{ needs.version.outputs.version }}
+      EXPO_PUBLIC_TMDB_API_KEY: ${{ secrets.EXPO_PUBLIC_TMDB_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - run: npm ci
+      - run: npm run build:apk:clean -- --abi=${{ matrix.abi }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-${{ matrix.abi }}
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  # Runs no code from npm or Gradle, so packages never see the signing key.
+  sign:
+    name: Sign and publish
+    needs: [checks, version, build]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      CHANNEL: ${{ needs.version.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: unsigned-*
+          merge-multiple: true
+          path: dist
+      - name: Sign
+        env:
+          KEYSTORE: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+        run: |
+          if [[ -z "$KEYSTORE" || -z "$KEYSTORE_PASSWORD" ]]; then
+            echo "::error::The signing secrets are missing. See docs/RELEASING.md."
+            exit 1
+          fi
+          umask 077
+          base64 --decode <<< "$KEYSTORE" > "$RUNNER_TEMP/release.p12"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for apk in dist/*.apk; do
+            # Replaces the debug signature from the build.
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-key-alias nuvstream \
+              --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD "$apk"
+            "$tools/apksigner" verify --print-certs "$apk" | tee certs.txt
+            if grep -q 'CN=Android Debug' certs.txt; then echo "::error::Still has the debug signature"; exit 1; fi
+            "$tools/aapt2" dump badging "$apk" | grep -F "name='app.nuvstream' " | grep -F "versionName='$VERSION'"
+          done
+          rm -f "$RUNNER_TEMP/release.p12" dist/*.idsig certs.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed
+          path: dist/*.apk
+          retention-days: 7
+      - name: Publish
+        if: github.event_name == 'push' || inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          args=(--target "$GITHUB_SHA" --title "Nuvstream $VERSION" --generate-notes)
+          if [[ "$CHANNEL" == stable ]]; then
+            args+=(--latest)
+            previous=$(git tag --list 'v*' --sort=-v:refname | grep -v -- - | head -1 || true)
+          else
+            args+=(--prerelease)
+            previous=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          fi
+          if [[ -n "$previous" ]]; then args+=(--notes-start-tag "$previous"); fi
+          gh release create "v$VERSION" dist/*.apk "${args[@]}"
