@@ -85,6 +85,31 @@ describe('profiles and character avatars', () => {
     assert.equal(afterDelete.activeProfileId, initial.profiles[0].id);
   });
 
+  it('keeps an avatar ID this build does not know through every save', () => {
+    const store = makeMemoryStore();
+    const saved = { id: 'default', name: 'Profile 1', avatarId: 'from-a-newer-build' };
+    store.setSetting('user_profiles_v1', JSON.stringify({ profiles: [saved], activeProfileId: 'default' }));
+    const storedAvatarId = () => JSON.parse(store.getSetting('user_profiles_v1')!).profiles[0].avatarId;
+
+    assert.equal(loadProfilesState(store).profiles[0].avatarId, saved.avatarId);
+
+    const { profile: second } = createProfile(store, { name: 'Jesse', avatarId: 'jesse' });
+    assert.equal(storedAvatarId(), saved.avatarId);
+    switchProfile(store, saved.id);
+    assert.equal(storedAvatarId(), saved.avatarId);
+    updateProfile(store, second.id, { name: 'Walt' });
+    assert.equal(storedAvatarId(), saved.avatarId);
+    // The profile editor saves every field, including the avatar it opened with.
+    updateProfile(store, saved.id, { name: 'Renamed', avatarId: saved.avatarId });
+    assert.equal(storedAvatarId(), saved.avatarId);
+    deleteProfile(store, second.id);
+    assert.equal(storedAvatarId(), saved.avatarId);
+
+    // Picking another avatar still replaces it.
+    updateProfile(store, saved.id, { avatarId: 'jesse' });
+    assert.equal(storedAvatarId(), 'jesse');
+  });
+
   it('enforces max profile count and valid PIN format', () => {
     const store = makeMemoryStore();
     loadProfilesState(store);
