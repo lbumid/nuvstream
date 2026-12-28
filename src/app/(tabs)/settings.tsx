@@ -17,18 +17,18 @@ import {
   RocketIcon,
   SendIcon,
   ShieldPlusIcon,
-} from '@/components/icons';
-import { ListRow, ListSection, ListToggleRow, SettingsPage } from '@/components/list';
-import { ProfileAvatar } from '@/components/ProfileAvatar';
-import { Screen } from '@/components/Screen';
-import { useErrorReports } from '@/features/errorReports/platform';
-import { getPluginManager } from '@/features/plugins/platform';
-import { getCharacterAvatar } from '@/features/profiles/avatars';
-import { getShareDownloads, setShareDownloads } from '@/features/profiles/profileStore';
-import { useProfiles } from '@/features/profiles/useProfiles';
-import { getTorrentSettings } from '@/features/torrent/settings';
-import { currentVersion } from '@/features/updates/updater';
-import { THEMES, useAppTheme } from '@/theme';
+} from '@/shared/ui/icons';
+import { ListRow, ListSection, ListToggleRow, SettingsPage } from '@/shared/ui/list';
+import { ProfileAvatar } from '@/shared/ui/profile-avatar';
+import { Screen } from '@/shared/ui/screen';
+import { useErrorReports } from '@/shared/services/errorReports/platform';
+import { getPluginManager } from '@/shared/services/plugins/platform';
+import { getCharacterAvatar } from '@/shared/services/profiles/avatars';
+import { getShareDownloads, setShareDownloads } from '@/shared/services/profiles/profile-store';
+import { useProfiles } from '@/shared/services/profiles/use-profiles';
+import { getTorrentSettings } from '@/shared/services/torrent/settings';
+import { currentVersion } from '@/shared/services/updates/updater';
+import { THEMES, useAppTheme } from '@/shared/theme/index';
 
 const MODES = { system: 'System', light: 'Light', dark: 'Dark' };
 

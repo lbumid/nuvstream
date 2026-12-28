@@ -1,13 +1,13 @@
-// The navigation tabs page of the T3 Code mobile app (MIT; see src/theme/T3CODE-LICENSE).
+// The navigation tabs page of the T3 Code mobile app (MIT; see src/shared/theme/T3CODE-LICENSE).
 import { Pressable, Text, View } from 'react-native';
 
-import { ArrowDownIcon, ArrowUpIcon, EyeIcon, EyeOffIcon, type Icon } from '@/components/icons';
-import { ListSection, SettingsPage } from '@/components/list';
-import { Screen } from '@/components/Screen';
-import { Button } from '@/components/ui';
-import { HIDEABLE_TABS, type TabName, TABS, useAppTheme, useColors } from '@/theme';
+import { ArrowDownIcon, ArrowUpIcon, EyeIcon, EyeOffIcon, type Icon } from '@/shared/ui/icons';
+import { ListSection, SettingsPage } from '@/shared/ui/list';
+import { Screen } from '@/shared/ui/screen';
+import { Button } from '@/shared/ui/controls';
+import { HIDEABLE_TABS, type TabName, TABS, useAppTheme, useColors } from '@/shared/theme/index';
 
-const LABELS: Record<TabName, string> = { index: 'Home', downloads: 'Downloads', extensions: 'Extensions' };
+const LABELS: Record<TabName, string> = { index: 'Home', search: 'Search', downloads: 'Downloads', extensions: 'Extensions' };
 
 function Action(props: { icon: Icon; label: string; disabled?: boolean; onPress: () => void }) {
   const colors = useColors();

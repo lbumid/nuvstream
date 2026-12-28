@@ -1,16 +1,18 @@
 import '../../global.css';
 
+import { QueryClientProvider } from '@tanstack/react-query';
 import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold, useFonts } from '@expo-google-fonts/dm-sans';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
-import { ErrorBoundary } from '@/components/ErrorBoundary';
-import { getDownloadManager } from '@/features/downloads/platform';
-import { installGlobalErrorHandlers } from '@/features/errorReports/platform';
-import { getPluginManager } from '@/features/plugins/platform';
-import { startUpdater } from '@/features/updates/updater';
-import { AppThemeProvider, useAppTheme, useColors } from '@/theme';
+import { queryClient } from '@/shared/query/client';
+import { ErrorBoundary } from '@/shared/ui/error-boundary';
+import { getDownloadManager } from '@/shared/services/downloads/platform';
+import { installGlobalErrorHandlers } from '@/shared/services/errorReports/platform';
+import { getPluginManager } from '@/shared/services/plugins/platform';
+import { startUpdater } from '@/shared/services/updates/updater';
+import { AppThemeProvider, useAppTheme, useColors } from '@/shared/theme/index';
 
 installGlobalErrorHandlers();
 
@@ -54,14 +56,16 @@ function Navigation() {
       }}
     >
       <StatusBar style={appearance === 'dark' ? 'light' : 'dark'} />
+      <QueryClientProvider client={queryClient}>
       <ErrorBoundary>
         {/* Screens draw their own header (components/Screen). */}
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="profiles" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="player" options={{ presentation: 'fullScreenModal' }} />
+          <Stack.Screen name="player/index" options={{ presentation: 'fullScreenModal' }} />
         </Stack>
       </ErrorBoundary>
+      </QueryClientProvider>
     </ThemeProvider>
   );
 }

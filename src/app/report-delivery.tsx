@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { ListSection, SettingsPage } from '@/components/list';
-import { Screen } from '@/components/Screen';
-import { Button, Input, Notice } from '@/components/ui';
-import { normalizeGithubRepo } from '@/features/errorReports/githubIssues';
-import { getErrorReportConfig, setErrorReportConfig } from '@/features/errorReports/platform';
+import { ListSection, SettingsPage } from '@/shared/ui/list';
+import { Screen } from '@/shared/ui/screen';
+import { Button, Input, Notice } from '@/shared/ui/controls';
+import { normalizeGithubRepo } from '@/shared/services/errorReports/github-issues';
+import { getErrorReportConfig, setErrorReportConfig } from '@/shared/services/errorReports/platform';
 
 /** Where error reports are sent. */
 export default function ReportDeliveryScreen() {

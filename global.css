@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 @import 'uniwind';
-@import './src/theme/t3-themes.css';
+@import './src/shared/theme/t3-themes.css';
 
 /* Type scale and fonts follow the T3 Code mobile app (github.com/pingdotgg/t3code, MIT). */
 @theme {

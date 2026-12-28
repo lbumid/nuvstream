@@ -6,7 +6,10 @@
   "dependencies": {
     "@expo-google-fonts/dm-sans": "^0.4.2",
     "@expo/ui": "~58.2.1",
+    "@legendapp/list": "^3.10.0",
+    "@tanstack/react-query": "^5.109.0",
     "drizzle-orm": "^0.45.4",
+    "eslint-config-expo": "~58.0.4",
     "expo": "~58.1.5",
     "expo-brightness": "~58.0.3",
     "expo-build-properties": "~58.0.12",
@@ -15,6 +18,8 @@
     "expo-dev-client": "~58.0.23",
     "expo-file-system": "~58.0.18",
     "expo-font": "~58.0.12",
+    "expo-image": "~58.0.19",
+    "expo-linear-gradient": "~58.0.4",
     "expo-linking": "~58.0.18",
     "expo-navigation-bar": "~58.0.4",
     "expo-router": "~58.1.2",
@@ -22,6 +27,7 @@
     "expo-sqlite": "~58.0.20",
     "expo-status-bar": "~58.0.6",
     "expo-video": "~58.0.14",
+    "expo-web-browser": "~58.1.0",
     "ky": "^2.3.0",
     "lucide-react-native": "^1.96.0",
     "react": "19.3.0",
@@ -29,18 +35,21 @@
     "react-native": "0.88.2",
     "react-native-gesture-handler": "~3.3.0",
     "react-native-reanimated": "4.7.1",
+    "react-native-reanimated-carousel": "^5.2.2",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
     "react-native-svg": "15.16.0",
     "react-native-worklets": "0.13.3",
     "tailwindcss": "^4.3.5",
-    "uniwind": "^1.14.1"
+    "uniwind": "^1.14.1",
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
     "cheerio-without-node-native": "^0.20.2",
     "crypto-js": "^4.2.0",
     "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
     "patch-package": "^8.0.1",
     "typescript": "~6.0.3"
   },
@@ -51,10 +60,11 @@
     "build:apk:clean": "node scripts/build-android.mjs --prebuild",
     "ios": "expo run:ios",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-concurrency=1 src/features/errorReports/__tests__/errorReports.test.ts src/features/plugins/__tests__/pluginManager.test.ts src/features/sources/__tests__/phase2.test.ts src/features/search/__tests__/phase3.test.ts src/features/downloads/__tests__/phase4.test.ts src/features/matching/__tests__/phase5.test.ts src/features/downloads/__tests__/segmented.test.ts src/features/downloads/__tests__/changeProvider.test.ts src/features/providers/__tests__/testProvider.test.ts src/features/downloads/__tests__/library.test.ts src/features/downloads/__tests__/notifications.test.ts src/features/downloads/__tests__/progress.test.ts src/features/downloads/__tests__/sharing.test.ts src/features/player/__tests__/subtitles.test.ts src/features/player/__tests__/gestures.test.ts src/features/player/__tests__/languages.test.ts src/features/player/__tests__/extras.test.ts src/features/player/__tests__/nextEpisode.test.ts src/features/player/__tests__/recovery.test.ts src/features/player/__tests__/skip.test.ts src/features/torrent/__tests__/torrent.test.ts src/features/updates/__tests__/updates.test.ts src/features/profiles/__tests__/profiles.test.ts",
+    "test": "node --test --test-concurrency=1 src/shared/services/errorReports/__tests__/error-reports.test.ts src/shared/services/plugins/__tests__/plugin-manager.test.ts src/shared/services/sources/__tests__/phase2.test.ts src/shared/services/search/__tests__/phase3.test.ts src/shared/services/downloads/__tests__/phase4.test.ts src/shared/services/matching/__tests__/phase5.test.ts src/shared/services/downloads/__tests__/segmented.test.ts src/shared/services/downloads/__tests__/change-provider.test.ts src/shared/services/providers/__tests__/test-provider.test.ts src/shared/services/downloads/__tests__/library.test.ts src/shared/services/downloads/__tests__/notifications.test.ts src/shared/services/downloads/__tests__/progress.test.ts src/shared/services/downloads/__tests__/sharing.test.ts src/shared/services/player/__tests__/subtitles.test.ts src/shared/services/player/__tests__/gestures.test.ts src/shared/services/player/__tests__/languages.test.ts src/shared/services/player/__tests__/extras.test.ts src/shared/services/player/__tests__/next-episode.test.ts src/shared/services/player/__tests__/recovery.test.ts src/shared/services/player/__tests__/skip.test.ts src/shared/services/torrent/__tests__/torrent.test.ts src/shared/services/updates/__tests__/updates.test.ts src/shared/services/profiles/__tests__/profiles.test.ts src/shared/services/library/__tests__/library-store.test.ts src/shared/services/metadata/__tests__/metadata-utils.test.ts src/shared/services/youtube/__tests__/dash.test.ts",
     "test:engine": "cd modules/engine/tests && ./gradlew test",
     "build:nuvio-runtime": "node scripts/build-nuvio-runtime.mjs",
-    "postinstall": "patch-package && node scripts/fetch-nuvio-engine.mjs"
+    "postinstall": "patch-package && node scripts/fetch-nuvio-engine.mjs",
+    "lint": "eslint ."
   },
   "private": true,
   "expo": {

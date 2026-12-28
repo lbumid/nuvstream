@@ -1,14 +1,14 @@
-// The theme picker of the T3 Code mobile app (MIT; see src/theme/T3CODE-LICENSE).
+// The theme picker of the T3 Code mobile app (MIT; see src/shared/theme/T3CODE-LICENSE).
 import { Slider } from '@expo/ui/jetpack-compose';
 import { fillMaxWidth } from '@expo/ui/jetpack-compose/modifiers';
 import { useRef } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
-import { CheckIcon, MoonIcon, SunIcon } from '@/components/icons';
-import { ListSection, SettingsPage } from '@/components/list';
-import { NativeHost } from '@/components/NativeHost';
-import { Screen } from '@/components/Screen';
+import { CheckIcon, MoonIcon, SunIcon } from '@/shared/ui/icons';
+import { ListSection, SettingsPage } from '@/shared/ui/list';
+import { NativeHost } from '@/shared/ui/native-host';
+import { Screen } from '@/shared/ui/screen';
 import {
   type ThemeAppearance,
   type ThemeId,
@@ -17,8 +17,8 @@ import {
   ThemeScope,
   useAppTheme,
   useColors,
-} from '@/theme';
-import { type FontId, MAX_TEXT_SIZE, MIN_TEXT_SIZE } from '@/theme/typography';
+} from '@/shared/theme/index';
+import { type FontId, MAX_TEXT_SIZE, MIN_TEXT_SIZE } from '@/shared/theme/typography';
 
 const MODES: [ThemeMode, string][] = [
   ['system', 'System'],

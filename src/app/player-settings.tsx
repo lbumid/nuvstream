@@ -1,7 +1,7 @@
-import { ListRow, ListSection, ListToggleRow, SettingsPage } from '@/components/list';
-import { Screen } from '@/components/Screen';
-import type { PlayerPreferences } from '@/features/player/preferences';
-import { usePreferences } from '@/features/player/usePreferences';
+import { ListRow, ListSection, ListToggleRow, SettingsPage } from '@/shared/ui/list';
+import { Screen } from '@/shared/ui/screen';
+import type { PlayerPreferences } from '@/shared/services/player/preferences';
+import { usePreferences } from '@/shared/services/player/use-preferences';
 
 const HOLD_SPEEDS = [1.5, 2, 2.5, 3];
 

@@ -19,7 +19,7 @@ Nuvstream is one Android app that installs CloudStream extensions and Nuvio plug
 | # | Decision | Reason |
 |---|---|---|
 | D1 | Expo SDK 58, React Native 0.88.2, React 19.3.0, `@expo/ui` 58.2.x, Uniwind 1.14.x, `ky`, `drizzle-orm` + `expo-sqlite` | Versions pinned together by Expo; Expo UI for native controls, Uniwind for custom layout, `ky` for HTTP, Drizzle for SQLite |
-| D2 | App logic and plugin manager live in TypeScript (`src/features/`); `modules/engine` is a thin Kotlin runtime bridge | Minimizes native code; Kotlin holds only what JS cannot do (`.cs3` `PathClassLoader`, QuickJS execution, read-only DEX flag, uncaught crash hook) |
+| D2 | App logic and plugin manager live in TypeScript (`src/shared/services/`); `modules/engine` is a thin Kotlin runtime bridge | Minimizes native code; Kotlin holds only what JS cannot do (`.cs3` `PathClassLoader`, QuickJS execution, read-only DEX flag, uncaught crash hook) |
 | D3 | Android first | It is the only platform that runs both formats in the app |
 | D4 | GPL-3.0 | The app links CloudStream's GPL-3.0 library |
 | D5 | TMDB supplies Discover, search and episode data | Nuvio plugins return streams only |
@@ -29,7 +29,7 @@ Nuvstream is one Android app that installs CloudStream extensions and Nuvio plug
 ```text
 Screens in src/app (Expo)
         |
-src/features/ (TypeScript: plugin manager, ky HTTP, Drizzle + expo-sqlite, expo-file-system, expo-crypto)
+src/shared/services/ (TypeScript: plugin manager, ky HTTP, Drizzle + expo-sqlite, expo-file-system, expo-crypto)
         |  minimal native calls
 modules/engine (thin Kotlin bridge)
         |-- CloudStream: .cs3 load/test/run with PathClassLoader

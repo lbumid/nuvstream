@@ -2,13 +2,13 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 
-import { Screen } from '@/components/Screen';
-import { ThemedSwitch } from '@/components/ThemedSwitch';
-import { Button, Chip, Input, Notice } from '@/components/ui';
-import { useColors } from '@/theme';
-import { getPluginManager } from '@/features/plugins/platform';
-import { getNuvioSettingFields, type PluginSettingField } from '@/features/sources/platform';
-import { getPluginSettings, savePluginSettings } from '@/features/sources/pluginSettings';
+import { Screen } from '@/shared/ui/screen';
+import { ThemedSwitch } from '@/shared/ui/themed-switch';
+import { Button, Chip, Input, Notice } from '@/shared/ui/controls';
+import { useColors } from '@/shared/theme/index';
+import { getPluginManager } from '@/shared/services/plugins/platform';
+import { getNuvioSettingFields, type PluginSettingField } from '@/shared/services/sources/platform';
+import { getPluginSettings, savePluginSettings } from '@/shared/services/sources/plugin-settings';
 
 export default function PluginSettingsScreen() {
   const colors = useColors();

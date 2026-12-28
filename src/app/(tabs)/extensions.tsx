@@ -2,18 +2,18 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 
-import { Screen } from '@/components/Screen';
-import { ThemedSwitch } from '@/components/ThemedSwitch';
-import { Button, Chip, EmptyState, Input, Notice, SegmentedControl } from '@/components/ui';
-import type { CatalogPlugin, InstalledPlugin, RepositoryRecord } from '@/features/plugins/types';
-import { SHORT_DISCLAIMER } from '@/features/legal/disclaimer';
-import { usePluginManager } from '@/features/plugins/usePluginManager';
+import { Screen } from '@/shared/ui/screen';
+import { ThemedSwitch } from '@/shared/ui/themed-switch';
+import { Button, Chip, EmptyState, Input, Notice, SegmentedControl } from '@/shared/ui/controls';
+import type { CatalogPlugin, InstalledPlugin, RepositoryRecord } from '@/shared/services/plugins/types';
+import { SHORT_DISCLAIMER } from '@/shared/services/legal/disclaimer';
+import { usePluginManager } from '@/shared/services/plugins/use-plugin-manager';
 import {
   runProviderTests,
   stopProviderTests,
   testSummary,
   useProviderTests,
-} from '@/features/providers/testStore';
+} from '@/shared/services/providers/test-store';
 
 type Tab = 'installed' | 'available' | 'repositories';
 

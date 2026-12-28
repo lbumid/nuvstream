@@ -29,6 +29,9 @@ dependencies {
     exclude group: 'com.squareup.okhttp3', module: 'okhttp-jvm'
   }
   implementation 'com.squareup.okhttp3:okhttp:5.3.2'
+  // React Native's cookie jar lives here. Its 4.x release crashes the app on OkHttp 5 as soon as a
+  // server sets a cookie.
+  implementation 'com.squareup.okhttp3:okhttp-urlconnection:5.3.2'
   implementation 'io.github.dokar3:quickjs-kt:1.0.15'
   implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0'
   implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0'
