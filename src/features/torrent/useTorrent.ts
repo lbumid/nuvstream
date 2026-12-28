@@ -15,7 +15,8 @@ export function useTorrent(source: StreamSource | null) {
   const [settings, setSettings] = useState<TorrentSettings | null>(null);
   const [ready, setReady] = useState<{ id: string; url: string } | null>(null);
   const [stats, setStats] = useState<TorrentStats | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /** Kept with its source, so the next one is not blamed for it. */
+  const [error, setError] = useState<{ id: string; message: string } | null>(null);
   const id = torrent ? source!.id : null;
 
   useEffect(() => {
@@ -38,12 +39,12 @@ export function useTorrent(source: StreamSource | null) {
     engine
       .torrentStart(buildMagnet(torrent), torrent.fileIndex, torrent.fileName, { profile, cache, uploadLimit })
       .then((url) => active && setReady({ id, url }))
-      .catch((err: unknown) => active && setError(err instanceof Error ? err.message : String(err)));
+      .catch((err: unknown) => active && setError({ id, message: err instanceof Error ? err.message : String(err) }));
     const timer = setInterval(() => {
       void engine.torrentStats().then((next) => {
         if (!active) return;
         setStats(next);
-        if (next.error) setError(next.error);
+        if (next.error) setError({ id, message: next.error });
       });
     }, 500);
     return () => {
@@ -61,7 +62,7 @@ export function useTorrent(source: StreamSource | null) {
     url: ready && ready.id === id ? ready.url : null,
     hideStats: settings?.hideStats ?? false,
     stats,
-    error,
+    error: error && error.id === id ? error.message : null,
     enable,
   };
 }
