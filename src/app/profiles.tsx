@@ -4,11 +4,12 @@ import { Alert, Modal, Pressable, ScrollView, Switch, Text, View } from 'react-n
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArrowLeftIcon, CheckIcon, PencilIcon, PlusIcon } from '@/shared/ui/icons';
+import { AvatarPicker } from '@/shared/ui/avatar-picker';
 import { ProfileAvatar } from '@/shared/ui/profile-avatar';
-import { Button, Chip, Input, Notice } from '@/shared/ui/controls';
-import { AVATAR_CATEGORIES, CHARACTER_AVATARS, DEFAULT_AVATAR_ID } from '@/shared/services/profiles/avatars';
+import { Button, Input, Notice } from '@/shared/ui/controls';
+import { CHARACTER_AVATARS, DEFAULT_AVATAR_ID, getCharacterAvatar } from '@/shared/services/profiles/avatars';
 import { MAX_PROFILE_NAME_LENGTH, MAX_PROFILES } from '@/shared/services/profiles/profile-store';
-import type { AvatarCategory, Profile } from '@/shared/services/profiles/types';
+import type { Profile } from '@/shared/services/profiles/types';
 import { useProfiles } from '@/shared/services/profiles/use-profiles';
 import { useColors } from '@/shared/theme/index';
 
@@ -32,7 +33,6 @@ export default function ProfilesScreen() {
   const [avatarId, setAvatarId] = useState(DEFAULT_AVATAR_ID);
   const [isKids, setIsKids] = useState(false);
   const [pin, setPin] = useState('');
-  const [category, setCategory] = useState<'all' | AvatarCategory>('all');
   const [editorError, setEditorError] = useState<string | null>(null);
 
   const openCreate = () => {
@@ -41,7 +41,6 @@ export default function ProfilesScreen() {
     setAvatarId(CHARACTER_AVATARS[profiles.length % CHARACTER_AVATARS.length].id);
     setIsKids(false);
     setPin('');
-    setCategory('all');
     setEditorError(null);
     setEditorVisible(true);
   };
@@ -52,7 +51,6 @@ export default function ProfilesScreen() {
     setAvatarId(profile.avatarId);
     setIsKids(profile.isKids);
     setPin(profile.pin ?? '');
-    setCategory('all');
     setEditorError(null);
     setEditorVisible(true);
   };
@@ -133,9 +131,6 @@ export default function ProfilesScreen() {
     ]);
   };
 
-  const filteredAvatars =
-    category === 'all' ? CHARACTER_AVATARS : CHARACTER_AVATARS.filter((a) => a.category === category);
-
   return (
     <View className="flex-1 bg-screen" style={{ paddingTop: insets.top }}>
       <View className="flex-row items-center justify-between border-b border-border px-4 py-3">
@@ -171,7 +166,7 @@ export default function ProfilesScreen() {
           </Text>
           <Text className="text-center font-t3-regular text-sm text-foreground-muted">
             {managing
-              ? 'Customize character icons, names, Kids mode or 4-digit PIN locks.'
+              ? 'Customize pictures, names, Kids mode or 4-digit PIN locks.'
               : 'Pick your profile or tap Manage to customize avatars.'}
           </Text>
         </View>
@@ -284,7 +279,7 @@ export default function ProfilesScreen() {
             <View className="items-center gap-2 py-2">
               <ProfileAvatar avatarId={avatarId} size={96} isKids={isKids} isLocked={Boolean(pin.trim())} />
               <Text className="font-t3-medium text-xs text-foreground-muted">
-                {CHARACTER_AVATARS.find((a) => a.id === avatarId)?.name ?? 'Character'}
+                {getCharacterAvatar(avatarId).name}
               </Text>
             </View>
 
@@ -302,42 +297,8 @@ export default function ProfilesScreen() {
             </View>
 
             <View className="gap-2.5">
-              <Text className="px-1 font-t3-medium text-xs text-foreground-muted">Choose character icon</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                {AVATAR_CATEGORIES.map((cat) => (
-                  <Chip
-                    key={cat.id}
-                    label={cat.label}
-                    selected={category === cat.id}
-                    onPress={() => setCategory(cat.id)}
-                  />
-                ))}
-              </ScrollView>
-
-              <View className="flex-row flex-wrap justify-between gap-y-3 pt-1">
-                {filteredAvatars.map((item) => {
-                  const selected = item.id === avatarId;
-                  return (
-                    <Pressable
-                      key={item.id}
-                      onPress={() => setAvatarId(item.id)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                      className={`w-[31%] items-center gap-1.5 rounded-2xl p-2 ${
-                        selected ? 'border border-primary bg-grouped-card' : 'border border-transparent'
-                      }`}
-                    >
-                      <ProfileAvatar avatarId={item.id} size={62} selected={selected} />
-                      <Text numberOfLines={1} className="font-t3-medium text-xs text-foreground">
-                        {item.name}
-                      </Text>
-                      <Text numberOfLines={1} className="font-t3-regular text-[10px] text-foreground-muted">
-                        {item.subtitle}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <Text className="px-1 font-t3-medium text-xs text-foreground-muted">Choose a picture</Text>
+              <AvatarPicker value={avatarId} onChange={setAvatarId} />
             </View>
 
             <View className="gap-3 rounded-[22px] bg-grouped-card p-4">

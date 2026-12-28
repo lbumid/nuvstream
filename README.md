@@ -20,3 +20,6 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 ## License
 
 GPL-3.0-only. See [LICENSE](LICENSE).
+
+The profile avatar art in [assets/avatars](assets/avatars/README.md) is AI-generated and released under
+CC0 1.0.
