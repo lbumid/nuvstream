@@ -50,6 +50,8 @@ export type DownloadRecord = {
   meta: DownloadMeta | null;
   /** Remote tracks while downloading; local files once completed. */
   subtitles: SubtitleTrack[];
+  /** Profiles that asked for this download. None means it belongs to everyone. */
+  profileIds?: string[];
   createdAt: number;
   updatedAt: number;
 };

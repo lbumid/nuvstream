@@ -60,6 +60,7 @@ function Navigation() {
         {/* Screens draw their own header (components/Screen). */}
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="profiles" options={{ presentation: 'modal' }} />
           <Stack.Screen name="player" options={{ presentation: 'fullScreenModal' }} />
         </Stack>
       </ErrorBoundary>

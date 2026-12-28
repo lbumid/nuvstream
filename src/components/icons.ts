@@ -11,6 +11,7 @@ export { default as AudioLinesIcon } from 'lucide-react-native/icons/audio-lines
 export { default as BookmarkIcon } from 'lucide-react-native/icons/bookmark';
 export { default as CaptionsIcon } from 'lucide-react-native/icons/captions';
 export { default as CheckIcon } from 'lucide-react-native/icons/check';
+export { default as ChevronDownIcon } from 'lucide-react-native/icons/chevron-down';
 export { default as ChevronRightIcon } from 'lucide-react-native/icons/chevron-right';
 export { default as ChevronLeftIcon } from 'lucide-react-native/icons/chevron-left';
 export { default as CircleAlertIcon } from 'lucide-react-native/icons/circle-alert';
@@ -36,7 +37,9 @@ export { default as MoonIcon } from 'lucide-react-native/icons/moon';
 export { default as PaletteIcon } from 'lucide-react-native/icons/palette';
 export { default as PanelBottomIcon } from 'lucide-react-native/icons/panel-bottom';
 export { default as PauseIcon } from 'lucide-react-native/icons/pause';
+export { default as PencilIcon } from 'lucide-react-native/icons/pencil';
 export { default as PlayIcon } from 'lucide-react-native/icons/play';
+export { default as PlusIcon } from 'lucide-react-native/icons/plus';
 export { default as PuzzleIcon } from 'lucide-react-native/icons/puzzle';
 export { default as RatioIcon } from 'lucide-react-native/icons/ratio';
 export { default as RefreshCwIcon } from 'lucide-react-native/icons/refresh-cw';
