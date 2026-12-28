@@ -66,6 +66,8 @@ jobs:
           java-version: 17
           cache: gradle
       - run: npm ci
+      # The version pinned in app.json, which GitHub's machines do not include.
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;$(node -p 'JSON.stringify(require("./app.json")).match(/"cmakeVersion":"([^"]+)"/)[1]')"
       - run: npm run build:apk:clean -- --abi=${{ matrix.abi }}
       - uses: actions/upload-artifact@v7
         with:
