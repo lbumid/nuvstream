@@ -11,7 +11,7 @@ import type { DownloadRecord } from '@/features/downloads/types';
 import { useDownloads } from '@/features/downloads/useDownloads';
 import { useColors } from '@/theme';
 
-/** The files of one movie or series. Long-press to select several. */
+/** The files of one movie or series. Tap to play, pause or resume; long-press to select several. */
 export default function LibraryScreen() {
   const colors = useColors();
   const { key } = useLocalSearchParams<{ key: string }>();
@@ -57,6 +57,14 @@ export default function LibraryScreen() {
   const toggle = (id: string) =>
     setSelected((old) => (old.includes(id) ? old.filter((i) => i !== id) : [...old, id]));
 
+  /** As in CloudStream, tapping a download does the obvious thing for its state. */
+  const tap = (item: DownloadRecord) =>
+    act(async () => {
+      if (item.status === 'completed') return playDownload(item);
+      const dm = await getDownloadManager();
+      return item.status === 'downloading' || item.status === 'queued' ? dm.pause(item.id) : dm.resume(item.id);
+    });
+
   if (!group) return <EmptyState title="Nothing here" detail="These downloads have been deleted." />;
 
   let season: number | null | undefined;
@@ -89,7 +97,7 @@ export default function LibraryScreen() {
             <View key={item.id} className="gap-2">
               {header ? <Text className="pt-2 font-t3-bold text-base text-foreground">{`Season ${header}`}</Text> : null}
               <Pressable
-                onPress={() => (selected.length > 0 ? toggle(item.id) : undefined)}
+                onPress={() => void (selected.length > 0 ? toggle(item.id) : tap(item))}
                 onLongPress={() => toggle(item.id)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: marked }}

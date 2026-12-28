@@ -25,9 +25,9 @@ export function SourceSheet({ heading, sources, providers, searching, onPlay, on
   const [adding, setAdding] = useState(false);
   const addingRef = useRef(false);
 
-  const shown = sources
-    .filter((s) => provider === null || s.pluginId === provider)
-    .sort((a, b) => (b.quality ?? 0) - (a.quality ?? 0));
+  // The player gets all of them, so it can change provider by itself.
+  const all = [...sources].sort((a, b) => (b.quality ?? 0) - (a.quality ?? 0));
+  const shown = all.filter((s) => provider === null || s.pluginId === provider);
   const found = providers.filter((p) => p.count > 0);
   const failed = providers.filter((p) => p.status === 'failed' || p.status === 'timeout');
   const waiting = providers.filter((p) => p.status === 'searching' || p.status === 'waiting').length;
@@ -79,7 +79,7 @@ export function SourceSheet({ heading, sources, providers, searching, onPlay, on
           </ScrollView>
         ) : null}
 
-        {shown.map((source, index) => (
+        {shown.map((source) => (
           <View key={`${source.pluginId}:${source.id}`} className="gap-2 rounded-2xl border border-border p-3">
             <Text className="text-sm font-t3-bold text-foreground">
               {[source.provider, source.quality ? `${source.quality}p` : null, source.type === 'unknown' ? null : source.type.toUpperCase()]
@@ -92,7 +92,7 @@ export function SourceSheet({ heading, sources, providers, searching, onPlay, on
               </Text>
             ) : null}
             <View className="flex-row gap-2">
-              <Button label="Play" onPress={() => onPlay(shown, index)} />
+              <Button label="Play" onPress={() => onPlay(all, all.indexOf(source))} />
               {source.downloadable && !source.drm ? (
                 <Button label="Download" variant="secondary" disabled={adding} onPress={() => void download(source)} />
               ) : null}

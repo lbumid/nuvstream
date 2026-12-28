@@ -104,6 +104,12 @@ export class DownloadStore {
         target: downloads.id,
         set: {
           title: values.title,
+          origin: values.origin,
+          pluginId: values.pluginId,
+          provider: values.provider,
+          streamType: values.streamType,
+          quality: values.quality,
+          sourceTitle: values.sourceTitle,
           url: values.url,
           headers: values.headers,
           status: values.status,

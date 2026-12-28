@@ -38,13 +38,13 @@ import { fetchParentalWarnings, type ParentalWarning } from '@/features/player/p
 import { atEpisode, type EpisodeItem, episodeLine } from '@/features/player/series';
 import { loadSubtitleText } from '@/features/player/loadSubtitle';
 import {
-  advanceToNextSource,
   createPlaybackSession,
   selectSource,
   buildExpoVideoSource,
   formatTime,
   type PlaybackSession,
 } from '@/features/player/playbackSession';
+import { LONG_STALL_MS, START_TIMEOUT_MS, addStall, fallbackSession, lowerQualityIndex } from '@/features/player/recovery';
 import { getResumePosition, saveResumePosition } from '@/features/player/resumeStore';
 import { takePendingPlaybackSession } from '@/features/player/sessionBridge';
 import { findLanguage, languageName, numberRepeats } from '@/features/player/languages';
@@ -62,6 +62,9 @@ const LOCK_REVEAL_MS = 2000;
 const PAUSE_SCREEN_MS = 5000;
 const MESSAGE_MS = 900;
 const GUIDE_MS = 6000;
+const NOTICE_MS = 3000;
+/** A wait this soon after a seek is the seek's, not the network's. */
+const SEEK_GRACE_MS = 4000;
 const RESIZE_KEY = 'player_resize';
 const SUBTITLE_KEY = 'player_subtitle_language';
 const AUDIO_KEY = 'player_audio_language';
@@ -69,7 +72,7 @@ const AUDIO_KEY = 'player_audio_language';
 const SUBTITLES_OFF = 'off';
 
 /** `held` messages stay until the finger lifts. */
-type Message = { text: string; place: 'top' | 'left' | 'right'; color?: string; held?: boolean };
+type Message = { text: string; place: 'top' | 'left' | 'right'; color?: string; held?: boolean; long?: boolean };
 
 export default function PlayerScreen() {
   const insets = useSafeAreaInsets();
@@ -148,6 +151,8 @@ export default function PlayerScreen() {
   const position = scrub ?? time.currentTime;
   const loading = statusEvent.status === 'loading' || statusEvent.status === 'idle';
   const failure = torrent.error ?? errorText;
+  /** Set while another source is being looked for, so the error screen stays away. */
+  const [recovering, setRecovering] = useState(false);
 
   useEffect(() => {
     if (statusEvent.status === 'error') {
@@ -195,7 +200,7 @@ export default function PlayerScreen() {
 
   useEffect(() => {
     if (!message || message.held) return;
-    const timer = setTimeout(() => setMessage(null), MESSAGE_MS);
+    const timer = setTimeout(() => setMessage(null), message.long ? NOTICE_MS : MESSAGE_MS);
     return () => clearTimeout(timer);
   }, [message]);
 
@@ -341,7 +346,9 @@ export default function PlayerScreen() {
   };
 
   const touch = () => setActivity((n) => n + 1);
+  const seekedAt = useRef(0);
   const seekTo = (seconds: number) => {
+    seekedAt.current = Date.now();
     player.currentTime = Math.min(duration || seconds, Math.max(0, seconds));
   };
 
@@ -351,6 +358,7 @@ export default function PlayerScreen() {
     const now = Date.now();
     const same = now - skips.current.time < SKIP_RESET_MS && Math.sign(skips.current.total) === Math.sign(seconds);
     skips.current = { total: (same ? skips.current.total : 0) + seconds, time: now };
+    seekedAt.current = Date.now();
     player.seekBy(seconds);
     const total = skips.current.total;
     setMessage({ text: `${total > 0 ? '+' : '−'}${Math.abs(total)}s`, place: 'top' });
@@ -423,16 +431,95 @@ export default function PlayerScreen() {
     setSubtitleTrack(null);
     autoSelected.current = { subtitle: false, audio: false };
     resumeAt.current = next.positionSeconds;
+    lastPosition.current = next.positionSeconds;
+    stalls.current = [];
     setSession(next);
   };
-  const currentPosition = () => (player.currentTime > 0 ? player.currentTime : (session?.positionSeconds ?? 0));
+  // A player that has failed may report 0, so the last position seen is kept.
+  const lastPosition = useRef(session?.positionSeconds ?? 0);
+  if (started && !failure && time.currentTime > 0) lastPosition.current = time.currentTime;
+  const currentPosition = () => (player.currentTime > 0 ? player.currentTime : lastPosition.current);
+  const describe = (source: StreamSource) =>
+    [source.provider, source.quality ? `${source.quality}p` : null].filter(Boolean).join(' · ');
 
   const handleNextSource = () => {
     if (!session) return;
-    const next = advanceToNextSource(session, currentPosition(), Boolean(failure));
+    const next = fallbackSession(session, currentPosition());
     if (next) switchTo(next);
     else setMessage({ text: 'No other source left', place: 'top' });
   };
+
+  /** Titles whose providers have already been asked again. */
+  const searchedAgain = useRef(new Set<string>());
+  const recovery = useRef<AbortController | null>(null);
+  /** Moves to another source unasked, searching the providers again once the known ones run out. */
+  const recover = async () => {
+    if (!session) return;
+    const move = (from: PlaybackSession) => {
+      const next = fallbackSession(from, currentPosition());
+      if (!next) return false;
+      switchTo(next);
+      setMessage({ text: `Source failed. Trying ${describe(next.sources[next.activeIndex]!)}`, place: 'top', long: true });
+      return true;
+    };
+    if (move(session)) return;
+    const ref = session.info.ref;
+    if (!ref || searchedAgain.current.has(session.resumeKey)) return;
+    searchedAgain.current.add(session.resumeKey);
+    const controller = new AbortController();
+    recovery.current = controller;
+    setRecovering(true);
+    setMessage({ text: 'Source failed. Searching other providers…', place: 'top', held: true });
+    const found = await findSourcesToPlay(ref, '', controller.signal).catch(() => []);
+    if (controller.signal.aborted) return;
+    setRecovering(false);
+    setMessage(null);
+    const known = new Set(session.sources.map((source) => source.url));
+    move({ ...session, sources: [...session.sources, ...found.filter((source) => !known.has(source.url))] });
+  };
+  const recoverRef = useRef(recover);
+  recoverRef.current = recover;
+  useEffect(() => {
+    if (failure !== null) void recoverRef.current();
+  }, [failure]);
+  // Once something else is picked, or the player closes, a search still running no longer matters.
+  useEffect(
+    () => () => {
+      recovery.current?.abort();
+      setRecovering(false);
+    },
+    [session?.resumeKey, session?.activeIndex],
+  );
+
+  // A link that never starts gives no error. Torrents report their own progress and failures.
+  const waitingToStart = !started && failure === null && !torrent.isTorrent;
+  useEffect(() => {
+    if (!waitingToStart) return;
+    const timer = setTimeout(() => setErrorText('This source did not start.'), START_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [waitingToStart, session?.resumeKey, session?.activeIndex]);
+
+  /** Times of recent waits for the network. */
+  const stalls = useRef<number[]>([]);
+  const dropQuality = () => {
+    if (!session) return;
+    stalls.current = [];
+    const index = lowerQualityIndex(session);
+    if (index === null) return;
+    const next = selectSource(session, index, currentPosition());
+    switchTo(next);
+    setMessage({ text: `Slow network. Switched to ${describe(next.sources[index]!)}`, place: 'top', long: true });
+  };
+  const dropRef = useRef(dropQuality);
+  dropRef.current = dropQuality;
+  const stalled = started && failure === null && statusEvent.status === 'loading' && !torrent.isTorrent && !panel;
+  useEffect(() => {
+    if (!stalled || Date.now() - seekedAt.current < SEEK_GRACE_MS) return;
+    const counted = addStall(stalls.current, Date.now());
+    stalls.current = counted.stalls;
+    const timer = setTimeout(() => dropRef.current(), counted.tooMany ? 0 : LONG_STALL_MS);
+    return () => clearTimeout(timer);
+  }, [stalled]);
 
   const playEpisode = async (item: EpisodeItem, sources: StreamSource[], index: number) => {
     if (!session?.info.series) return;
@@ -440,6 +527,7 @@ export default function PlayerScreen() {
     const { store } = await getPluginManager();
     const info = {
       ...session.info,
+      ref: item.ref,
       series: atEpisode(session.info.series, item),
       episodeLine: episodeLine(item),
       description: item.description || session.info.description,
@@ -604,7 +692,7 @@ export default function PlayerScreen() {
     ];
   };
 
-  const overlayOpen = torrent.needsConsent || failure !== null;
+  const overlayOpen = torrent.needsConsent || (failure !== null && !recovering);
   const waitingText = torrent.isTorrent
     ? torrentStatus(torrent.stats, {
         hideStats: torrent.hideStats,
@@ -841,8 +929,8 @@ export default function PlayerScreen() {
             <SidePanel title="Audio" choices={audioChoices} empty="This video has one audio track." onClose={closePanel} />
           ) : null}
 
-          {failure !== null ? (
-            <ErrorScreen message={failure} onBack={close} onNext={session.sources.length > 1 ? handleNextSource : null} />
+          {failure !== null && !recovering ? (
+            <ErrorScreen message={failure} onBack={close} onNext={fallbackSession(session, 0) ? handleNextSource : null} />
           ) : null}
 
           {torrent.needsConsent ? (
