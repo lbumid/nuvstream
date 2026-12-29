@@ -23,7 +23,7 @@ import { ProfileAvatar } from '@/shared/ui/profile-avatar';
 import { Screen } from '@/shared/ui/screen';
 import { useErrorReports } from '@/shared/services/errorReports/platform';
 import { getPluginManager } from '@/shared/services/plugins/platform';
-import { getCharacterAvatar } from '@/shared/services/profiles/avatars';
+import { DEFAULT_AVATAR_ID, getCharacterAvatar } from '@/shared/services/profiles/avatars';
 import { getShareDownloads, setShareDownloads } from '@/shared/services/profiles/profile-store';
 import { useProfiles } from '@/shared/services/profiles/use-profiles';
 import { describeConnectedServices, refreshSyncState, useSyncState } from '@/shared/services/sync/service';
@@ -82,7 +82,7 @@ export default function SettingsScreen() {
             className="flex-row items-center gap-3.5 px-4 py-3.5 active:opacity-75"
           >
             <ProfileAvatar
-              avatarId={activeProfile?.avatarId ?? 'heisenberg'}
+              avatarId={activeProfile?.avatarId ?? DEFAULT_AVATAR_ID}
               size={48}
               isKids={activeProfile?.isKids}
               isLocked={Boolean(activeProfile?.pin)}
@@ -90,7 +90,7 @@ export default function SettingsScreen() {
             <View className="flex-1 gap-0.5">
               <Text className="font-t3-bold text-base text-foreground">{activeProfile?.name ?? 'Profile 1'}</Text>
               <Text className="font-t3-regular text-xs text-foreground-muted">
-                {getCharacterAvatar(activeProfile?.avatarId ?? 'heisenberg').name} · {profiles.length}{' '}
+                {getCharacterAvatar(activeProfile?.avatarId ?? DEFAULT_AVATAR_ID).name} · {profiles.length}{' '}
                 {profiles.length === 1 ? 'profile' : 'profiles'} · Tap to switch or manage
               </Text>
             </View>
