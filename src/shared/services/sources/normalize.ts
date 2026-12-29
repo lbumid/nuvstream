@@ -7,6 +7,7 @@ import type {
   StreamType,
   SubtitleTrack,
 } from './types.ts';
+import { withDefaultUserAgent } from './user-agent.ts';
 
 function isValidHttpUrl(raw: unknown): raw is string {
   if (typeof raw !== 'string') return false;
@@ -140,7 +141,7 @@ export function normalizeNuvioStreams(
     if (!isValidHttpUrl(obj.url)) continue;
     const url = obj.url.trim();
     const type = inferStreamType(url, typeof obj.type === 'string' ? obj.type : undefined);
-    const headers = normalizeHeaders(obj.headers);
+    const headers = withDefaultUserAgent(normalizeHeaders(obj.headers));
     const subtitles = normalizeSubtitles(obj.subtitles);
     const clearKeys = parseClearKeys(obj.clearKeys ?? (obj.behaviorHints as Record<string, unknown> | undefined)?.clearKeys);
     const drm = Boolean(obj.drm) || clearKeys !== undefined;
@@ -198,7 +199,7 @@ export function normalizeCloudstreamLinks(
     if (!isValidHttpUrl(link.url)) continue;
     const url = link.url.trim();
     const type = inferStreamType(url, link.type);
-    const headers = normalizeHeaders(link.headers);
+    const headers = withDefaultUserAgent(normalizeHeaders(link.headers));
     const drm = Boolean(link.drm);
     const clearKeys = link.kid && link.key ? parseClearKeys({ [link.kid]: link.key }) : undefined;
     out.push({

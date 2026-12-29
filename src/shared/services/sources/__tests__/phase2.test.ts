@@ -17,6 +17,8 @@ import {
   normalizeCloudstreamLinks,
   normalizeNuvioStreams,
 } from '../normalize.ts';
+import { buildExpoVideoSource } from '../../player/playback-session.ts';
+import { DEFAULT_USER_AGENT } from '../user-agent.ts';
 import { getPluginSettings, savePluginSettings } from '../plugin-settings.ts';
 import { resolveSources } from '../source-resolver.ts';
 import type { SourceEvent } from '../types.ts';
@@ -199,6 +201,22 @@ describe('Phase 2 source resolver, settings, TMDB & redaction', () => {
     const onlyHd = filterSources(combined, { minQuality: 1080 });
     assert.equal(onlyHd.length, 1);
     assert.equal(onlyHd[0]!.origin, 'nuvio');
+  });
+
+  it('gives every source a User-Agent for playback, keeping the one it supplies', () => {
+    const own = { 'user-agent': 'Source/1.0' };
+    const streams = [{ url: 'https://cdn.example/a.mp4' }, { url: 'https://cdn.example/b.mp4', headers: own }];
+    const sources = [
+      ...normalizeNuvioStreams('n1', 'Nuvio', JSON.stringify(streams)),
+      ...normalizeCloudstreamLinks('c1', {
+        provider: 'CS',
+        hasDownloadSupport: true,
+        links: streams.map((s) => ({ name: 'n', source: 'CS', quality: 720, type: 'VIDEO', headers: {}, ...s })),
+        subtitles: [],
+      }),
+    ];
+    const expected = [{ 'User-Agent': DEFAULT_USER_AGENT }, { 'User-Agent': 'Source/1.0' }];
+    assert.deepEqual(sources.map((s) => buildExpoVideoSource(s).headers), [...expected, ...expected]);
   });
 
   it('T2.7 saves per-plugin settings in SQLite and passes them to Nuvio runtime', async () => {
