@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CircleCheckIcon } from '@/shared/ui/icons';
 import { DownloadProgress } from '@/shared/ui/download-progress';
@@ -16,6 +17,7 @@ import { useColors } from '@/shared/theme/index';
 /** The files of one movie or series. Tap to play, pause or resume; long-press to select several. */
 export default function LibraryScreen() {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const { key } = useLocalSearchParams<{ key: string }>();
   const group = groupDownloads(useDownloads()).find((g) => g.key === key);
   const [selected, setSelected] = useState<string[]>([]);
@@ -78,7 +80,7 @@ export default function LibraryScreen() {
   let season: number | null | undefined;
   return (
     <Screen title={group.title}>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 40 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 40 + insets.bottom }}>
         <Text className="font-t3-regular text-sm text-foreground-muted">
           {`${group.items.length} ${group.items.length === 1 ? 'file' : 'files'} · ${formatBytes(group.bytes)} · Long-press to select`}
         </Text>

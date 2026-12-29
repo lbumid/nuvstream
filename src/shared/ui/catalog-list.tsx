@@ -28,10 +28,12 @@ type Props = {
   onEndReached?: () => void;
   loadingMore?: boolean;
   footer?: React.ReactElement | null;
+  /** The system bar to clear, where no tab bar covers it. */
+  bottomInset?: number;
 };
 
 /** The paged results of search and of a "see all" page, as a grid or as wide cards. */
-export function CatalogList({ items, mediaType, viewMode, onEndReached, loadingMore, footer }: Props) {
+export function CatalogList({ items, mediaType, viewMode, onEndReached, loadingMore, footer, bottomInset = 0 }: Props) {
   const colors = useColors();
   const { columns, itemWidth } = usePosterGrid();
   const grid = viewMode === 'grid';
@@ -47,7 +49,7 @@ export function CatalogList({ items, mediaType, viewMode, onEndReached, loadingM
       keyboardShouldPersistTaps="handled"
       keyExtractor={(item: CatalogItem) => `${typeOf(item)}-${item.id}`}
       estimatedItemSize={grid ? itemWidth * 1.5 + 60 : 260}
-      contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 32 }}
+      contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 32 + bottomInset }}
       showsVerticalScrollIndicator={false}
       onEndReached={onEndReached}
       onEndReachedThreshold={0.5}

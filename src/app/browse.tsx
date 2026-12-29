@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { routes } from '@/shared/navigation/routes';
 import { PosterCard } from '@/shared/ui/poster-card';
@@ -14,6 +15,7 @@ import type { CloudstreamHomeSection } from '@/shared/services/sources/types';
 
 export default function BrowseScreen() {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const { pluginId } = useLocalSearchParams<{ pluginId: string }>();
   const [selected, setSelected] = useState<InstalledPlugin | null>(null);
   const [sections, setSections] = useState<CloudstreamHomeSection[]>([]);
@@ -77,7 +79,7 @@ export default function BrowseScreen() {
             </View>
           ) : null}
 
-          <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: 32 }}>
+          <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: 32 + insets.bottom }}>
             {loading ? (
               <View className="items-center py-16">
                 <ActivityIndicator size="large" color={colors.primary} />

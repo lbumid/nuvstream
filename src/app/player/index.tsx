@@ -1323,7 +1323,7 @@ function Player({
           {!started && !overlayOpen && !preferences.loadingScreen ? (
             <View style={StyleSheet.absoluteFill} className="items-center justify-center bg-black">
               <ActivityIndicator size="large" color="#ffffff" />
-              <View className="absolute right-6 top-4">
+              <View className="absolute" style={{ right: 24 + insets.right, top: 16 + insets.top }}>
                 <IconButton icon={XIcon} label="Close player" onPress={close} />
               </View>
             </View>

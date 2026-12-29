@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, FlatList, Image, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CheckIcon, ChevronRightIcon } from '@/shared/ui/icons';
 import { DownloadProgress, ProgressBar } from '@/shared/ui/download-progress';
@@ -46,6 +47,7 @@ export default function DownloadsTab() {
 /** Also opened from Settings while its tab is hidden. */
 export function DownloadsScreen({ back = true }: { back?: boolean }) {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const records = useDownloads();
   const groups = groupDownloads(records);
   const used = groups.reduce((sum, g) => sum + g.bytes, 0);
@@ -86,7 +88,8 @@ export function DownloadsScreen({ back = true }: { back?: boolean }) {
       className="flex-1"
       data={groups}
       keyExtractor={(group) => group.key}
-      contentContainerStyle={{ padding: 16, gap: 10 }}
+      // The tab bar already covers the system bar on the tab itself.
+      contentContainerStyle={{ padding: 16, paddingBottom: 16 + (back ? insets.bottom : 0), gap: 10 }}
       ListHeaderComponent={
         <View className="gap-2">
           <View className="flex-row justify-between rounded-[22px] bg-grouped-card p-4">

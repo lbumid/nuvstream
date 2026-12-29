@@ -10,6 +10,7 @@ import type { CatalogPersonCredit } from '@/shared/services/metadata/catalog.typ
 import { usePersonProfile } from '@/shared/services/metadata/hooks';
 import { type FilmDept, type FilmSort, filmography, titleOf, yearOf } from '@/shared/services/metadata/metadata.utils';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
+import { Button, EmptyState } from '@/shared/ui/controls';
 import { PosterCard } from '@/shared/ui/poster-card';
 import { PersonSkeleton } from '@/shared/ui/skeleton/page-skeletons';
 import { useColors } from '@/shared/theme/index';
@@ -22,24 +23,40 @@ export function PersonAllScreen({ personId }: { personId: number }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { person, credits, images, isLoading } = usePersonProfile(personId);
+  const { person, credits, images, isLoading, isError, retry } = usePersonProfile(personId);
   const [dept, setDept] = useState<FilmDept>('all');
   const [sort, setSort] = useState<FilmSort>('popularity');
   const posterWidth = Math.floor((width - 32 - 12) / 2);
 
+  const back = (
+    <Pressable
+      onPress={() => router.back()}
+      accessibilityRole="button"
+      accessibilityLabel="Back"
+      className="h-10 w-10 items-center justify-center rounded-full bg-grouped-card active:opacity-80"
+    >
+      <ChevronLeftIcon size={22} color={colors.foreground} />
+    </Pressable>
+  );
+
+  // A background refetch can fail while the page already has the person, so keep showing it.
+  if (isError && !person) {
+    return (
+      <View className="flex-1 bg-screen" style={{ paddingTop: insets.top }}>
+        <View className="flex-row px-4 py-2">{back}</View>
+        <View className="flex-1 items-center justify-center pb-14">
+          <EmptyState title="Could not load this artist" detail="Check your connection and try again." />
+          <Button label="Try again" onPress={retry} />
+        </View>
+      </View>
+    );
+  }
   if (isLoading || !person) return <PersonSkeleton />;
 
   return (
     <View className="flex-1 bg-screen" style={{ paddingTop: insets.top }}>
       <View className="flex-row items-center gap-3 px-4 py-2">
-        <Pressable
-          onPress={() => router.back()}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          className="h-10 w-10 items-center justify-center rounded-full bg-grouped-card active:opacity-80"
-        >
-          <ChevronLeftIcon size={22} color={colors.foreground} />
-        </Pressable>
+        {back}
         <Text numberOfLines={1} className="flex-1 font-t3-bold text-xl text-foreground">
           {person.name}
         </Text>

@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Screen } from '@/shared/ui/screen';
 import { ThemedSwitch } from '@/shared/ui/themed-switch';
@@ -12,6 +13,7 @@ import { getPluginSettings, savePluginSettings } from '@/shared/services/sources
 
 export default function PluginSettingsScreen() {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const { pluginId } = useLocalSearchParams<{ pluginId: string }>();
   const [fields, setFields] = useState<PluginSettingField[] | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
@@ -44,7 +46,7 @@ export default function PluginSettingsScreen() {
       ) : !fields ? (
         <ActivityIndicator size="large" color={colors.primary} className="py-20" />
       ) : (
-    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, gap: 16 }}>
+    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 16 + insets.bottom, gap: 16 }}>
       {fields.length === 0 ? <Text className="font-t3-regular text-foreground-muted">This plugin has no settings.</Text> : null}
       {fields.map((field, i) => {
         const key = field.key ?? '';
