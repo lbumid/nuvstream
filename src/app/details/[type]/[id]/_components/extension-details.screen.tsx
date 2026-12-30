@@ -6,6 +6,7 @@ import { findDownload } from '@/shared/services/downloads/library';
 import { playDownload } from '@/shared/services/downloads/play-download';
 import { useDownloads } from '@/shared/services/downloads/use-downloads';
 import { getPluginManager } from '@/shared/services/plugins/platform';
+import { resolvePlayLabel } from '@/shared/services/player/play-label';
 import { cloudstreamLoad } from '@/shared/services/sources/platform';
 import type { CloudstreamEpisode } from '@/shared/services/sources/types';
 import { Button, Notice } from '@/shared/ui/controls';
@@ -110,9 +111,19 @@ export function ExtensionDetailsScreen({ pluginId, url, title }: { pluginId: str
       overview: null,
     }));
 
+  const nextEpisode =
+    rows.find((r) => r.target.meta.resumeKey === progress[0]?.resumeKey)?.target ?? rows[0]?.target ?? null;
+  const playTarget = movie ?? nextEpisode;
+  const playProgress = playTarget ? progress.find((p) => p.resumeKey === playTarget.meta.resumeKey) ?? null : null;
+  const playLabel = resolvePlayLabel({
+    kind: movie ? 'movie' : 'series',
+    season: playTarget?.meta.season,
+    episode: playTarget?.meta.episode,
+    progress: playProgress,
+    available: playTarget !== null,
+  });
   const play = () => {
-    const target = movie ?? rows.find((r) => r.target.meta.resumeKey === progress[0]?.resumeKey)?.target ?? rows[0]?.target;
-    if (target) void picker.open(target);
+    if (playTarget) void picker.open(playTarget);
   };
   const record = movie ? findDownload(downloads, movie.ref) : null;
 
@@ -126,7 +137,9 @@ export function ExtensionDetailsScreen({ pluginId, url, title }: { pluginId: str
         />
         <DetailsActionsSection
           onPlay={play}
-          download={record ? <DownloadButton record={record} onPlay={playDownload} /> : null}
+          playLabel={playLabel}
+          playDisabled={playTarget === null}
+          pinned={record ? <DownloadButton record={record} onPlay={playDownload} /> : null}
         />
         <DetailsSynopsisSection overview={meta.plot} />
         {meta.episodes.length > 0 ? (

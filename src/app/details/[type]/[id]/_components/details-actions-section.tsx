@@ -1,71 +1,148 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { BookmarkIcon, type Icon, MoreHorizontalIcon, PlayIcon } from '@/shared/ui/icons';
-import { ActionMenu, type MenuItem } from '@/shared/ui/action-menu';
 import { useColors } from '@/shared/theme/index';
+import { type Icon, MoreHorizontalIcon, PlayIcon } from '@/shared/ui/icons';
+
+const BUTTON_SIZE = 52;
+const ACTION_GAP = 12;
+const MENU_EASING = Easing.bezier(0.4, 0, 0.2, 1);
+
+export type DetailSecondaryAction = {
+  key: string;
+  label: string;
+  icon: Icon;
+  active?: boolean;
+  onPress: () => void;
+  onLongPress?: () => void;
+};
 
 type Props = {
   onPlay: () => void;
-  favorite?: { saved: boolean; toggle: () => void };
-  /** Less common actions, kept behind the "more" button. */
-  menu?: MenuItem[];
-  /** The movie's download button, placed after Play. */
-  download?: ReactNode;
+  playLabel?: string;
+  playDisabled?: boolean;
+  /** Pinned directly after Play (for example, an existing movie download). */
+  pinned?: ReactNode;
+  /** Circular icon buttons revealed inline when the more button is tapped. */
+  secondaryActions?: DetailSecondaryAction[];
 };
 
-function IconAction({
-  label,
-  icon: ActionIcon,
-  onPress,
-  active,
+function ExpandingAction({
+  action,
+  progress,
+  expanded,
 }: {
-  label: string;
-  icon: Icon;
-  onPress: () => void;
-  active?: boolean;
+  action: DetailSecondaryAction;
+  progress: { value: number };
+  expanded: boolean;
 }) {
   const colors = useColors();
+  const ActionIcon = action.icon;
+
+  const slotStyle = useAnimatedStyle(() => ({
+    width: BUTTON_SIZE * progress.value,
+    marginLeft: ACTION_GAP * progress.value,
+    opacity: progress.value,
+    transform: [{ scale: 0.86 + 0.14 * progress.value }],
+  }));
+
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected: active }}
-      className={`h-12 w-12 items-center justify-center rounded-full active:opacity-70 ${active ? 'bg-update' : 'bg-grouped-card'}`}
+    <Animated.View
+      style={[{ height: BUTTON_SIZE, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, slotStyle]}
+      pointerEvents={expanded ? 'auto' : 'none'}
+      importantForAccessibility={expanded ? 'auto' : 'no-hide-descendants'}
+      accessibilityElementsHidden={!expanded}
     >
-      <ActionIcon size={21} color={active ? colors.primary : colors.foreground} fill={active ? colors.primary : 'none'} />
-    </Pressable>
+      <Pressable
+        onPress={action.onPress}
+        onLongPress={action.onLongPress}
+        accessibilityRole="button"
+        accessibilityLabel={action.label}
+        accessibilityState={{ selected: action.active }}
+        style={{ width: BUTTON_SIZE, height: BUTTON_SIZE }}
+        className={`items-center justify-center rounded-full active:opacity-75 ${
+          action.active ? 'bg-foreground' : 'bg-grouped-card'
+        }`}
+      >
+        <ActionIcon
+          size={22}
+          color={action.active ? colors.screen : colors.foreground}
+          fill={action.active ? colors.screen : 'none'}
+        />
+      </Pressable>
+    </Animated.View>
   );
 }
 
-export function DetailsActionsSection({ onPlay, favorite, menu = [], download }: Props) {
+/** Content details play button row modeled after NuvioMobile's DetailActionButtons. */
+export function DetailsActionsSection({
+  onPlay,
+  playLabel = 'Play',
+  playDisabled = false,
+  pinned,
+  secondaryActions = [],
+}: Props) {
   const colors = useColors();
-  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const progress = useSharedValue(0);
+  const hasSecondary = secondaryActions.length > 0;
+
+  useEffect(() => {
+    progress.value = withTiming(expanded ? 1 : 0, { duration: 240, easing: MENU_EASING });
+  }, [expanded, progress]);
+
+  const moreIconStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${90 * progress.value}deg` }],
+  }));
+
   return (
-    <View className="mt-4 flex-row items-center gap-2.5 px-4">
+    <View className="mt-4 w-full max-w-[420px] flex-row items-center self-center px-4" style={{ height: BUTTON_SIZE }}>
       <Pressable
         onPress={onPlay}
+        disabled={playDisabled}
         accessibilityRole="button"
-        accessibilityLabel="Play"
-        className="h-12 flex-1 flex-row items-center justify-center gap-2 rounded-full bg-foreground active:opacity-80"
+        accessibilityLabel={playLabel}
+        accessibilityState={{ disabled: playDisabled }}
+        style={{ height: BUTTON_SIZE }}
+        className={`flex-1 flex-row items-center justify-center gap-2 rounded-full px-4 active:opacity-80 ${
+          playDisabled ? 'bg-grouped-card opacity-60' : 'bg-foreground'
+        }`}
       >
-        <PlayIcon size={18} color={colors.screen} fill={colors.screen} />
-        <Text className="font-t3-bold text-base text-screen">Play</Text>
-      </Pressable>
-      {download}
-      {favorite ? (
-        <IconAction
-          label={favorite.saved ? 'Remove from favorites' : 'Add to favorites'}
-          icon={BookmarkIcon}
-          active={favorite.saved}
-          onPress={favorite.toggle}
+        <PlayIcon
+          size={18}
+          color={playDisabled ? colors.muted : colors.screen}
+          fill={playDisabled ? colors.muted : colors.screen}
         />
-      ) : null}
-      {menu.length > 0 ? (
+        <Text
+          numberOfLines={1}
+          className={`font-t3-bold text-sm ${playDisabled ? 'text-foreground-muted' : 'text-screen'}`}
+        >
+          {playLabel}
+        </Text>
+      </Pressable>
+
+      {pinned ? <View style={{ marginLeft: ACTION_GAP }}>{pinned}</View> : null}
+
+      {hasSecondary ? (
         <>
-          <IconAction label="More actions" icon={MoreHorizontalIcon} onPress={() => setOpen(true)} />
-          <ActionMenu visible={open} items={menu} onClose={() => setOpen(false)} />
+          {secondaryActions.map((action) => (
+            <ExpandingAction key={action.key} action={action} progress={progress} expanded={expanded} />
+          ))}
+          <Pressable
+            onPress={() => setExpanded((value) => !value)}
+            accessibilityRole="button"
+            accessibilityLabel={expanded ? 'Hide actions' : 'More actions'}
+            accessibilityState={{ expanded }}
+            style={{ width: BUTTON_SIZE, height: BUTTON_SIZE, marginLeft: ACTION_GAP }}
+            className={`items-center justify-center rounded-full active:opacity-75 ${
+              expanded ? 'bg-foreground' : 'bg-grouped-card'
+            }`}
+          >
+            <Animated.View style={moreIconStyle}>
+              <MoreHorizontalIcon size={24} color={expanded ? colors.screen : colors.foreground} />
+            </Animated.View>
+          </Pressable>
         </>
       ) : null}
     </View>
