@@ -1,7 +1,6 @@
 import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { UpdateCard } from '@/shared/ui/app-update';
 import { ProfileHeaderButton } from '@/shared/ui/profile-button';
 
 import { ContinueWatchingSection } from './_components/continue-watching-section';
@@ -17,9 +16,6 @@ export default function HomeScreen() {
         <HomeHeroSection />
         <View className="absolute right-4" style={{ top: insets.top + 8 }}>
           <ProfileHeaderButton />
-        </View>
-        <View className="px-4 pt-3">
-          <UpdateCard />
         </View>
         <ContinueWatchingSection />
         <SavedListsSection />
