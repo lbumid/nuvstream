@@ -1,9 +1,9 @@
 import { useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, Share, View } from 'react-native';
+import { ScrollView, Share, Text, View } from 'react-native';
 
 
-import { ImagesIcon, ListPlusIcon } from '@/shared/ui/icons';
+import { BookmarkIcon, FilmIcon, ImagesIcon, ListPlusIcon } from '@/shared/ui/icons';
 import { findDownload } from '@/shared/services/downloads/library';
 import { playDownload } from '@/shared/services/downloads/play-download';
 import { useDownloads } from '@/shared/services/downloads/use-downloads';
@@ -13,6 +13,7 @@ import type { CatalogDetails, CatalogEpisode, MediaType } from '@/shared/service
 import { useCertification, useCollection, useOmdbRatings, useSeason, useTitleDetails } from '@/shared/services/metadata/hooks';
 import { titleOf, yearOf } from '@/shared/services/metadata/metadata.utils';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
+import { resolvePlayLabel } from '@/shared/services/player/play-label';
 import type { SeriesContext } from '@/shared/services/player/series';
 import { useTrailerPlayback } from '@/shared/services/youtube/use-trailer-playback';
 import { hasTitle, useListsStore } from '@/shared/state/use-lists-store';
@@ -28,8 +29,7 @@ import { DetailsEpisodesSection, type EpisodeRow } from './details-episodes-sect
 import { DetailsHeroSection, type Rating, useBackdropHeight } from './details-hero-section';
 import { DetailsRecommendationsSection } from './details-recommendations-section';
 import { DetailsSynopsisSection } from './details-synopsis-section';
-import { DetailsTabs, type DetailsTab } from './details-tabs';
-import { DetailsTrailerSection } from './details-trailer-section';
+import { DetailsTrailerSection, type TrailerItem, TrailerPopupSheet } from './details-trailer-section';
 import { DownloadButton } from './download-button';
 import { SourceSheet } from './source-sheet';
 import { useSeasonDownload } from './use-season-download';
@@ -80,23 +80,23 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
   const [artworks, setArtworks] = useState<ArtworkTab | null>(null);
   const [addingToList, setAddingToList] = useState(false);
 
-  const trailers = (details.videos?.results ?? []).filter(
+  const trailers: TrailerItem[] = (details.videos?.results ?? []).filter(
     (v) => (v.type === 'Trailer' || v.type === 'Teaser') && v.site === 'YouTube',
   );
-  const mainTrailer = trailers[0]?.key ?? null;
-  const [trailerKey, setTrailerKey] = useState<string | null>(null);
-  const [tab, setTab] = useState<string>();
+  const mainTrailer = trailers[0] ?? null;
+  const [activeTrailer, setActiveTrailer] = useState<TrailerItem | null>(null);
   const [autoPlayTrailer, setAutoPlayTrailer] = useState(false);
   const [muted, setMuted] = useState(true);
   useEffect(() => {
     const timer = setTimeout(() => setAutoPlayTrailer(true), TRAILER_DELAY_MS);
     return () => clearTimeout(timer);
   }, []);
-  // Only one trailer plays at a time, and none while sources are being picked or another page is on top.
+  // Only one trailer plays at a time, and none while sources are being picked, a popup is open, or another page is on top.
   const focused = useIsFocused();
-  const trailerTab = tab === 'trailers';
-  const background = useTrailerPlayback(focused && autoPlayTrailer && !trailerTab && !picker.target ? mainTrailer : null);
-  const section = useTrailerPlayback(focused && trailerTab ? (trailerKey ?? mainTrailer) : null);
+  const background = useTrailerPlayback(
+    focused && autoPlayTrailer && !activeTrailer && !picker.target ? (mainTrailer?.key ?? null) : null,
+  );
+  const popupPlayback = useTrailerPlayback(focused && activeTrailer ? activeTrailer.key : null);
 
   const { lists, load, setMember } = useListsStore();
   useEffect(() => void load(), [load]);
@@ -179,12 +179,20 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
   const aired = episodes.filter((_, i) => !listed[i]!.air_date || listed[i]!.air_date <= today).map((e) => e.target);
 
   // Play continues the unfinished episode, else starts the first one not yet watched.
+  const stateOf = (target: PlayTarget) => progress.find((p) => p.resumeKey === target.meta.resumeKey);
+  const nextEpisode =
+    aired.find((t) => stateOf(t) && !isCompleted(stateOf(t)!)) ?? aired.find((t) => !stateOf(t)) ?? aired[0] ?? null;
+  const playTarget = type === 'movie' ? movieTarget : nextEpisode;
+  const playProgress = playTarget ? stateOf(playTarget) ?? null : null;
+  const playLabel = resolvePlayLabel({
+    kind: type === 'movie' ? 'movie' : 'series',
+    season: playTarget?.meta.season,
+    episode: playTarget?.meta.episode,
+    progress: playProgress,
+    available: playTarget !== null || (type === 'tv' && seasonQuery.isLoading),
+  });
   const play = () => {
-    if (type === 'movie') return void picker.open(movieTarget);
-    const stateOf = (target: PlayTarget) => progress.find((p) => p.resumeKey === target.meta.resumeKey);
-    const next =
-      aired.find((t) => stateOf(t) && !isCompleted(stateOf(t)!)) ?? aired.find((t) => !stateOf(t)) ?? aired[0];
-    if (next) void picker.open(next);
+    if (playTarget) void picker.open(playTarget);
   };
 
   const backdrops = details.images?.backdrops ?? [];
@@ -210,25 +218,6 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
       : null;
 
   const recommendations = details.recommendations?.results ?? [];
-  const tabs: DetailsTab[] = [];
-  if (cast.length > 0) tabs.push({ key: 'cast', title: 'Cast', content: <DetailsCastSection cast={cast} /> });
-  if (mainTrailer) {
-    tabs.push({
-      key: 'trailers',
-      title: 'Trailers',
-      content: (
-        <DetailsTrailerSection
-          activeKey={trailerKey ?? mainTrailer}
-          playback={section}
-          trailers={trailers}
-          onSelect={setTrailerKey}
-        />
-      ),
-    });
-  }
-  if (recommendations.length > 0) {
-    tabs.push({ key: 'more', title: 'More Like This', content: <DetailsRecommendationsSection items={recommendations} type={type} /> });
-  }
 
   return (
     <View className="flex-1 bg-screen">
@@ -245,17 +234,29 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
         />
         <DetailsActionsSection
           onPlay={play}
-          download={
+          playLabel={playLabel}
+          playDisabled={playTarget === null}
+          pinned={
             type === 'movie' && findDownload(downloads, movieTarget.ref) ? (
               <DownloadButton record={findDownload(downloads, movieTarget.ref)} onPlay={playDownload} />
             ) : null
           }
-          favorite={{ saved: favorite, toggle: () => void setMember(FAVORITES_ID, listItem, !favorite) }}
-          menu={[
-            ...(backdrops.length + posters.length > 0
-              ? [{ label: 'Artworks', icon: ImagesIcon, onPress: () => setArtworks('backdrops') }]
+          secondaryActions={[
+            ...(mainTrailer
+              ? [{ key: 'trailer', label: 'Watch trailer', icon: FilmIcon, onPress: () => setActiveTrailer(mainTrailer) }]
               : []),
-            { label: 'Add to list', icon: ListPlusIcon, onPress: () => setAddingToList(true) },
+            ...(backdrops.length + posters.length > 0
+              ? [{ key: 'artworks', label: 'Artworks', icon: ImagesIcon, onPress: () => setArtworks('backdrops') }]
+              : []),
+            { key: 'list', label: 'Add to list', icon: ListPlusIcon, onPress: () => setAddingToList(true) },
+            {
+              key: 'favorite',
+              label: favorite ? 'Remove from favorites' : 'Add to favorites',
+              icon: BookmarkIcon,
+              active: favorite,
+              onPress: () => void setMember(FAVORITES_ID, listItem, !favorite),
+              onLongPress: () => setAddingToList(true),
+            },
           ]}
         />
         <DetailsSynopsisSection
@@ -281,7 +282,24 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
           />
         ) : null}
         {collection ? <DetailsCollectionSection collection={collection} currentTitleId={titleId} /> : null}
-        <DetailsTabs tabs={tabs} selected={tab} onSelect={setTab} />
+        {cast.length > 0 ? (
+          <View className="mt-7">
+            <Text className="mb-3 px-4 font-t3-bold text-lg text-foreground">Cast</Text>
+            <DetailsCastSection cast={cast} />
+          </View>
+        ) : null}
+        {trailers.length > 0 ? (
+          <View className="mt-7">
+            <Text className="mb-3 px-4 font-t3-bold text-lg text-foreground">Trailers</Text>
+            <DetailsTrailerSection trailers={trailers} onSelect={setActiveTrailer} />
+          </View>
+        ) : null}
+        {recommendations.length > 0 ? (
+          <View className="mt-7">
+            <Text className="mb-3 px-4 font-t3-bold text-lg text-foreground">More Like This</Text>
+            <DetailsRecommendationsSection items={recommendations} type={type} />
+          </View>
+        ) : null}
       </ScrollView>
 
       <DetailsArtworksModal
@@ -293,6 +311,14 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
         posters={posters}
       />
       {addingToList ? <AddToListSheet item={listItem} onClose={() => setAddingToList(false)} /> : null}
+      {activeTrailer ? (
+        <TrailerPopupSheet
+          trailer={activeTrailer}
+          contentTitle={title}
+          playback={popupPlayback}
+          onClose={() => setActiveTrailer(null)}
+        />
+      ) : null}
       {picker.target ? <SourceSheet picker={picker} /> : null}
     </View>
   );

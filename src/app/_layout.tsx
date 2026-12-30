@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { queryClient } from '@/shared/query/client';
+import { AppUpdateHost } from '@/shared/ui/app-update';
 import { ErrorBoundary } from '@/shared/ui/error-boundary';
 import { getDownloadManager } from '@/shared/services/downloads/platform';
 import { installGlobalErrorHandlers } from '@/shared/services/errorReports/platform';
@@ -60,12 +61,14 @@ function Navigation() {
       <StatusBar style={appearance === 'dark' ? 'light' : 'dark'} />
       <QueryClientProvider client={queryClient}>
       <ErrorBoundary>
-        {/* Screens draw their own header (components/Screen). */}
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="profiles" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="player/index" options={{ presentation: 'fullScreenModal' }} />
-        </Stack>
+        <AppUpdateHost>
+          {/* Screens draw their own header (components/Screen). */}
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="profiles" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="player/index" options={{ presentation: 'fullScreenModal' }} />
+          </Stack>
+        </AppUpdateHost>
       </ErrorBoundary>
       </QueryClientProvider>
     </ThemeProvider>
