@@ -1,11 +1,11 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { ArrowLeftIcon, CalendarDaysIcon, ChevronDownIcon, ChevronUpIcon, FilmIcon, type Icon, MapPinIcon, StarIcon } from '@/shared/ui/icons';
+import { BackButton } from '@/shared/ui/back-button';
+import { CalendarDaysIcon, ChevronDownIcon, ChevronUpIcon, FilmIcon, type Icon, MapPinIcon, StarIcon } from '@/shared/ui/icons';
 import type { CatalogPerson, CatalogPersonExternalIds } from '@/shared/services/metadata/catalog.types';
 import { ageOn, initials } from '@/shared/services/metadata/metadata.utils';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
@@ -57,10 +57,7 @@ export function PersonHero({ person, externalIds, creditsCount }: Props) {
       colors={[`${colors.primary}1f`, `${colors.screen}00`]}
       style={{ marginHorizontal: -16, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 }}
     >
-      <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" className="flex-row items-center gap-1.5 self-start py-2 active:opacity-70">
-        <ArrowLeftIcon size={16} color={colors.muted} />
-        <Text className="font-t3-medium text-xs text-foreground-muted">Back</Text>
-      </Pressable>
+      <BackButton />
 
       <View className="mt-2 flex-row gap-4">
         <Pressable

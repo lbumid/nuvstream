@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { DetailsScreen } from './_components/details.screen';
-import { ExtensionDetailsScreen } from './_components/extension-details.screen';
+import { DetailsScreen } from '@/features/details/details.screen';
+import { ExtensionDetailsScreen } from '@/features/details/extension-details.screen';
 
 export default function DetailsRoute() {
   const { type, id, url, title } = useLocalSearchParams<{ type: string; id: string; url?: string; title?: string }>();

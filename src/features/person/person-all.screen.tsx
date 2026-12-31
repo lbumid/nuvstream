@@ -1,10 +1,10 @@
 import { LegendList } from '@legendapp/list/react-native';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ChevronLeftIcon } from '@/shared/ui/icons';
+import { BackButton } from '@/shared/ui/back-button';
 import { routes } from '@/shared/navigation/routes';
 import type { CatalogPersonCredit } from '@/shared/services/metadata/catalog.types';
 import { usePersonProfile } from '@/shared/services/metadata/hooks';
@@ -14,14 +14,12 @@ import { Button, EmptyState } from '@/shared/ui/controls';
 import { PosterCard } from '@/shared/ui/poster-card';
 import { menuTitle } from '@/shared/ui/title-menu';
 import { PersonSkeleton } from '@/shared/ui/skeleton/page-skeletons';
-import { useColors } from '@/shared/theme/index';
 
 import { FilmographyControls } from './filmography-controls';
 import { PhotoGallery } from './photo-gallery';
 
 /** Everything behind "See all": a person's photos and full filmography. */
 export function PersonAllScreen({ personId }: { personId: number }) {
-  const colors = useColors();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { person, credits, images, isLoading, isError, retry } = usePersonProfile(personId);
@@ -29,16 +27,7 @@ export function PersonAllScreen({ personId }: { personId: number }) {
   const [sort, setSort] = useState<FilmSort>('popularity');
   const posterWidth = Math.floor((width - 32 - 12) / 2);
 
-  const back = (
-    <Pressable
-      onPress={() => router.back()}
-      accessibilityRole="button"
-      accessibilityLabel="Back"
-      className="h-10 w-10 items-center justify-center rounded-full bg-grouped-card active:opacity-80"
-    >
-      <ChevronLeftIcon size={22} color={colors.foreground} />
-    </Pressable>
-  );
+  const back = <BackButton />;
 
   // A background refetch can fail while the page already has the person, so keep showing it.
   if (isError && !person) {

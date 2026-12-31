@@ -19,7 +19,7 @@ import { FilterSheet, FilterSortBar, type ViewMode } from '@/shared/ui/filter-so
 import { Screen } from '@/shared/ui/screen';
 import { PosterGridSkeleton } from '@/shared/ui/skeleton/poster-skeletons';
 
-import { ExtensionResults, useExtensionSearch } from './_components/extension-results';
+import { ExtensionResults, useExtensionSearch } from '@/features/home/extension-results';
 
 type Filter = 'all' | 'movie' | 'tv';
 

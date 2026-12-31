@@ -7,10 +7,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeftIcon, Share2Icon, StarIcon, VolumeIcon, VolumeOffIcon } from '@/shared/ui/icons';
 import type { TrailerPlayback } from '@/shared/services/youtube/use-trailer-playback';
 import { TrailerPlayer } from '@/shared/services/youtube/trailer-player';
+import { heroHeightFor } from '@/shared/ui/hero-carousel';
 import { STAR, useColors } from '@/shared/theme/index';
 
 export function useBackdropHeight() {
-  return Math.round(Math.min(480, useWindowDimensions().height * 0.52));
+  return heroHeightFor(useWindowDimensions().height);
 }
 
 export type Rating = { source: 'IMDb' | 'TMDB' | 'Rotten Tomatoes' | 'Metacritic'; value: string };

@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react-native';
 
 export type Icon = LucideIcon;
 
+export { default as BellIcon } from 'lucide-react-native/icons/bell';
 export { default as ArrowDownIcon } from 'lucide-react-native/icons/arrow-down';
 export { default as ArrowLeftIcon } from 'lucide-react-native/icons/arrow-left';
 export { default as ArrowUpDownIcon } from 'lucide-react-native/icons/arrow-up-down';
