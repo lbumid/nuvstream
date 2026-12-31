@@ -68,4 +68,5 @@ export { default as UserXIcon } from 'lucide-react-native/icons/user-x';
 export { default as Grid2x2Icon } from 'lucide-react-native/icons/grid-2x2';
 export { default as LayoutListIcon } from 'lucide-react-native/icons/layout-list';
 export { default as DeleteIcon } from 'lucide-react-native/icons/delete';
+export { default as Trash2Icon } from 'lucide-react-native/icons/trash-2';
 export { default as SlidersHorizontalIcon } from 'lucide-react-native/icons/sliders-horizontal';
