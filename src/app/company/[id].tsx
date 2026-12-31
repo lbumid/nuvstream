@@ -8,10 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { routes } from '@/shared/navigation/routes';
 import type { MediaType } from '@/shared/services/metadata/catalog.types';
 import { useCompany, useInfiniteCompanyTitles } from '@/shared/services/metadata/hooks';
-import { dedupeMedia } from '@/shared/services/metadata/metadata.utils';
+import { dedupeMedia, type SortField, type SortOrder, sortItems } from '@/shared/services/metadata/metadata.utils';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { CatalogList, usePosterGrid } from '@/shared/ui/catalog-list';
 import { Button, Notice, SegmentedControl } from '@/shared/ui/controls';
+import { FilterSortBar, type ViewMode, ViewModeToggle } from '@/shared/ui/filter-sort-bar';
 import { Screen } from '@/shared/ui/screen';
 import { PosterGridSkeleton } from '@/shared/ui/skeleton/poster-skeletons';
 
@@ -25,12 +26,15 @@ export default function CompanyScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const companyId = Number(id);
   const [mediaType, setMediaType] = useState<MediaType>('movie');
+  const [sortBy, setSortBy] = useState<SortField>('default');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
+  const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const insets = useSafeAreaInsets();
   const { columns, itemWidth } = usePosterGrid();
 
   const company = useCompany(companyId);
   const titles = useInfiniteCompanyTitles(companyId, mediaType);
-  const items = dedupeMedia(titles.data?.pages.flat() ?? []);
+  const items = sortItems(dedupeMedia(titles.data?.pages.flat() ?? []), sortBy, sortOrder);
   const info = company.data;
   const logo = tmdbImageUrl(info?.logo_path, 'w300');
   const metaParts = [info?.headquarters, info?.origin_country].filter((p): p is string => Boolean(p?.trim()));
@@ -102,14 +106,27 @@ export default function CompanyScreen() {
             {`No ${mediaType === 'tv' ? 'TV series' : 'movies'} found for this studio.`}
           </Text>
         ) : (
-          <CatalogList
-            items={items}
-            mediaType={mediaType}
-            viewMode="grid"
-            loadingMore={titles.isFetchingNextPage}
-            onEndReached={() => titles.hasNextPage && !titles.isFetchingNextPage && void titles.fetchNextPage()}
-            bottomInset={insets.bottom}
-          />
+          <>
+            <FilterSortBar
+                toggle
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+                onSortChange={(field, order) => {
+                  setSortBy(field);
+                  setSortOrder(order);
+                }}
+                totalCount={items.length}
+                trailing={<ViewModeToggle value={viewMode} onChange={setViewMode} />}
+              />
+              <CatalogList
+                items={items}
+                mediaType={mediaType}
+                viewMode={viewMode}
+                loadingMore={titles.isFetchingNextPage}
+                onEndReached={() => titles.hasNextPage && !titles.isFetchingNextPage && void titles.fetchNextPage()}
+                bottomInset={insets.bottom}
+              />
+          </>
         )}
       </View>
     </Screen>

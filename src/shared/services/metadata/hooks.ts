@@ -1,6 +1,7 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
 
 import type { CatalogItem, MediaType } from './catalog.types';
+import { BROWSE_GENRES, type BrowseGenre } from './genres';
 import { getOmdbRatings } from './omdb.service';
 import { catalogKeys } from './query-keys';
 import { tmdb } from './tmdb.service';
@@ -17,6 +18,14 @@ const SECTIONS: Record<SectionId, (type: MediaType, page: number) => Promise<Cat
 
 const nextPage = (last: unknown[], pages: unknown[][]) => (last.length ? pages.length + 1 : undefined);
 
+/** TMDB pages hold 20 titles; a scrolling list takes a few together, so the next ones are there before it needs them. */
+const BATCH = 3;
+
+async function batch<T>(page: number, fetchPage: (tmdbPage: number) => Promise<T[]>): Promise<T[]> {
+  const first = (page - 1) * BATCH + 1;
+  return (await Promise.all(Array.from({ length: BATCH }, (_, i) => fetchPage(first + i)))).flat();
+}
+
 export function useSection(id: SectionId, type: MediaType) {
   return useQuery({ queryKey: [...catalogKeys.section(id, type), 1], queryFn: () => SECTIONS[id](type, 1) });
 }
@@ -24,7 +33,42 @@ export function useSection(id: SectionId, type: MediaType) {
 export function useInfiniteSection(id: SectionId, type: MediaType) {
   return useInfiniteQuery({
     queryKey: catalogKeys.section(id, type),
-    queryFn: ({ pageParam }) => SECTIONS[id](type, pageParam),
+    queryFn: ({ pageParam }) => batch(pageParam, (page) => SECTIONS[id](type, page)),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
+  });
+}
+
+/** A backdrop for each genre tile, from its popular movies, no two alike. Missing until loaded. */
+export function useGenreBackdrops(): (string | undefined)[] {
+  const results = useQueries({
+    queries: BROWSE_GENRES.map((genre) => ({
+      queryKey: catalogKeys.genreArt(genre.id),
+      queryFn: () => tmdb.discover('movie', genre.movie),
+      staleTime: DAY_MS,
+    })),
+  });
+  const used = new Set<string>();
+  return results.map(({ data }) => {
+    const path = data?.find((item) => item.backdrop_path && !used.has(item.backdrop_path))?.backdrop_path;
+    if (path) used.add(path);
+    return path ?? undefined;
+  });
+}
+
+/** Movies and TV of one genre, taking turns so neither type buries the other. */
+export function useInfiniteGenre(genre: BrowseGenre) {
+  return useInfiniteQuery({
+    queryKey: catalogKeys.genre(genre.id),
+    queryFn: async ({ pageParam }) => {
+      const [movies, shows] = await Promise.all([
+        batch(pageParam, (page) => tmdb.discover('movie', genre.movie, page)),
+        genre.tv ? batch(pageParam, (page) => tmdb.discover('tv', genre.tv, page)) : [],
+      ]);
+      return Array.from({ length: Math.max(movies.length, shows.length) }, (_, i) => [movies[i], shows[i]])
+        .flat()
+        .filter((item): item is CatalogItem => !!item);
+    },
     initialPageParam: 1,
     getNextPageParam: nextPage,
   });
@@ -34,7 +78,7 @@ export function useInfiniteSearch(query: string) {
   const trimmed = query.trim();
   return useInfiniteQuery({
     queryKey: catalogKeys.infiniteSearch(trimmed),
-    queryFn: ({ pageParam }) => tmdb.search(trimmed, pageParam),
+    queryFn: ({ pageParam }) => batch(pageParam, (page) => tmdb.search(trimmed, page)),
     initialPageParam: 1,
     getNextPageParam: nextPage,
     enabled: trimmed.length > 0,

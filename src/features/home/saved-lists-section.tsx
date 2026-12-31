@@ -1,59 +1,29 @@
-import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { routes } from '@/shared/navigation/routes';
-import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { type ListWithItems, useListsStore } from '@/shared/state/use-lists-store';
 import { useColors } from '@/shared/theme/index';
 import { LayersIcon } from '@/shared/ui/icons';
 import { PosterRow } from '@/shared/ui/poster-row';
 import { SectionHeader } from '@/shared/ui/section-header';
+import { StackedPosters } from '@/shared/ui/stacked-posters';
 
-function CollectionCover({ list }: { list: ListWithItems }) {
+/** The list's posters as the same stacked deck the list sheet uses; the seed keeps each list's fallback colours apart. */
+function CollectionCover({ list, seed }: { list: ListWithItems; seed: number }) {
   const colors = useColors();
-  const posters = list.items
-    .map((item) => tmdbImageUrl(item.posterPath, 'w342'))
-    .filter((url): url is string => Boolean(url))
-    .slice(0, 4);
-
-  if (posters.length === 0) {
+  if (list.items.length === 0) {
     return (
-      <View className="h-[104px] w-full items-center justify-center bg-grouped-card">
+      <View className="h-[104px] w-full items-center justify-center">
         <LayersIcon size={24} color={colors.muted} />
       </View>
     );
   }
 
-  if (posters.length === 1) {
-    return (
-      <View className="h-[104px] w-full overflow-hidden bg-grouped-card">
-        <Image source={posters[0]} transition={200} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-      </View>
-    );
-  }
-
-  if (posters.length < 4) {
-    return (
-      <View className="h-[104px] w-full flex-row gap-[2px] overflow-hidden bg-grouped-card">
-        {posters.map((url, idx) => (
-          <Image key={`${list.id}-${idx}`} source={url} transition={200} style={{ flex: 1, height: '100%' }} contentFit="cover" />
-        ))}
-      </View>
-    );
-  }
-
   return (
-    <View className="h-[104px] w-full gap-[2px] overflow-hidden bg-grouped-card">
-      <View className="flex-1 flex-row gap-[2px]">
-        <Image source={posters[0]} transition={200} style={{ flex: 1, height: '100%' }} contentFit="cover" />
-        <Image source={posters[1]} transition={200} style={{ flex: 1, height: '100%' }} contentFit="cover" />
-      </View>
-      <View className="flex-1 flex-row gap-[2px]">
-        <Image source={posters[2]} transition={200} style={{ flex: 1, height: '100%' }} contentFit="cover" />
-        <Image source={posters[3]} transition={200} style={{ flex: 1, height: '100%' }} contentFit="cover" />
-      </View>
+    <View className="h-[132px] w-full justify-center">
+      <StackedPosters posters={list.items.map((item) => item.posterPath)} seed={seed} scale={1.5} />
     </View>
   );
 }
@@ -72,7 +42,7 @@ export function SavedListsSection() {
         <SectionHeader title="Collections" className="mb-3" />
       </View>
       <PosterRow padded>
-        {visible.map((list) => {
+        {visible.map((list, index) => {
           const count = list.items.length;
           return (
             <Pressable
@@ -80,11 +50,11 @@ export function SavedListsSection() {
               onPress={() => router.push(routes.list(list.id, list.name))}
               accessibilityRole="button"
               accessibilityLabel={`${list.name}, ${count} ${count === 1 ? 'title' : 'titles'}`}
-              className="w-[152px] overflow-hidden rounded-[14px] border border-border bg-card active:opacity-85"
+              className="w-[152px] active:opacity-85"
             >
-              <CollectionCover list={list} />
-              <View className="px-3 py-2.5">
-                <Text numberOfLines={1} className="font-t3-bold text-[14px] text-foreground">
+              <CollectionCover list={list} seed={index} />
+              <View className="mt-1.5">
+                <Text numberOfLines={1} className="font-t3-medium text-[13px] text-foreground">
                   {list.name}
                 </Text>
                 <Text numberOfLines={1} className="mt-0.5 font-t3-regular text-[11px] text-foreground-muted">

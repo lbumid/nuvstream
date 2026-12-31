@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BackButton } from '@/shared/ui/back-button';
 import { UserXIcon } from '@/shared/ui/icons';
 import { routes } from '@/shared/navigation/routes';
 import { usePersonProfile } from '@/shared/services/metadata/hooks';
@@ -36,6 +37,12 @@ export function PersonScreen({ personId }: { personId: number }) {
 
   return (
     <View className="flex-1 bg-screen" style={{ paddingTop: insets.top }}>
+      <View className="flex-row items-center gap-3 px-4 py-2">
+        <BackButton />
+        <Text numberOfLines={1} className="flex-1 font-t3-bold text-xl text-foreground">
+          {person.name}
+        </Text>
+      </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}>
         <PersonHero person={person} externalIds={externalIds} creditsCount={titles} />
         <PersonShelves credits={credits} />

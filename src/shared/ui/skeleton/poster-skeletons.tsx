@@ -1,8 +1,11 @@
 import { View } from 'react-native';
 
+import { useLayoutStore } from '@/shared/state/use-layout-store';
 import { Skeleton } from './skeleton';
 
-export function PosterCardSkeleton({ width = 114 }: { width?: number }) {
+export function PosterCardSkeleton({ width: fixedWidth }: { width?: number }) {
+  const posterWidth = useLayoutStore((s) => s.posterWidth);
+  const width = fixedWidth ?? posterWidth;
   return (
     <View style={{ width }} className="gap-2">
       <Skeleton width={width} height={width * 1.5} className="rounded-[14px]" />

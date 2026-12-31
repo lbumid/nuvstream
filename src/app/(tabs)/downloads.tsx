@@ -3,8 +3,10 @@ import { useCallback, useState } from 'react';
 import { Alert, FlatList, Image, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { haptic } from '@/shared/ui/haptics';
 import { CheckIcon, ChevronRightIcon } from '@/shared/ui/icons';
 import { DownloadProgress, ProgressBar } from '@/shared/ui/download-progress';
+import { useNavBarInset, useNavBarScroll } from '@/shared/ui/nav-bar-state';
 import { Screen } from '@/shared/ui/screen';
 import { toast } from '@/shared/ui/toast';
 import { Button, EmptyState } from '@/shared/ui/controls';
@@ -97,6 +99,8 @@ export default function DownloadsTab() {
 export function DownloadsScreen({ back = true, embedded = false }: { back?: boolean; embedded?: boolean }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const navInset = useNavBarInset();
+  const navScroll = useNavBarScroll();
   const records = useDownloads();
   const groups = groupDownloads(records);
   const used = groups.reduce((sum, g) => sum + g.bytes, 0);
@@ -135,10 +139,11 @@ export function DownloadsScreen({ back = true, embedded = false }: { back?: bool
     <Screen title="Downloads" back={back} embedded={embedded}>
     <FlatList
       className="flex-1"
+      onScroll={navScroll}
       data={groups}
       keyExtractor={(group) => group.key}
       // The tab bar already covers the system bar on the tab itself.
-      contentContainerStyle={{ padding: 16, paddingBottom: 16 + (back ? insets.bottom : 0), gap: 10 }}
+      contentContainerStyle={{ padding: 16, paddingBottom: 16 + (back ? insets.bottom : navInset), gap: 10 }}
       ListHeaderComponent={
         <View className="gap-2">
           <StorageStatsCard appBytes={used} storage={storage} />
@@ -163,7 +168,10 @@ export function DownloadsScreen({ back = true, embedded = false }: { back?: bool
           onPress={() =>
             marked.length > 0 ? toggle(item.key) : router.push({ pathname: '/library', params: { key: item.key } })
           }
-          onLongPress={() => toggle(item.key)}
+          onLongPress={() => {
+                  haptic();
+                  toggle(item.key);
+                }}
           className={`flex-row items-center gap-3 rounded-2xl border p-3 active:bg-grouped-card ${selected ? 'border-primary bg-grouped-card' : 'border-border'}`}
         >
           <View className="overflow-hidden rounded-lg bg-grouped-card" style={{ width: 56, height: 84 }}>

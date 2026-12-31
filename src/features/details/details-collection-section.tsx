@@ -6,6 +6,7 @@ import type { CatalogCollection } from '@/shared/services/metadata/catalog.types
 import { titleOf, yearOf } from '@/shared/services/metadata/metadata.utils';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { PosterCard } from '@/shared/ui/poster-card';
+import { menuTitle } from '@/shared/ui/title-menu';
 import { PosterRow } from '@/shared/ui/poster-row';
 import { SectionHeader } from '@/shared/ui/section-header';
 
@@ -21,6 +22,7 @@ export function DetailsCollectionSection({ collection, currentTitleId }: { colle
         {parts.map((part) => (
           <PosterCard
             key={part.id}
+            menu={menuTitle(part, 'movie')}
             title={titleOf(part)}
             posterUrl={tmdbImageUrl(part.poster_path)}
             subtitle={yearOf(part) || '—'}

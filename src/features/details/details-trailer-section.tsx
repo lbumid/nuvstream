@@ -8,8 +8,7 @@ import { youtubeWatchUrl } from '@/shared/services/youtube/resolver.service';
 import { TrailerPlayer } from '@/shared/services/youtube/trailer-player';
 import type { TrailerPlayback } from '@/shared/services/youtube/use-trailer-playback';
 import { useColors } from '@/shared/theme/index';
-import { OptionPickerDialog } from '@/shared/ui/dialogs';
-import { ChevronDownIcon, PlayIcon, XIcon } from '@/shared/ui/icons';
+import { CheckIcon, ChevronDownIcon, PlayIcon, XIcon } from '@/shared/ui/icons';
 import { Skeleton } from '@/shared/ui/skeleton/skeleton';
 
 export type TrailerItem = {
@@ -66,8 +65,11 @@ export function DetailsTrailerSection({
 
   return (
     <View className="mt-7">
-      <View className="mb-3 flex-row items-center gap-3 px-4">
-        <Text className="font-t3-bold text-lg text-foreground">Trailers</Text>
+      <View className="mb-3 flex-row items-center justify-between px-4">
+        <View className="flex-row items-center">
+          <View className="mr-2.5 h-5 w-1 rounded-full bg-primary" />
+          <Text className="font-t3-bold text-lg text-foreground">Trailers</Text>
+        </View>
         {groups.length > 1 ? (
           <Pressable
             onPress={() => setPickerOpen(true)}
@@ -125,15 +127,73 @@ export function DetailsTrailerSection({
         })}
       </ScrollView>
 
-      <OptionPickerDialog
-        visible={pickerOpen}
-        title="Video type"
-        selected={activeGroup.type}
-        options={groups.map((g) => ({ value: g.type, label: `${g.type} (${g.items.length})` }))}
-        onSelect={setPickedType}
-        onClose={() => setPickerOpen(false)}
-      />
+      {pickerOpen ? (
+        <VideoTypeSheet
+          selected={activeGroup.type}
+          options={groups.map((g) => ({ value: g.type, count: g.items.length }))}
+          onSelect={(type) => {
+            setPickedType(type);
+            setPickerOpen(false);
+          }}
+          onClose={() => setPickerOpen(false)}
+        />
+      ) : null}
     </View>
+  );
+}
+
+/** Bottom sheet to choose which kind of video the trailers row shows. */
+function VideoTypeSheet({
+  selected,
+  options,
+  onSelect,
+  onClose,
+}: {
+  selected: string;
+  options: { value: string; count: number }[];
+  onSelect: (type: string) => void;
+  onClose: () => void;
+}) {
+  const colors = useColors();
+  const renderBackdrop = useCallback(
+    () => (
+      <Pressable
+        onPress={onClose}
+        accessibilityLabel="Close video types"
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' }}
+      />
+    ),
+    [onClose],
+  );
+  return (
+    <BottomSheet
+      enableDynamicSizing
+      enablePanDownToClose
+      onClose={onClose}
+      backdropComponent={renderBackdrop}
+      backgroundStyle={{ backgroundColor: colors.card }}
+    >
+      <BottomSheetView style={{ padding: 16, paddingBottom: 36, gap: 4 }}>
+        <Text className="mb-2 font-t3-bold text-lg text-foreground">Video type</Text>
+        {options.map((option) => {
+          const active = option.value === selected;
+          return (
+            <Pressable
+              key={option.value}
+              onPress={() => onSelect(option.value)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              className="flex-row items-center justify-between rounded-xl px-3 py-3 active:bg-grouped-card"
+            >
+              <Text className={`font-t3-medium text-base ${active ? 'text-primary-text' : 'text-foreground'}`}>
+                {`${option.value} (${option.count})`}
+              </Text>
+              {active ? <CheckIcon size={18} color={colors.primary} /> : null}
+            </Pressable>
+          );
+        })}
+      </BottomSheetView>
+    </BottomSheet>
   );
 }
 

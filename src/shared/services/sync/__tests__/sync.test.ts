@@ -8,7 +8,12 @@ import {
   isResumableProgress,
   resumeKeyFromRemotePlayback,
 } from '../media-ids.ts';
-import { PlaybackScrobbler, syncRemotePlaybackProgress } from '../scrobbler.ts';
+import {
+  PlaybackScrobbler,
+  signOutAndRevoke,
+  syncRemotePlaybackProgress,
+  withFreshToken,
+} from '../scrobbler.ts';
 import {
   type SettingStore,
   getLastSyncInfo,
@@ -31,6 +36,7 @@ import {
   scrobbleSimkl,
 } from '../simkl-client.ts';
 import {
+  SyncApiError,
   fetchTraktPlayback,
   fetchTraktProfile,
   pollTraktDeviceToken,
@@ -542,5 +548,227 @@ describe('PlaybackScrobbler & syncRemotePlaybackProgress', () => {
     assert.equal(getSyncedProgress(store, 'tmdb:movie:603')?.progress, 38);
     assert.equal(getSyncedProgress(store, 'tmdb:movie:999'), null);
     assert.equal(getLastSyncInfo(store).lastSyncCount, 1);
+  });
+});
+
+describe('token refresh', () => {
+  const rejected: HttpResponse = { status: 400, bodyText: JSON.stringify({ error: 'invalid_grant' }) };
+  const tokens: HttpResponse = {
+    status: 200,
+    bodyText: JSON.stringify({ access_token: 'tok-2', refresh_token: 'ref-2', expires_in: 604800 }),
+  };
+  const oldAuth = {
+    accessToken: 'tok-1',
+    refreshToken: 'ref-1',
+    expiresAt: Date.now() + 3_600_000,
+    scope: null,
+    username: 'alice',
+  };
+  const newerAuth = { ...oldAuth, accessToken: 'tok-9', refreshToken: 'ref-9' };
+  const expiringAuth = { ...oldAuth, expiresAt: 1 };
+
+  function signedIn(service: 'trakt' | 'simkl', auth = oldAuth): SettingStore {
+    const store = memoryStore();
+    saveServiceClient(store, service, `${service}-id`, '');
+    saveServiceAuth(store, service, auth);
+    return store;
+  }
+
+  function gate(): { wait: Promise<void>; open: () => void } {
+    let open = () => {};
+    const wait = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    return { wait, open };
+  }
+
+  const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+  it('shares one refresh between concurrent callers', async () => {
+    for (const service of ['trakt', 'simkl'] as const) {
+      const store = signedIn(service, expiringAuth);
+      let calls = 0;
+      const { transport, requests } = mockTransport(async () => {
+        calls += 1;
+        if (calls === 1) return tokens;
+        await tick();
+        return rejected;
+      });
+      const run = () => withFreshToken(store, transport, service, '0.1.0', async (_c, token) => token);
+
+      assert.deepEqual(await Promise.all([run(), run()]), ['tok-2', 'tok-2'], service);
+      assert.equal(requests.length, 1, service);
+      assert.equal(getServiceSettings(store, service).auth?.accessToken, 'tok-2', service);
+      assert.equal(getServiceSettings(store, service).auth?.refreshToken, 'ref-2', service);
+    }
+  });
+
+  it('uses the stored token when a late 401 arrives after another refresh', async () => {
+    const store = signedIn('trakt');
+    const held = gate();
+    const { transport, requests } = mockTransport(async () => rejected);
+    const used: string[] = [];
+    const call = withFreshToken(store, transport, 'trakt', '0.1.0', async (_c, token) => {
+      used.push(token);
+      if (token === 'tok-1') {
+        await held.wait;
+        throw new SyncApiError('unauthorized', 401);
+      }
+      return token;
+    });
+    saveServiceAuth(store, 'trakt', newerAuth);
+    held.open();
+
+    assert.equal(await call, 'tok-9');
+    assert.equal(requests.length, 0);
+    assert.deepEqual(used, ['tok-1', 'tok-9']);
+  });
+
+  it('clears auth when the current refresh token is rejected', async () => {
+    const store = signedIn('trakt', expiringAuth);
+    const { transport } = mockTransport(async () => rejected);
+    await assert.rejects(withFreshToken(store, transport, 'trakt', '0.1.0', async () => true));
+    assert.equal(getServiceSettings(store, 'trakt').auth, null);
+  });
+
+  it('keeps newer auth when an old refresh is rejected', async () => {
+    const store = signedIn('trakt', expiringAuth);
+    const { transport } = mockTransport(async () => {
+      saveServiceAuth(store, 'trakt', newerAuth);
+      return rejected;
+    });
+    await assert.rejects(withFreshToken(store, transport, 'trakt', '0.1.0', async () => true));
+    assert.equal(getServiceSettings(store, 'trakt').auth?.accessToken, 'tok-9');
+  });
+
+  it('clears local auth before revoking', async () => {
+    for (const service of ['trakt', 'simkl'] as const) {
+      const store = signedIn(service);
+      const seen: unknown[] = [];
+      const { transport, requests } = mockTransport(async () => {
+        seen.push(getServiceSettings(store, service).auth);
+        return { status: 200, bodyText: '' };
+      });
+
+      await signOutAndRevoke(store, transport, service, '0.1.0');
+      assert.deepEqual(seen, [null], service);
+      assert.match(requests[0]?.url ?? '', /revoke/, service);
+      assert.match(requests[0]?.body ?? '', /tok-1/, service);
+    }
+  });
+
+  it('stays signed out when revoke fails', async () => {
+    const store = signedIn('trakt');
+    const { transport } = mockTransport(async () => {
+      throw new Error('offline');
+    });
+    await signOutAndRevoke(store, transport, 'trakt', '0.1.0');
+    assert.equal(getServiceSettings(store, 'trakt').auth, null);
+  });
+
+  it('does not restore auth when a refresh finishes after sign-out', async () => {
+    const store = signedIn('trakt', expiringAuth);
+    const held = gate();
+    const { transport } = mockTransport(async (req) => {
+      if (req.url.includes('revoke')) return { status: 200, bodyText: '' };
+      await held.wait;
+      return tokens;
+    });
+    let ran = false;
+    const call = withFreshToken(store, transport, 'trakt', '0.1.0', async () => {
+      ran = true;
+      return true;
+    });
+
+    await signOutAndRevoke(store, transport, 'trakt', '0.1.0');
+    held.open();
+
+    assert.equal(await call, null);
+    assert.equal(ran, false);
+    assert.equal(getServiceSettings(store, 'trakt').auth, null);
+  });
+});
+
+describe('Simkl anime playback numbering', () => {
+  async function fetchRow(row: Record<string, unknown>) {
+    const { transport } = mockTransport(async () => ({
+      status: 200,
+      bodyText: JSON.stringify([{ id: 1, progress: 40, type: 'episode', ...row }]),
+    }));
+    const [item] = await fetchSimklPlayback(transport, simklCreds, 'st', '0.1.0');
+    assert.ok(item);
+    return item;
+  }
+
+  const anime = { title: 'Attack on Titan', ids: { tmdb: '1429' } };
+
+  it('maps Simkl anime playback to TVDB numbering', async () => {
+    const item = await fetchRow({ anime, episode: { season: 1, number: 1, tvdb_season: 3, tvdb_number: 13 } });
+    assert.equal(item.season, 3);
+    assert.equal(item.episode, 13);
+    assert.equal(resumeKeyFromRemotePlayback(item), 'tmdb:tv:1429:s3e13');
+  });
+
+  it('falls back as a pair when TVDB numbering is incomplete', async () => {
+    const item = await fetchRow({ anime, episode: { season: 1, number: 5, tvdb_season: 3 } });
+    assert.equal(item.season, 1);
+    assert.equal(item.episode, 5);
+  });
+
+  it('keeps season 0 for anime specials', async () => {
+    const item = await fetchRow({ anime, episode: { season: 1, number: 1, tvdb_season: 0, tvdb_number: 2 } });
+    assert.equal(item.season, 0);
+    assert.equal(item.episode, 2);
+  });
+
+  it('ignores TVDB fields on ordinary shows', async () => {
+    const item = await fetchRow({ show: anime, episode: { season: 1, number: 5, tvdb_season: 3, tvdb_number: 13 } });
+    assert.equal(item.season, 1);
+    assert.equal(item.episode, 5);
+  });
+});
+
+describe('scrobbler stop guard', () => {
+  function setup() {
+    const store = memoryStore();
+    saveServiceClient(store, 'trakt', 'trakt-id', '');
+    saveServiceAuth(store, 'trakt', {
+      accessToken: 'tok',
+      refreshToken: 'ref',
+      expiresAt: Date.now() + 3_600_000,
+      scope: null,
+      username: null,
+    });
+    const sent: string[] = [];
+    const { transport } = mockTransport(async (req) => {
+      const body = JSON.parse(req.body ?? '{}') as { progress: number; episode?: { number: number } };
+      const episode = body.episode ? `e${body.episode.number}:` : '';
+      sent.push(`${episode}${req.url.split('/').pop()}:${body.progress}`);
+      return { status: 201, bodyText: '{}' };
+    });
+    const scrobbler = new PlaybackScrobbler({ getStore: async () => store, transport, appVersion: '0.1.0' });
+    return { scrobbler, sent };
+  }
+
+  it('does not send stop for media that never started', async () => {
+    const { scrobbler, sent } = setup();
+    await scrobbler.stop(movieMedia, 0, 0);
+    assert.deepEqual(sent, []);
+  });
+
+  it('does not stop the next episode with the previous duration', async () => {
+    const { scrobbler, sent } = setup();
+    await scrobbler.start(episodeMedia, 0, 1400);
+    await scrobbler.stop(episodeMedia, 700, 1400);
+    await scrobbler.stop({ ...episodeMedia, episode: 3 }, 0, 1400);
+    assert.deepEqual(sent, ['e2:start:0', 'e2:stop:50']);
+  });
+
+  it('ignores a stop without a duration but still accepts a later valid stop', async () => {
+    const { scrobbler, sent } = setup();
+    await scrobbler.start(movieMedia, 0, 100);
+    await scrobbler.stop(movieMedia, 0, 0);
+    await scrobbler.stop(movieMedia, 50, 100);
+    assert.deepEqual(sent, ['start:0', 'stop:50']);
   });
 });

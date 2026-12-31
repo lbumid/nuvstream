@@ -13,15 +13,15 @@ import { useColors } from '@/shared/theme/index';
 import { Button, Chip } from '@/shared/ui/controls';
 import {
   ArrowDownIcon,
+  ArrowUpDownIcon,
   ArrowUpIcon,
   Grid2x2Icon,
-  LayoutListIcon,
   LayoutPanelLeftIcon,
   SlidersHorizontalIcon,
   XIcon,
 } from '@/shared/ui/icons';
 
-export type ViewMode = 'grid' | 'mosaic' | 'fullWidth';
+export type ViewMode = 'grid' | 'mosaic';
 
 export type FilterOptions = {
   years: string[];
@@ -32,9 +32,12 @@ type Props = {
   sortBy: SortField;
   sortOrder: SortOrder;
   onSortChange: (field: SortField, order: SortOrder) => void;
-  viewMode: ViewMode;
-  onViewModeChange: (mode: ViewMode) => void;
-  totalCount: number;
+  /** Left out while there is nothing to count. */
+  totalCount?: number;
+  /** One button that steps through the sorts, as on Collections, in place of the row of chips. */
+  toggle?: boolean;
+  /** Sits after the sort button when `toggle` is on. */
+  trailing?: React.ReactNode;
   filterCount?: number;
   onOpenFilters?: () => void;
 };
@@ -64,84 +67,130 @@ export function FilterSortBar({
   sortBy,
   sortOrder,
   onSortChange,
-  viewMode,
-  onViewModeChange,
   totalCount,
+  toggle = false,
+  trailing,
   filterCount = 0,
   onOpenFilters,
 }: Props) {
   const colors = useColors();
-  const views = [
-    ['grid', Grid2x2Icon, 'Grid view'],
-    ['mosaic', LayoutPanelLeftIcon, 'Mosaic view'],
-    ['fullWidth', LayoutListIcon, 'List view'],
-  ] as const;
+  const current = SORT_OPTIONS.findIndex(([field]) => field === sortBy);
+  const sortLabel = SORT_OPTIONS[current]![1];
+  const cycleSort = () => {
+    const [next] = SORT_OPTIONS[(current + 1) % SORT_OPTIONS.length]!;
+    // Titles read A to Z; ratings and years are best first.
+    onSortChange(next, next === 'title' ? 'asc' : 'desc');
+  };
 
   return (
-    <View className="flex-row items-center justify-between border-b border-border px-4 py-2">
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        className="mr-2 flex-1"
-        contentContainerStyle={{ alignItems: 'center', gap: 6, paddingRight: 4 }}
-      >
-        {onOpenFilters ? (
-          <Pressable
-            onPress={onOpenFilters}
-            accessibilityRole="button"
-            accessibilityLabel={filterCount > 0 ? `Filters, ${filterCount} active` : 'Filters'}
-            accessibilityState={{ selected: filterCount > 0 }}
-            className={`flex-row items-center gap-1.5 rounded-full border px-3 py-1 ${filterCount > 0 ? 'border-primary bg-update' : 'border-border bg-grouped-card'}`}
-          >
-            <SlidersHorizontalIcon size={12} color={filterCount > 0 ? colors.primary : colors.foreground} />
-            <Text className={`font-t3-medium text-xs ${filterCount > 0 ? 'text-primary-text' : 'text-foreground'}`}>
-              {filterCount > 0 ? `Filter (${filterCount})` : 'Filter'}
-            </Text>
-          </Pressable>
-        ) : null}
-
-        {SORT_OPTIONS.map(([field, label]) => {
-          const active = sortBy === field;
-          return (
-            <Pressable
-              key={field}
-              onPress={() => onSortChange(field, active && sortOrder === 'desc' ? 'asc' : 'desc')}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              className={`flex-row items-center gap-1 rounded-full border px-2.5 py-1 ${active ? 'border-primary bg-update' : 'border-transparent bg-grouped-card'}`}
-            >
-              <Text className={`font-t3-medium text-xs ${active ? 'text-primary-text' : 'text-foreground-muted'}`}>
-                {label}
-              </Text>
-              {active && field !== 'default' ? (
-                sortOrder === 'asc' ? (
-                  <ArrowUpIcon size={11} color={colors.primary} />
-                ) : (
-                  <ArrowDownIcon size={11} color={colors.primary} />
-                )
-              ) : null}
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-      <View className="flex-row items-center gap-2">
+    <View className="flex-row items-center gap-2 border-b border-border px-4 py-2">
+      {onOpenFilters ? (
+        <Pressable
+          onPress={onOpenFilters}
+          accessibilityRole="button"
+          accessibilityLabel={filterCount > 0 ? `Filters, ${filterCount} active` : 'Filters'}
+          accessibilityState={{ selected: filterCount > 0 }}
+          className={`flex-row items-center gap-1.5 rounded-full border px-3 py-1 ${filterCount > 0 ? 'border-primary bg-update' : 'border-border bg-grouped-card'}`}
+        >
+          <SlidersHorizontalIcon size={12} color={filterCount > 0 ? colors.primary : colors.foreground} />
+          <Text className={`font-t3-medium text-xs ${filterCount > 0 ? 'text-primary-text' : 'text-foreground'}`}>
+            {filterCount > 0 ? `Filter (${filterCount})` : 'Filter'}
+          </Text>
+        </Pressable>
+      ) : null}
+      {totalCount === undefined ? null : (
         <Text className="font-t3-regular text-xs text-foreground-muted">{totalCount} items</Text>
-        <View className="flex-row items-center rounded-lg bg-grouped-card p-0.5">
-          {views.map(([mode, Icon, label]) => (
-            <Pressable
-              key={mode}
-              onPress={() => onViewModeChange(mode)}
-              accessibilityRole="button"
-              accessibilityLabel={label}
-              accessibilityState={{ selected: viewMode === mode }}
-              hitSlop={4}
-              className={`rounded-md p-1.5 ${viewMode === mode ? 'bg-card' : ''}`}
-            >
-              <Icon size={15} color={viewMode === mode ? colors.primary : colors.foreground} />
-            </Pressable>
-          ))}
-        </View>
-      </View>
+      )}
+
+      {toggle ? (
+        <Pressable
+          onPress={cycleSort}
+          accessibilityRole="button"
+          accessibilityLabel={`Sort results, currently ${sortLabel}`}
+          hitSlop={8}
+          className="ml-auto flex-row items-center gap-1.5 rounded-full border border-border bg-grouped-card px-2.5 py-1 active:opacity-75"
+        >
+          <ArrowUpDownIcon size={13} color={colors.foreground} />
+          <Text className="font-t3-medium text-xs text-foreground">{sortLabel}</Text>
+        </Pressable>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          className="flex-1"
+          contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', alignItems: 'center', gap: 6 }}
+        >
+          {SORT_OPTIONS.map(([field, label]) => {
+            const active = sortBy === field;
+            return (
+              <Pressable
+                key={field}
+                onPress={() => onSortChange(field, active && sortOrder === 'desc' ? 'asc' : 'desc')}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                className={`flex-row items-center gap-1 rounded-full border px-2.5 py-1 ${active ? 'border-primary bg-update' : 'border-transparent bg-grouped-card'}`}
+              >
+                <Text className={`font-t3-medium text-xs ${active ? 'text-primary-text' : 'text-foreground-muted'}`}>
+                  {label}
+                </Text>
+                {active && field !== 'default' ? (
+                  sortOrder === 'asc' ? (
+                    <ArrowUpIcon size={11} color={colors.primary} />
+                  ) : (
+                    <ArrowDownIcon size={11} color={colors.primary} />
+                  )
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      )}
+      {toggle ? trailing : null}
+    </View>
+  );
+}
+
+const VIEWS = [
+  ['grid', Grid2x2Icon, 'Grid view'],
+  ['mosaic', LayoutPanelLeftIcon, 'Mosaic view'],
+] as const;
+
+/** One button that steps between grid and mosaic, and shows the current one. */
+export function ViewModeToggle({ value, onChange }: { value: ViewMode; onChange: (mode: ViewMode) => void }) {
+  const colors = useColors();
+  const current = VIEWS.findIndex(([mode]) => mode === value);
+  const [, Icon, label] = VIEWS[current]!;
+  return (
+    <Pressable
+      onPress={() => onChange(VIEWS[(current + 1) % VIEWS.length]![0])}
+      accessibilityRole="button"
+      accessibilityLabel={`Change layout, currently ${label}`}
+      hitSlop={8}
+      className="rounded-full border border-border bg-grouped-card p-1.5 active:opacity-75"
+    >
+      <Icon size={15} color={colors.foreground} />
+    </Pressable>
+  );
+}
+
+/** Grid or mosaic, for the right side of a page's header. */
+export function ViewModeSwitch({ value, onChange }: { value: ViewMode; onChange: (mode: ViewMode) => void }) {
+  const colors = useColors();
+  return (
+    <View className="flex-row items-center rounded-xl bg-grouped-card p-1">
+      {VIEWS.map(([mode, Icon, label]) => (
+        <Pressable
+          key={mode}
+          onPress={() => onChange(mode)}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityState={{ selected: value === mode }}
+          hitSlop={4}
+          className={`rounded-lg p-2 ${value === mode ? 'bg-card' : ''}`}
+        >
+          <Icon size={17} color={value === mode ? colors.primary : colors.foreground} />
+        </Pressable>
+      ))}
     </View>
   );
 }

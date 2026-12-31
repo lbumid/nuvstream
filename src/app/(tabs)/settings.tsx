@@ -9,6 +9,7 @@ import {
   DownloadIcon,
   InfoIcon,
   KeyRoundIcon,
+  LayoutGridIcon,
   PaletteIcon,
   PanelBottomIcon,
   PlayIcon,
@@ -25,6 +26,7 @@ import { useErrorReports } from '@/shared/services/errorReports/platform';
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import { DEFAULT_AVATAR_ID, getCharacterAvatar } from '@/shared/services/profiles/avatars';
 import { getShareDownloads, setShareDownloads } from '@/shared/services/profiles/profile-store';
+import { setLayout, useLayoutStore } from '@/shared/state/use-layout-store';
 import { useProfiles } from '@/shared/services/profiles/use-profiles';
 import { describeConnectedServices, refreshSyncState, useSyncState } from '@/shared/services/sync/service';
 import { getTorrentSettings } from '@/shared/services/torrent/settings';
@@ -40,6 +42,7 @@ export default function SettingsScreen() {
   const [safeMode, setSafeMode] = useState(false);
   const [p2p, setP2p] = useState(false);
   const [shareDownloads, setShare] = useState(true);
+  const dataSaver = useLayoutStore((s) => s.dataSaver);
 
   useFocusEffect(
     useCallback(() => {
@@ -102,6 +105,16 @@ export default function SettingsScreen() {
           />
         </ListSection>
 
+        <ListSection title="Data">
+          <ListToggleRow
+            icon={RefreshCwIcon}
+            label="Data saver on mobile data"
+            description="No trailers over backdrops, and smaller images."
+            value={dataSaver}
+            onValueChange={(value) => setLayout({ dataSaver: value })}
+          />
+        </ListSection>
+
         <ListSection>
           <ListRow icon={PuzzleIcon} label="Extensions" onPress={() => router.push('/all-extensions')} />
         </ListSection>
@@ -113,8 +126,14 @@ export default function SettingsScreen() {
             description={`${themeLabel} · ${theme.accent}`}
             onPress={() => router.push('/appearance')}
           />
+          <ListRow
+            icon={LayoutGridIcon}
+            label="Layout"
+            description="Home, posters and detail page"
+            onPress={() => router.push('/layout-settings')}
+          />
           <ListRow icon={PlayIcon} label="Player" onPress={() => router.push('/player-settings')} />
-          <ListRow icon={PanelBottomIcon} label="Navigation tabs" onPress={() => router.push('/navigation')} />
+          <ListRow icon={PanelBottomIcon} label="Navigation bar" onPress={() => router.push('/navigation')} />
           <ListRow
             icon={ArrowUpDownIcon}
             label="P2P streaming"

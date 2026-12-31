@@ -9,6 +9,7 @@ import { type ListWithItems, useListsStore } from '@/shared/state/use-lists-stor
 import { useColors } from '@/shared/theme/index';
 import { PromptDialog } from '@/shared/ui/dialogs';
 import { ArrowUpDownIcon, PlusIcon } from '@/shared/ui/icons';
+import { useNavBarInset, useNavBarScroll } from '@/shared/ui/nav-bar-state';
 import { Screen } from '@/shared/ui/screen';
 import { StackedPosters } from '@/shared/ui/stacked-posters';
 
@@ -38,6 +39,8 @@ export default function ListsRoute() {
 export function ListsScreen({ back = true, embedded = false }: { back?: boolean; embedded?: boolean }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const navScroll = useNavBarScroll();
+  const bottom = Math.max(insets.bottom, useNavBarInset());
   const { lists, load, create } = useListsStore();
   const [sort, setSort] = useState<ListSort>('created');
   const [creating, setCreating] = useState(false);
@@ -76,7 +79,8 @@ export function ListsScreen({ back = true, embedded = false }: { back?: boolean;
         </View>
 
         <ScrollView
-          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 96 + insets.bottom, gap: 12 }}
+          onScroll={navScroll}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 96 + bottom, gap: 12 }}
           showsVerticalScrollIndicator={false}
         >
           {sorted.map((list, index) => {
@@ -123,7 +127,7 @@ export function ListsScreen({ back = true, embedded = false }: { back?: boolean;
           style={{
             position: 'absolute',
             right: 16,
-            bottom: 20 + insets.bottom,
+            bottom: 20 + bottom,
             backgroundColor: colors.primary,
           }}
           className="flex-row items-center gap-2 rounded-full px-5 py-3.5 active:opacity-85"

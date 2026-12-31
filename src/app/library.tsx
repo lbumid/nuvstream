@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { haptic } from '@/shared/ui/haptics';
 import { CircleCheckIcon } from '@/shared/ui/icons';
 import { DownloadProgress } from '@/shared/ui/download-progress';
 import { Screen } from '@/shared/ui/screen';
@@ -106,7 +107,10 @@ export default function LibraryScreen() {
               {header ? <Text className="pt-2 font-t3-bold text-base text-foreground">{`Season ${header}`}</Text> : null}
               <Pressable
                 onPress={() => void (selected.length > 0 ? toggle(item.id) : tap(item))}
-                onLongPress={() => toggle(item.id)}
+                onLongPress={() => {
+                  haptic();
+                  toggle(item.id);
+                }}
                 accessibilityRole="button"
                 accessibilityState={{ selected: marked }}
                 className={`gap-2 rounded-2xl border p-3 ${marked ? 'border-primary bg-grouped-card' : 'border-border'}`}

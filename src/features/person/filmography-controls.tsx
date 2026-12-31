@@ -2,6 +2,9 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import type { CatalogPersonCredit } from '@/shared/services/metadata/catalog.types';
 import { type FilmDept, type FilmSort, filmography } from '@/shared/services/metadata/metadata.utils';
+import { useColors } from '@/shared/theme/index';
+import { ViewModeToggle, type ViewMode } from '@/shared/ui/filter-sort-bar';
+import { ArrowUpDownIcon } from '@/shared/ui/icons';
 import { SectionHeader } from '@/shared/ui/section-header';
 
 const DEPARTMENTS: [FilmDept, string][] = [
@@ -24,10 +27,15 @@ type Props = {
   sort: FilmSort;
   onDeptChange: (dept: FilmDept) => void;
   onSortChange: (sort: FilmSort) => void;
+  viewMode: ViewMode;
+  onViewModeChange: (mode: ViewMode) => void;
 };
 
-export function FilmographyControls({ credits, dept, sort, onDeptChange, onSortChange }: Props) {
+export function FilmographyControls({ credits, dept, sort, onDeptChange, onSortChange, viewMode, onViewModeChange }: Props) {
+  const colors = useColors();
   const tabs = DEPARTMENTS.map(([key, label]) => ({ key, label, count: filmography(credits, key, sort).length }));
+  const sortIndex = SORTS.findIndex(([key]) => key === sort);
+  const sortLabel = SORTS[sortIndex]![1];
 
   return (
     <View className="mt-6">
@@ -51,20 +59,18 @@ export function FilmographyControls({ credits, dept, sort, onDeptChange, onSortC
             );
           })}
       </ScrollView>
-      <View className="mt-3 flex-row items-center gap-2">
-        <Text className="font-t3-medium text-[11px] text-foreground-muted">Sort by:</Text>
-        <View className="flex-row rounded-xl bg-grouped-card p-0.5">
-          {SORTS.map(([key, label]) => (
-            <Pressable
-              key={key}
-              onPress={() => onSortChange(key)}
-              accessibilityState={{ selected: sort === key }}
-              className={`rounded-lg px-2.5 py-1 ${sort === key ? 'bg-card' : ''}`}
-            >
-              <Text className={`font-t3-bold text-[11px] ${sort === key ? 'text-primary-text' : 'text-foreground-muted'}`}>{label}</Text>
-            </Pressable>
-          ))}
-        </View>
+      <View className="mt-3 flex-row items-center justify-end gap-2">
+        <Pressable
+          onPress={() => onSortChange(SORTS[(sortIndex + 1) % SORTS.length]![0])}
+          accessibilityRole="button"
+          accessibilityLabel={`Sort titles, currently ${sortLabel}`}
+          hitSlop={8}
+          className="flex-row items-center gap-1.5 rounded-full border border-border bg-grouped-card px-2.5 py-1 active:opacity-75"
+        >
+          <ArrowUpDownIcon size={13} color={colors.foreground} />
+          <Text className="font-t3-medium text-xs text-foreground">{sortLabel}</Text>
+        </Pressable>
+        <ViewModeToggle value={viewMode} onChange={onViewModeChange} />
       </View>
     </View>
   );

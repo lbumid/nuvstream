@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChevronLeftIcon, Share2Icon, StarIcon, VolumeIcon, VolumeOffIcon } from '@/shared/ui/icons';
@@ -81,6 +81,15 @@ export function DetailsHeroSection(props: Props) {
           locations={[0, 0.35, 0.75, 1]}
           style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 200 }}
         />
+        {/* A tap anywhere on the backdrop mutes or unmutes the trailer. */}
+        {trailer ? (
+          <Pressable
+            onPress={trailer.toggleMute}
+            accessibilityRole="button"
+            accessibilityLabel={trailer.muted ? 'Unmute trailer' : 'Mute trailer'}
+            style={StyleSheet.absoluteFill}
+          />
+        ) : null}
         {showHeaderButtons ? (
           <View className="absolute left-4 right-4 flex-row items-center justify-between" style={{ top: insets.top + 8 }}>
             <NavButton label="Back" onPress={() => router.back()}>

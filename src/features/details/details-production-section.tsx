@@ -26,7 +26,10 @@ export function DetailsProductionSection({ companies }: { companies: CatalogProd
 
   return (
     <View className="mt-7">
-      <Text className="mb-3 px-4 font-t3-bold text-lg text-foreground">Production</Text>
+      <View className="mb-3 flex-row items-center px-4">
+        <View className="mr-2.5 h-5 w-1 rounded-full bg-primary" />
+        <Text className="font-t3-bold text-lg text-foreground">Production</Text>
+      </View>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}

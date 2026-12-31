@@ -34,6 +34,7 @@ import {
   SkipForwardIcon,
   XIcon,
 } from '@/shared/ui/icons';
+import { haptic } from '@/shared/ui/haptics';
 import { AudioPanel } from '@/features/player/audio-panel';
 import { ActionButton, type Choice, IconButton, SidePanel } from '@/features/player/parts';
 import { EpisodesPanel } from '@/features/player/episodes-panel';
@@ -254,6 +255,7 @@ function Player({
   // A player that has failed may report 0, so the last position seen is kept.
   const lastPosition = useRef(session?.positionSeconds ?? 0);
   if (started && !failure && time.currentTime > 0) lastPosition.current = time.currentTime;
+  const lastDuration = useRef(0);
   const currentPosition = useCallback(() => (player.currentTime > 0 ? player.currentTime : lastPosition.current), [player]);
 
   const swapPlayer = useCallback(() => {
@@ -561,7 +563,7 @@ function Player({
 
   const close = useCallback(() => {
     void persistPosition();
-    if (syncStateRef.current.media) {
+    if (syncStateRef.current.media && syncStateRef.current.duration > 0) {
       void scrobbler.stop(syncStateRef.current.media, syncStateRef.current.position, syncStateRef.current.duration);
     }
     router.back();
@@ -630,6 +632,7 @@ function Player({
   };
 
   const onHold = (active: boolean) => {
+    if (active) haptic();
     player.playbackRate = active ? preferences.holdSpeed : speed;
     setMessage(active ? { text: `${preferences.holdSpeed}x`, icon: GaugeIcon, held: true } : null);
   };
@@ -668,12 +671,12 @@ function Player({
 
   // Trakt/Simkl scrobbling (event-driven only: start, pause, stop, end) and remote resume.
   const syncMedia = extractMediaIds(session?.info);
-  const lastDuration = useRef(0);
-  if (duration > 0) lastDuration.current = duration;
+  // Until the current source has started, the player may still report the previous one's duration.
+  if (started && duration > 0) lastDuration.current = duration;
   syncStateRef.current = {
     media: syncMedia,
     position: currentPosition(),
-    duration: duration > 0 ? duration : lastDuration.current,
+    duration: started && duration > 0 ? duration : lastDuration.current,
   };
   const hasDuration = duration > 0;
 
@@ -816,6 +819,7 @@ function Player({
         episodeLine: episodeLine(item),
         description: item.description || session.info.description,
       };
+      lastDuration.current = 0;
       switchTo(createPlaybackSession(info.title, item.resumeKey, sources, index, getResumePosition(store, item.resumeKey), info));
       wasPlaying.current = false;
       setPanel(null);

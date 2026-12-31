@@ -6,6 +6,7 @@ import { usePersonCredits } from '@/shared/services/metadata/hooks';
 import { dedupeMedia, titleOf, yearOf } from '@/shared/services/metadata/metadata.utils';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { PosterCard } from '@/shared/ui/poster-card';
+import { menuTitle } from '@/shared/ui/title-menu';
 import { PosterRow } from '@/shared/ui/poster-row';
 
 /** Shows a director's or writer's other notable work directly on a title's details page. */
@@ -52,6 +53,7 @@ export function DetailsCreatorWorkSection({
           {works.map((item) => (
             <PosterCard
               key={`${item.media_type ?? 'movie'}-${item.id}`}
+              menu={menuTitle(item, item.media_type === 'tv' ? 'tv' : 'movie')}
               title={titleOf(item)}
               posterUrl={tmdbImageUrl(item.poster_path)}
               subtitle={yearOf(item)}

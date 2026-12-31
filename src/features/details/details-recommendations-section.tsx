@@ -6,6 +6,7 @@ import type { CatalogItem, MediaType } from '@/shared/services/metadata/catalog.
 import { dedupeMedia, titleOf, yearOf } from '@/shared/services/metadata/metadata.utils';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { PosterCard } from '@/shared/ui/poster-card';
+import { menuTitle } from '@/shared/ui/title-menu';
 import { PosterRow } from '@/shared/ui/poster-row';
 
 export function DetailsRecommendationsSection({ items, type }: { items: CatalogItem[]; type: MediaType }) {
@@ -15,6 +16,7 @@ export function DetailsRecommendationsSection({ items, type }: { items: CatalogI
         {dedupeMedia(items).map((item) => (
           <PosterCard
             key={item.id}
+            menu={menuTitle(item, item.media_type === 'tv' ? 'tv' : item.media_type === 'movie' ? 'movie' : type)}
             title={titleOf(item)}
             posterUrl={tmdbImageUrl(item.poster_path)}
             subtitle={yearOf(item)}

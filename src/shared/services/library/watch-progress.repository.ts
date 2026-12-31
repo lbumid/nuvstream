@@ -47,3 +47,35 @@ export function listProgressFor(db: PluginDrizzleDb, mediaKey: string): WatchPro
     .orderBy(desc(watchProgress.updatedAt))
     .all();
 }
+
+/**
+ * A movie or show marked as watched by hand is a finished entry under the title's own key.
+ * A show's entry stands until an episode is played again.
+ */
+export function isTitleWatched(db: PluginDrizzleDb, mediaKey: string): boolean {
+  const latest = listProgressFor(db, mediaKey)[0];
+  return !!latest && latest.resumeKey === mediaKey && isCompleted(latest);
+}
+
+export function setTitleWatched(
+  db: PluginDrizzleDb,
+  title: Pick<WatchProgress, 'mediaKey' | 'title' | 'posterUrl'>,
+  watched: boolean,
+  now = Date.now(),
+): void {
+  if (!watched) {
+    // Episodes keep their own positions.
+    db.delete(watchProgress).where(eq(watchProgress.resumeKey, title.mediaKey)).run();
+    return;
+  }
+  saveWatchProgress(db, {
+    ...title,
+    resumeKey: title.mediaKey,
+    episodeLine: null,
+    pluginId: null,
+    pageUrl: null,
+    position: 1,
+    duration: 1,
+    updatedAt: now,
+  });
+}

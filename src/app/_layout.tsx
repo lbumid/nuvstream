@@ -8,8 +8,10 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { queryClient } from '@/shared/query/client';
+import { startNetworkWatch } from '@/shared/state/use-network-store';
 import { AppUpdateHost } from '@/shared/ui/app-update';
 import { ErrorBoundary } from '@/shared/ui/error-boundary';
+import { TitleMenuHost } from '@/shared/ui/title-menu';
 import { getDownloadManager } from '@/shared/services/downloads/platform';
 import { installGlobalErrorHandlers } from '@/shared/services/errorReports/platform';
 import { getPluginManager } from '@/shared/services/plugins/platform';
@@ -22,6 +24,10 @@ installGlobalErrorHandlers();
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_700Bold });
   // Creating the manager continues downloads that were cut off when the app stopped.
+  useEffect(() => {
+    startNetworkWatch();
+  }, []);
+
   useEffect(() => {
     getDownloadManager().catch(() => undefined);
     // Does nothing unless automatic updates are turned on in Settings.
@@ -68,9 +74,12 @@ function Navigation() {
           {/* Screens draw their own header (components/Screen). */}
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="(tabs)" />
+            {/* Details dissolves in and out instead of sliding from the side. */}
+            <Stack.Screen name="details/[type]/[id]/index" options={{ animation: 'fade' }} />
             <Stack.Screen name="profiles" options={{ presentation: 'modal' }} />
             <Stack.Screen name="player/index" options={{ presentation: 'fullScreenModal' }} />
           </Stack>
+          <TitleMenuHost />
         </AppUpdateHost>
       </ErrorBoundary>
       </QueryClientProvider>

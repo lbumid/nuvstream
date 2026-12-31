@@ -12,13 +12,13 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { haptic } from '@/shared/ui/haptics';
 import { scheduledReminderIds, scheduleReleaseReminder, cancelReleaseReminder, reminderIdFor } from '@/shared/services/reminders/release-reminder';
 import { toast } from '@/shared/ui/toast';
 import {
   BellIcon,
-  BookmarkIcon,
+  EyeIcon,
   ImagesIcon,
-  ListPlusIcon,
   PlusIcon,
   VolumeIcon,
   VolumeOffIcon,
@@ -26,7 +26,6 @@ import {
 import { findDownload } from '@/shared/services/downloads/library';
 import { playDownload } from '@/shared/services/downloads/play-download';
 import { useDownloads } from '@/shared/services/downloads/use-downloads';
-import { FAVORITES_ID } from '@/shared/services/library/lists.repository';
 import { isCompleted } from '@/shared/services/library/watch-progress.repository';
 import type { CatalogCrewMember, CatalogDetails, CatalogEpisode, MediaType } from '@/shared/services/metadata/catalog.types';
 import { useCertification, useCollection, useOmdbRatings, useSeason, useTitleDetails } from '@/shared/services/metadata/hooks';
@@ -35,7 +34,10 @@ import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { resolvePlayLabel } from '@/shared/services/player/play-label';
 import type { SeriesContext } from '@/shared/services/player/series';
 import { useTrailerPlayback } from '@/shared/services/youtube/use-trailer-playback';
-import { hasTitle, useListsStore } from '@/shared/state/use-lists-store';
+import { useDataSaver } from '@/shared/state/data-saver';
+import { useLayoutStore } from '@/shared/state/use-layout-store';
+import { useListsStore } from '@/shared/state/use-lists-store';
+import { useWatched } from '@/shared/state/use-watched';
 import { useColors } from '@/shared/theme/index';
 import { BackButton } from '@/shared/ui/back-button';
 import { Button, Notice } from '@/shared/ui/controls';
@@ -178,6 +180,9 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
   const [activeTrailer, setActiveTrailer] = useState<TrailerItem | null>(null);
   const [autoPlayTrailer, setAutoPlayTrailer] = useState(false);
   const [muted, setMuted] = useState(true);
+  // On mobile data with data saver on, the backdrop stays a poster and no trailer loads.
+  const dataSaving = useDataSaver();
+  const trailerAutoplay = useLayoutStore((s) => s.trailerAutoplay) && !dataSaving;
   useEffect(() => {
     const timer = setTimeout(() => setAutoPlayTrailer(true), TRAILER_DELAY_MS);
     return () => clearTimeout(timer);
@@ -186,14 +191,14 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
   const focused = useIsFocused();
   const overlayOpen = activeTrailer !== null || picker.target !== null || addingToList || artworks !== null;
   const background = useTrailerPlayback(
-    focused && autoPlayTrailer && heroVisible && !overlayOpen ? (mainTrailer?.key ?? null) : null,
+    trailerAutoplay && focused && autoPlayTrailer && heroVisible && !overlayOpen ? (mainTrailer?.key ?? null) : null,
   );
   const popupPlayback = useTrailerPlayback(focused && activeTrailer ? activeTrailer.key : null);
 
-  const { lists, load, setMember } = useListsStore();
+  const load = useListsStore((s) => s.load);
   useEffect(() => void load(), [load]);
   const listItem = { titleId, mediaType: type, title, posterPath: details.poster_path };
-  const favorite = hasTitle(lists.find((l) => l.id === FAVORITES_ID), listItem);
+  const [watched, toggleWatched] = useWatched(listItem, focused);
 
   const tmdbRef = {
     kind: 'tmdb' as const,
@@ -380,7 +385,7 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
           ageRating={ageRating}
           ratings={ratings}
           showHeaderButtons={false}
-          trailer={mainTrailer ? { playback: background, muted, toggleMute: () => setMuted((v) => !v) } : undefined}
+          trailer={mainTrailer && trailerAutoplay ? { playback: background, muted, toggleMute: () => setMuted((v) => !v) } : undefined}
           onShare={() => void Share.share({ title, message: `Watch "${title}" on Nuvstream!` })}
         />
         <DetailsActionsSection
@@ -390,7 +395,10 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
           pinned={
             notReleased ? (
               <Pressable
-                onPress={() => void toggleReminder()}
+                onPress={() => {
+                  haptic();
+                  void toggleReminder();
+                }}
                 disabled={releaseDay === ''}
                 accessibilityRole="button"
                 accessibilityLabel={reminded ? 'Remove release reminder' : 'Remind me when it is out'}
@@ -406,15 +414,19 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
             ) : null
           }
           secondaryActions={[
-            { key: 'list', label: 'Add to list', icon: ListPlusIcon, onPress: () => setAddingToList(true) },
-            {
-              key: 'favorite',
-              label: favorite ? 'Remove from favorites' : 'Add to favorites',
-              icon: BookmarkIcon,
-              active: favorite,
-              onPress: () => void setMember(FAVORITES_ID, listItem, !favorite),
-              onLongPress: () => setAddingToList(true),
-            },
+            // Nothing to have watched before the release day.
+            ...(notReleased
+              ? []
+              : [
+                  {
+                    key: 'watched',
+                    label: watched ? 'Mark as unwatched' : 'Mark as watched',
+                    icon: EyeIcon,
+                    active: watched,
+                    onPress: toggleWatched,
+                  },
+                ]),
+            { key: 'list', label: 'Add to list', icon: PlusIcon, onPress: () => setAddingToList(true) },
           ]}
         />
         <DetailsSynopsisSection
@@ -445,7 +457,10 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
         {collection ? <DetailsCollectionSection collection={collection} currentTitleId={titleId} /> : null}
         {featuredCrew.length + cast.length > 0 ? (
           <View className="mt-7">
-            <Text className="mb-3 px-4 font-t3-bold text-lg text-foreground">Cast</Text>
+            <View className="mb-3 flex-row items-center px-4">
+              <View className="mr-2.5 h-5 w-1 rounded-full bg-primary" />
+              <Text className="font-t3-bold text-lg text-foreground">Cast</Text>
+            </View>
             <DetailsCastSection cast={cast} featuredCrew={featuredCrew} />
           </View>
         ) : null}
@@ -458,7 +473,10 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
         <DetailsInfoSection heading={type === 'tv' ? 'Show Details' : 'Movie Details'} rows={infoRows} />
         {recommendations.length > 0 ? (
           <View className="mt-7">
-            <Text className="mb-3 px-4 font-t3-bold text-lg text-foreground">More Like This</Text>
+            <View className="mb-3 flex-row items-center px-4">
+              <View className="mr-2.5 h-5 w-1 rounded-full bg-primary" />
+              <Text className="font-t3-bold text-lg text-foreground">More Like This</Text>
+            </View>
             <DetailsRecommendationsSection items={recommendations} type={type} />
           </View>
         ) : null}
@@ -504,7 +522,7 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
           </Animated.View>
 
           <View className="flex-row items-center gap-2">
-            {mainTrailer && heroVisible ? (
+            {mainTrailer && trailerAutoplay && heroVisible ? (
               <Pressable
                 onPress={() => setMuted((v) => !v)}
                 accessibilityRole="button"

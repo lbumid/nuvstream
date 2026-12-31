@@ -3,12 +3,14 @@ import { router, type Href } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 
 import { ChevronRightIcon } from '@/shared/ui/icons';
+import { useLayoutStore } from '@/shared/state/use-layout-store';
 import { routes } from '@/shared/navigation/routes';
 import type { CatalogItem, MediaType } from '@/shared/services/metadata/catalog.types';
 import { dedupeMedia, titleOf } from '@/shared/services/metadata/metadata.utils';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 
 import { PosterCard } from './poster-card';
+import { menuTitle } from './title-menu';
 import { useColors } from '@/shared/theme/index';
 
 type Props = {
@@ -22,6 +24,7 @@ type Props = {
 /** A titled horizontal row of posters; the title opens the full list. */
 export function ContentRow({ title, items, mediaType, seeAll }: Props) {
   const colors = useColors();
+  const { posterWidth, hideLabels } = useLayoutStore();
   return (
     <View className="my-2.5">
       <Pressable
@@ -30,12 +33,13 @@ export function ContentRow({ title, items, mediaType, seeAll }: Props) {
         accessibilityRole="button"
         className="mb-3 flex-row items-center justify-between px-4 active:opacity-70"
       >
+        <View className="mr-2.5 h-6 w-1 rounded-full bg-primary" />
         <Text className="flex-1 font-t3-bold text-xl text-foreground" numberOfLines={1}>
           {title}
         </Text>
         {seeAll ? (
-          <View className="h-[30px] w-[30px] items-center justify-center rounded-full bg-grouped-card">
-            <ChevronRightIcon size={18} color={colors.foreground} />
+          <View className="h-[30px] w-[30px] items-center justify-center rounded-full bg-update">
+            <ChevronRightIcon size={18} color={colors.primary} />
           </View>
         ) : null}
       </Pressable>
@@ -44,9 +48,9 @@ export function ContentRow({ title, items, mediaType, seeAll }: Props) {
         recycleItems={false}
         data={dedupeMedia(items)}
         keyExtractor={(item: CatalogItem) => `${item.media_type ?? mediaType}-${item.id}`}
-        estimatedItemSize={126}
+        estimatedItemSize={posterWidth + 12}
         showsHorizontalScrollIndicator={false}
-        style={{ height: 196 }}
+        style={{ height: Math.round(posterWidth * 1.5) + (hideLabels ? 0 : 25) }}
         contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
         renderItem={({ item }: { item: CatalogItem }) => {
           const type = item.media_type === 'movie' || item.media_type === 'tv' ? item.media_type : mediaType;
@@ -54,6 +58,7 @@ export function ContentRow({ title, items, mediaType, seeAll }: Props) {
             <PosterCard
               title={titleOf(item)}
               posterUrl={tmdbImageUrl(item.poster_path)}
+              menu={menuTitle(item, type)}
               onPress={() => router.push(routes.details(type, item.id))}
             />
           );

@@ -1,17 +1,13 @@
-import { LegendList } from '@legendapp/list/react-native';
-import { router } from 'expo-router';
 import { useState } from 'react';
-import { Text, useWindowDimensions, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BackButton } from '@/shared/ui/back-button';
-import { routes } from '@/shared/navigation/routes';
-import type { CatalogPersonCredit } from '@/shared/services/metadata/catalog.types';
 import { usePersonProfile } from '@/shared/services/metadata/hooks';
-import { type FilmDept, type FilmSort, filmography, titleOf, yearOf } from '@/shared/services/metadata/metadata.utils';
-import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
+import { type FilmDept, type FilmSort, filmography } from '@/shared/services/metadata/metadata.utils';
+import { CatalogList } from '@/shared/ui/catalog-list';
 import { Button, EmptyState } from '@/shared/ui/controls';
-import { PosterCard } from '@/shared/ui/poster-card';
+import type { ViewMode } from '@/shared/ui/filter-sort-bar';
 import { PersonSkeleton } from '@/shared/ui/skeleton/page-skeletons';
 
 import { FilmographyControls } from './filmography-controls';
@@ -20,11 +16,10 @@ import { PhotoGallery } from './photo-gallery';
 /** Everything behind "See all": a person's photos and full filmography. */
 export function PersonAllScreen({ personId }: { personId: number }) {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   const { person, credits, images, isLoading, isError, retry } = usePersonProfile(personId);
   const [dept, setDept] = useState<FilmDept>('all');
   const [sort, setSort] = useState<FilmSort>('popularity');
-  const posterWidth = Math.floor((width - 32 - 12) / 2);
+  const [viewMode, setViewMode] = useState<ViewMode>('grid');
 
   const back = <BackButton />;
 
@@ -42,6 +37,8 @@ export function PersonAllScreen({ personId }: { personId: number }) {
   }
   if (isLoading || !person) return <PersonSkeleton />;
 
+  const items = filmography(credits, dept, sort);
+
   return (
     <View className="flex-1 bg-screen" style={{ paddingTop: insets.top }}>
       <View className="flex-row items-center gap-3 px-4 py-2">
@@ -50,38 +47,28 @@ export function PersonAllScreen({ personId }: { personId: number }) {
           {person.name}
         </Text>
       </View>
-      <LegendList
-        data={filmography(credits, dept, sort)}
-        keyExtractor={(item: CatalogPersonCredit) => `${item.media_type}-${item.id}`}
-        numColumns={2}
-        recycleItems={false}
-        estimatedItemSize={posterWidth * 1.5 + 70}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
-        ListHeaderComponent={
+      <CatalogList
+        items={items}
+        mediaType="movie"
+        viewMode={viewMode}
+        bottomInset={insets.bottom}
+        header={
           <View className="mb-3">
             <PhotoGallery images={images} />
-            <FilmographyControls credits={credits} dept={dept} sort={sort} onDeptChange={setDept} onSortChange={setSort} />
-          </View>
-        }
-        ListEmptyComponent={
-          <Text className="py-10 text-center font-t3-regular text-sm text-foreground-muted">
-            No titles found in this category.
-          </Text>
-        }
-        renderItem={({ item, index }: { item: CatalogPersonCredit; index: number }) => (
-          <View className={`w-full pb-4 ${index % 2 ? 'items-end' : 'items-start'}`}>
-            <PosterCard
-              width={posterWidth}
-              title={titleOf(item)}
-              posterUrl={tmdbImageUrl(item.poster_path)}
-              badge={item.media_type === 'tv' ? 'TV' : 'Movie'}
-              detail={item.character || item.job}
-              subtitle={yearOf(item)}
-              rating={item.vote_average}
-              onPress={() => router.push(routes.details(item.media_type === 'tv' ? 'tv' : 'movie', item.id))}
+            <FilmographyControls
+              credits={credits}
+              dept={dept}
+              sort={sort}
+              onDeptChange={setDept}
+              onSortChange={setSort}
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
             />
+            {items.length === 0 ? (
+              <Text className="py-10 text-center font-t3-regular text-sm text-foreground-muted">No titles found in this category.</Text>
+            ) : null}
           </View>
-        )}
+        }
       />
     </View>
   );
