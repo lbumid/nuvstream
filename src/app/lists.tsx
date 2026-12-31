@@ -30,7 +30,12 @@ function subtitleFor(list: ListWithItems): string {
 }
 
 /** Lists overview screen displaying each saved list with fanned stacked poster thumbnails and a + New list FAB. */
-export default function ListsScreen() {
+export default function ListsRoute() {
+  return <ListsScreen />;
+}
+
+/** Also the Lists tab in the bottom bar, which has no back button. */
+export function ListsScreen({ back = true, embedded = false }: { back?: boolean; embedded?: boolean }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { lists, load, create } = useListsStore();
@@ -52,7 +57,7 @@ export default function ListsScreen() {
   };
 
   return (
-    <Screen title="Lists">
+    <Screen title="Lists" back={back} embedded={embedded}>
       <View className="flex-1">
         <View className="flex-row items-center justify-between px-4 pb-2 pt-3">
           <Text className="font-t3-regular text-xs text-foreground-muted">

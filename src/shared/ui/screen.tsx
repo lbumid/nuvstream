@@ -1,15 +1,8 @@
-// The Android header and body card of the T3 Code mobile app (MIT; see src/shared/theme/T3CODE-LICENSE).
-import { RNHostView, Text as NativeText, TopAppBar } from '@expo/ui/jetpack-compose';
-import { fillMaxWidth, height } from '@expo/ui/jetpack-compose/modifiers';
-import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useColors, useTypography } from '@/shared/theme/index';
-
-import { ArrowLeftIcon } from './icons';
-import { NativeHost } from './native-host';
+import { BackButton } from './back-button';
 
 const BAR_HEIGHT = 56;
 
@@ -17,55 +10,27 @@ type Props = {
   title: string;
   /** Off for the tab screens, which have nothing to go back to. */
   back?: boolean;
+  /** Controls at the right of the header, such as a page's main switch. */
+  headerRight?: ReactNode;
+  embedded?: boolean;
   children: ReactNode;
 };
 
-export function Screen({ title, back = true, children }: Props) {
-  const colors = useColors();
-  const { scale } = useTypography();
+/** A page with a transparent header: the same round back button as the details page, and the title beside it. */
+export function Screen({ title, back = true, headerRight, embedded = false, children }: Props) {
   const insets = useSafeAreaInsets();
+  // Inside another page's content, such as a tab: no header of its own.
+  if (embedded) return <View className="flex-1 overflow-hidden">{children}</View>;
   return (
-    <View className="flex-1 bg-header">
-      <View style={{ paddingTop: Math.max(insets.top, 12), paddingBottom: 7 }}>
-        <NativeHost style={{ width: '100%', height: BAR_HEIGHT }}>
-          <TopAppBar
-            windowInsets={{}}
-            modifiers={[fillMaxWidth(), height(BAR_HEIGHT)]}
-            colors={{
-              containerColor: colors.header,
-              titleContentColor: colors.headerForeground,
-              navigationIconContentColor: colors.headerForeground,
-            }}
-          >
-            <TopAppBar.Title>
-              <NativeText
-                color={colors.headerForeground}
-                maxLines={1}
-                overflow="ellipsis"
-                style={{ fontSize: Math.round(21 * scale), lineHeight: Math.round(28 * scale) }}
-              >
-                {title}
-              </NativeText>
-            </TopAppBar.Title>
-            {back ? (
-              <TopAppBar.NavigationIcon>
-                <RNHostView matchContents>
-                  <Pressable
-                    onPress={() => router.back()}
-                    accessibilityRole="button"
-                    accessibilityLabel="Navigate up"
-                    android_ripple={{ color: colors.subtleStrong, borderless: true, radius: 22 }}
-                    style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
-                  >
-                    <ArrowLeftIcon size={24} color={colors.headerForeground} />
-                  </Pressable>
-                </RNHostView>
-              </TopAppBar.NavigationIcon>
-            ) : null}
-          </TopAppBar>
-        </NativeHost>
+    <View className="flex-1 bg-screen">
+      <View className="flex-row items-center gap-3 px-4" style={{ paddingTop: insets.top, height: insets.top + BAR_HEIGHT }}>
+        {back ? <BackButton /> : null}
+        <Text numberOfLines={1} className="flex-1 font-t3-bold text-xl text-foreground">
+          {title}
+        </Text>
+        {headerRight}
       </View>
-      <View className="flex-1 overflow-hidden rounded-t-[28px] bg-screen">{children}</View>
+      <View className="flex-1 overflow-hidden">{children}</View>
     </View>
   );
 }

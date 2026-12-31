@@ -1,6 +1,7 @@
 import { LegendList } from '@legendapp/list/react-native';
 import { Image } from 'expo-image';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 import { CheckIcon, FilmIcon, PlayIcon } from '@/shared/ui/icons';
 import { findDownload } from '@/shared/services/downloads/library';
@@ -8,6 +9,7 @@ import { playDownload } from '@/shared/services/downloads/play-download';
 import { useDownloads } from '@/shared/services/downloads/use-downloads';
 import { isCompleted, percentWatched, type WatchProgress } from '@/shared/services/library/watch-progress.repository';
 import { Button } from '@/shared/ui/controls';
+import { OptionPickerDialog } from '@/shared/ui/dialogs';
 import { SectionHeader } from '@/shared/ui/section-header';
 import { EpisodeRowSkeleton } from '@/shared/ui/skeleton/page-skeletons';
 import { useColors } from '@/shared/theme/index';
@@ -56,30 +58,17 @@ export function DetailsEpisodesSection(props: Props) {
   const { seasons = [], selectedSeason, onSelectSeason, episodes, loading, progress, onOpen, download } = props;
   const colors = useColors();
   const downloads = useDownloads();
+  const [pickingSeason, setPickingSeason] = useState(false);
+  const selectedName = seasons.find((season) => season.number === selectedSeason)?.name ?? seasons[0]?.name ?? 'Season';
 
   return (
     <View className="mt-7">
       <View className="px-4">
-        <SectionHeader title="Episodes" className="mb-3" />
-        {seasons.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            {seasons.map((season) => {
-              const selected = season.number === selectedSeason;
-              return (
-                <Pressable
-                  key={season.number}
-                  onPress={() => onSelectSeason?.(season.number)}
-                  accessibilityState={{ selected }}
-                  className={`rounded-xl border px-4 py-2 ${selected ? 'border-primary bg-primary' : 'border-border bg-grouped-card'}`}
-                >
-                  <Text className={`font-t3-bold text-xs ${selected ? 'text-primary-foreground' : 'text-foreground-muted'}`}>
-                    {season.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        ) : null}
+        <SectionHeader
+          title="Episodes"
+          className="mb-3"
+          action={seasons.length > 0 ? { label: `${selectedName} ▾`, onPress: () => setPickingSeason(true) } : undefined}
+        />
         {episodes.length > 0 ? (
           <View className="mt-3">
             {download.progress ? (
@@ -94,6 +83,15 @@ export function DetailsEpisodesSection(props: Props) {
           </View>
         ) : null}
       </View>
+
+      <OptionPickerDialog
+        visible={pickingSeason}
+        title="Season"
+        selected={String(selectedSeason)}
+        options={seasons.map((season) => ({ value: String(season.number), label: season.name }))}
+        onSelect={(value) => onSelectSeason?.(Number(value))}
+        onClose={() => setPickingSeason(false)}
+      />
 
       {/* A fixed-height box, so a long season does not push the rest of the page away. */}
       <View style={{ height: 420 }} className="mt-3 border-y border-border">

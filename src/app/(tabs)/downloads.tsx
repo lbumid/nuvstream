@@ -94,7 +94,7 @@ export default function DownloadsTab() {
 }
 
 /** Also opened from Settings while its tab is hidden. */
-export function DownloadsScreen({ back = true }: { back?: boolean }) {
+export function DownloadsScreen({ back = true, embedded = false }: { back?: boolean; embedded?: boolean }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const records = useDownloads();
@@ -132,7 +132,7 @@ export function DownloadsScreen({ back = true }: { back?: boolean }) {
   };
 
   return (
-    <Screen title="Downloads" back={back}>
+    <Screen title="Downloads" back={back} embedded={embedded}>
     <FlatList
       className="flex-1"
       data={groups}

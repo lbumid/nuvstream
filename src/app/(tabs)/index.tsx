@@ -4,10 +4,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ProfileHeaderButton } from '@/shared/ui/profile-button';
 
-import { ContinueWatchingSection } from './_components/continue-watching-section';
-import { HomeHeroSection } from './_components/home-hero-section';
-import { HomeRowSection } from './_components/home-row-section';
-import { SavedListsSection } from './_components/saved-lists-section';
+import { ContinueWatchingSection } from '@/features/home/continue-watching-section';
+import { HomeHeroSection } from '@/features/home/home-hero-section';
+import { HomeRowSection } from '@/features/home/home-row-section';
+import { SavedListsSection } from '@/features/home/saved-lists-section';
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
