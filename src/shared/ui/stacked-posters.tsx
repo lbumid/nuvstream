@@ -9,9 +9,12 @@ const FALLBACK_COLORS = ['#4f2d4b', '#1f4e56', '#6b3e26', '#2b3a67', '#3f4b18'];
 export function StackedPosters({
   posters,
   seed = 0,
+  scale = 1,
 }: {
   posters: (string | null | undefined)[];
   seed?: number;
+  /** Multiplies every size, for a bigger deck. */
+  scale?: number;
 }) {
   // Draw back-to-front so the first item in the list sits on top.
   const slots = [
@@ -21,7 +24,7 @@ export function StackedPosters({
   ];
 
   return (
-    <View style={{ width: 80, height: 88 }}>
+    <View style={{ width: 80 * scale, height: 88 * scale }}>
       {slots.map((slot) => {
         const uri = tmdbImageUrl(posters[slot.idx], 'w185');
         const bg = FALLBACK_COLORS[Math.abs(seed + slot.idx) % FALLBACK_COLORS.length]!;
@@ -30,11 +33,11 @@ export function StackedPosters({
             key={slot.idx}
             style={{
               position: 'absolute',
-              left: slot.left,
-              top: slot.top,
-              width: slot.width,
-              height: slot.height,
-              borderRadius: 10,
+              left: slot.left * scale,
+              top: slot.top * scale,
+              width: slot.width * scale,
+              height: slot.height * scale,
+              borderRadius: 10 * scale,
               overflow: 'hidden',
               backgroundColor: bg,
               borderWidth: 1,

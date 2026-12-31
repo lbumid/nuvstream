@@ -8,6 +8,7 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { queryClient } from '@/shared/query/client';
+import { startNetworkWatch } from '@/shared/state/use-network-store';
 import { AppUpdateHost } from '@/shared/ui/app-update';
 import { ErrorBoundary } from '@/shared/ui/error-boundary';
 import { TitleMenuHost } from '@/shared/ui/title-menu';
@@ -23,6 +24,10 @@ installGlobalErrorHandlers();
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_700Bold });
   // Creating the manager continues downloads that were cut off when the app stopped.
+  useEffect(() => {
+    startNetworkWatch();
+  }, []);
+
   useEffect(() => {
     getDownloadManager().catch(() => undefined);
     // Does nothing unless automatic updates are turned on in Settings.

@@ -6,17 +6,21 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/shared/theme/index';
 
 import { ChevronRightIcon, type Icon } from './icons';
+import { useNavBarInset, useNavBarScroll } from './nav-bar-state';
 import { ThemedSwitch } from './themed-switch';
 
 /** The scrolling body of a settings page. */
 export function SettingsPage({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
+  const navInset = useNavBarInset();
+  const onScroll = useNavBarScroll();
   return (
     <ScrollView
+      onScroll={onScroll}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
       contentContainerClassName="gap-6 px-5 pt-4"
-      contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
+      contentContainerStyle={{ paddingBottom: (navInset || Math.max(insets.bottom, 18)) + 18 }}
     >
       {children}
     </ScrollView>

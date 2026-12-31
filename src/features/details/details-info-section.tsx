@@ -7,7 +7,10 @@ export function DetailsInfoSection({ heading, rows }: { heading: string; rows: D
   if (rows.length === 0) return null;
   return (
     <View className="mt-7 px-4">
-      <Text className="mb-2 font-t3-bold text-lg text-foreground">{heading}</Text>
+      <View className="mb-2 flex-row items-center">
+        <View className="mr-2.5 h-5 w-1 rounded-full bg-primary" />
+        <Text className="font-t3-bold text-lg text-foreground">{heading}</Text>
+      </View>
       <View className="rounded-2xl border border-border bg-card px-4">
         {rows.map((row, index) => (
           <View

@@ -1,3 +1,4 @@
+import { isDataSaving } from '@/shared/state/data-saver';
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import { getTmdbApiKey } from '@/shared/services/sources/plugin-settings';
 
@@ -22,8 +23,21 @@ const CERTIFICATION_REGION = 'US';
 
 type ImageSize = 'w92' | 'w154' | 'w185' | 'w300' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original';
 
+/** Smaller sizes for data saver, one step down from each. */
+const SAVER_SIZE: Partial<Record<ImageSize, ImageSize>> = {
+  original: 'w780',
+  w1280: 'w780',
+  w780: 'w500',
+  w500: 'w342',
+  w342: 'w185',
+  w300: 'w185',
+  w154: 'w92',
+};
+
 export function tmdbImageUrl(path: string | null | undefined, size: ImageSize = 'w342'): string | null {
-  return path ? `https://image.tmdb.org/t/p/${size}${path}` : null;
+  if (!path) return null;
+  const chosen = isDataSaving() ? (SAVER_SIZE[size] ?? size) : size;
+  return `https://image.tmdb.org/t/p/${chosen}${path}`;
 }
 
 /** Failures throw, so React Query can tell an outage or a bad key from "no results". */
@@ -101,6 +115,17 @@ export const tmdb = {
   getCollection: (id: number) => request<CatalogCollection>(`/collection/${id}`),
 
   getCompany: (id: number) => request<CatalogCompanyDetails>(`/company/${id}`),
+
+  /** Popular titles matching a discover filter, such as a genre. */
+  async discover(type: MediaType, filter: Record<string, string>, page = 1): Promise<CatalogItem[]> {
+    const data = await request<{ results?: CatalogItem[] }>(`/discover/${type}`, {
+      ...filter,
+      include_adult: 'false',
+      sort_by: 'popularity.desc',
+      page: String(page),
+    });
+    return (data.results ?? []).map((item) => ({ ...item, media_type: item.media_type ?? type }));
+  },
 
   async getCompanyTitles(id: number, type: MediaType, page = 1): Promise<CatalogItem[]> {
     const data = await request<{ results?: CatalogItem[] }>(`/discover/${type}`, {

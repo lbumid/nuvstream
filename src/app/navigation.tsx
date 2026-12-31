@@ -1,11 +1,13 @@
 // The navigation tabs page of the T3 Code mobile app (MIT; see src/shared/theme/T3CODE-LICENSE).
 import { Pressable, Text, View } from 'react-native';
 
-import { ArrowDownIcon, ArrowUpIcon, EyeIcon, EyeOffIcon, type Icon } from '@/shared/ui/icons';
+import { ArrowDownIcon, ArrowUpIcon, CheckIcon, EyeIcon, EyeOffIcon } from '@/shared/ui/icons';
 import { ListSection, SettingsPage } from '@/shared/ui/list';
+import { NavBarPreview } from '@/shared/ui/nav-bar-preview';
 import { Screen } from '@/shared/ui/screen';
 import { Button } from '@/shared/ui/controls';
-import { DEFAULT_HIDDEN_TABS, HIDEABLE_TABS, type TabName, TABS, useAppTheme, useColors } from '@/shared/theme/index';
+import { IconAction } from '@/shared/ui/icon-action';
+import { DEFAULT_HIDDEN_TABS, HIDEABLE_TABS, NAV_STYLES, type TabName, TABS, useAppTheme, useColors } from '@/shared/theme/index';
 
 const LABELS: Record<TabName, string> = {
   index: 'Home',
@@ -14,23 +16,9 @@ const LABELS: Record<TabName, string> = {
   extensions: 'Extensions',
 };
 
-function Action(props: { icon: Icon; label: string; disabled?: boolean; onPress: () => void }) {
-  const colors = useColors();
-  return (
-    <Pressable
-      onPress={props.onPress}
-      disabled={props.disabled}
-      accessibilityRole="button"
-      accessibilityLabel={props.label}
-      className={`size-11 items-center justify-center rounded-full active:bg-subtle-strong ${props.disabled ? 'opacity-35' : ''}`}
-    >
-      <props.icon size={20} color={colors.foreground} />
-    </Pressable>
-  );
-}
-
 export default function NavigationScreen() {
-  const { tabOrder, hiddenTabs, setTabs } = useAppTheme();
+  const { tabOrder, hiddenTabs, navStyle, setTabs } = useAppTheme();
+  const colors = useColors();
 
   const move = (from: number, to: number) => {
     const next = [...tabOrder];
@@ -39,8 +27,28 @@ export default function NavigationScreen() {
   };
 
   return (
-    <Screen title="Navigation tabs">
+    <Screen title="Navigation bar">
       <SettingsPage>
+        <ListSection title="Style">
+          <NavBarPreview />
+          {NAV_STYLES.map(([id, label, description]) => (
+            <Pressable
+              key={id}
+              onPress={() => setTabs({ navStyle: id })}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: navStyle === id }}
+              android_ripple={{ color: colors.subtleStrong }}
+              className="min-h-18 flex-row items-center gap-3 px-4 py-3"
+            >
+              <View className="flex-1 gap-1">
+                <Text className="font-t3-regular text-base text-foreground">{label}</Text>
+                <Text className="font-t3-regular text-sm text-foreground-muted">{description}</Text>
+              </View>
+              <View className="size-5">{navStyle === id ? <CheckIcon size={20} color={colors.primary} /> : null}</View>
+            </Pressable>
+          ))}
+        </ListSection>
+
         <ListSection title="Tab order" footer="Hidden tabs appear at the top of Settings. Settings always stays last.">
           {tabOrder.map((tab, index) => {
             const hidden = hiddenTabs.includes(tab);
@@ -51,7 +59,7 @@ export default function NavigationScreen() {
                   {hidden ? <Text className="font-t3-regular text-xs text-foreground-muted">Hidden</Text> : null}
                 </View>
                 {HIDEABLE_TABS.includes(tab) ? (
-                  <Action
+                  <IconAction
                     icon={hidden ? EyeOffIcon : EyeIcon}
                     label={`${hidden ? 'Show' : 'Hide'} ${LABELS[tab]}`}
                     onPress={() =>
@@ -59,8 +67,8 @@ export default function NavigationScreen() {
                     }
                   />
                 ) : null}
-                <Action icon={ArrowUpIcon} label={`Move ${LABELS[tab]} up`} disabled={index === 0} onPress={() => move(index, index - 1)} />
-                <Action
+                <IconAction icon={ArrowUpIcon} label={`Move ${LABELS[tab]} up`} disabled={index === 0} onPress={() => move(index, index - 1)} />
+                <IconAction
                   icon={ArrowDownIcon}
                   label={`Move ${LABELS[tab]} down`}
                   disabled={index === tabOrder.length - 1}

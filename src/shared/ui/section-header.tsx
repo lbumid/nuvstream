@@ -10,6 +10,7 @@ type Props = {
 export function SectionHeader({ title, action, className = 'mb-3.5' }: Props) {
   return (
     <View className={`flex-row items-center justify-between ${className}`}>
+      <View className="mr-2.5 h-5 w-1 rounded-full bg-primary" />
       <Text className="flex-1 font-t3-bold text-lg text-foreground" numberOfLines={1}>
         {title}
       </Text>

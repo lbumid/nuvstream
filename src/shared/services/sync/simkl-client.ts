@@ -308,13 +308,32 @@ type SimklPlaybackRow = {
   movie?: { title?: string; ids?: { tmdb?: number | string; imdb?: string } };
   show?: { title?: string; ids?: { tmdb?: number | string; imdb?: string } };
   anime?: { title?: string; ids?: { tmdb?: number | string; imdb?: string } };
-  episode?: { season?: number; number?: number };
+  episode?: { season?: number; number?: number; tvdb_season?: number; tvdb_number?: number };
 };
 
 function asNumber(value: number | string | undefined): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
   return null;
+}
+
+/** Anime rows are numbered as on AniDB; our resume keys follow the TVDB-style numbering. */
+function episodeNumbering(row: SimklPlaybackRow): { season: number | null; episode: number | null } {
+  const { season, number, tvdb_season: tvdbSeason, tvdb_number: tvdbNumber } = row.episode ?? {};
+  if (
+    row.anime &&
+    !row.show &&
+    Number.isInteger(tvdbSeason) &&
+    Number.isInteger(tvdbNumber) &&
+    tvdbSeason! >= 0 &&
+    tvdbNumber! > 0
+  ) {
+    return { season: tvdbSeason!, episode: tvdbNumber! };
+  }
+  return {
+    season: typeof season === 'number' ? season : null,
+    episode: typeof number === 'number' ? number : null,
+  };
 }
 
 export async function fetchSimklPlayback(
@@ -360,8 +379,7 @@ export async function fetchSimklPlayback(
         pausedAt: row.paused_at ?? null,
         tmdbId: asNumber(parent.ids?.tmdb),
         imdbId: typeof parent.ids?.imdb === 'string' ? parent.ids.imdb : null,
-        season: typeof row.episode.season === 'number' ? row.episode.season : null,
-        episode: typeof row.episode.number === 'number' ? row.episode.number : null,
+        ...episodeNumbering(row),
         title: parent.title ?? null,
       });
     }

@@ -22,25 +22,28 @@ export function HeroSkeleton({ height }: { height: number }) {
   );
 }
 
-/** Matches DetailsScreen: backdrop, title and meta overlapping its bottom edge, the action row, then synopsis. */
+/** Matches DetailsScreen block for block: backdrop, title and meta overlapping its bottom edge, the action row, then synopsis. */
 export function DetailsSkeleton({ backdropHeight }: { backdropHeight: number }) {
   return (
     <View className="flex-1 bg-screen">
       <Skeleton width="100%" height={backdropHeight} className="rounded-none" />
-      <View className="-mt-8 gap-3 px-4">
-        <View className="items-center gap-3">
+      {/* Same margins as the page: title and meta in the overlap, then the action row and synopsis, each on its own. */}
+      <View className="-mt-8 px-4">
+        <View className="mb-2 items-center">
           <Skeleton width="60%" height={34} className="rounded-lg" />
+        </View>
+        <View className="mt-3 items-center">
           <Skeleton width="40%" height={14} />
         </View>
-        <View className="mt-4 h-[52px] w-full flex-row items-center self-center">
-          <Skeleton width="auto" height={52} className="flex-1 rounded-full" />
-          <Skeleton width={52} height={52} className="ml-3 rounded-full" />
-        </View>
-        <View className="mt-3 gap-2">
-          <Skeleton width="100%" height={14} />
-          <Skeleton width="95%" height={14} />
-          <Skeleton width="60%" height={14} />
-        </View>
+      </View>
+      <View className="mt-4 w-full max-w-[420px] flex-row items-center self-center px-4" style={{ height: 52 }}>
+        <Skeleton width="auto" height={52} className="flex-1 rounded-full" />
+        <Skeleton width={52} height={52} className="ml-3 rounded-full" />
+      </View>
+      <View className="mt-3 gap-1.5 px-4">
+        <Skeleton width="100%" height={14} />
+        <Skeleton width="95%" height={14} />
+        <Skeleton width="60%" height={14} />
       </View>
       <View className="mt-7">
         <PosterRowSkeleton />

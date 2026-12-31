@@ -33,6 +33,16 @@ export type TabName = (typeof TABS)[number];
 export const HIDEABLE_TABS: TabName[] = ['lists'];
 export const DEFAULT_HIDDEN_TABS: TabName[] = ['extensions'];
 
+/** Native is the system's own bar; the others are Nuvio's. */
+export const NAV_STYLES = [
+  ['native', 'Native', 'The system navigation bar'],
+  ['adaptive', 'Adaptive', 'Floating, labels hide as you scroll down'],
+  ['expanded', 'Expanded', 'Floating, always with labels'],
+  ['compact', 'Compact', 'Floating, icons only'],
+  ['classic', 'Classic', 'Flat, icons only'],
+] as const;
+export type NavStyle = (typeof NAV_STYLES)[number][0];
+
 /** Rating stars are gold in every theme. */
 export const STAR = '#eab308';
 
@@ -227,6 +237,7 @@ type Preferences = {
   font: FontId;
   tabOrder: TabName[];
   hiddenTabs: TabName[];
+  navStyle: NavStyle;
 };
 
 const KEY = 'appearance';
@@ -237,6 +248,7 @@ const DEFAULTS: Preferences = {
   font: 'dm-sans',
   tabOrder: [...TABS],
   hiddenTabs: [...DEFAULT_HIDDEN_TABS],
+  navStyle: 'native',
 };
 
 function applyAppearance(appearance: ThemeAppearance) {
@@ -278,6 +290,7 @@ function loadPreferences(): Preferences {
     font: stored.font === 'system' ? 'system' : 'dm-sans',
     tabOrder: [...new Set([...(order as TabName[]), ...TABS])],
     hiddenTabs: tabs(stored.hiddenTabs).filter((t) => HIDEABLE_TABS.includes(t)),
+    navStyle: NAV_STYLES.find(([id]) => id === stored.navStyle)?.[0] ?? DEFAULTS.navStyle,
   };
 
   applyAppearance(THEME_PALETTES[preferences.theme].appearance);
@@ -310,7 +323,7 @@ type ThemeState = Preferences & {
   setAccent: (hex: string) => void;
   setTextSize: (size: number) => void;
   setFont: (font: FontId) => void;
-  setTabs: (changes: Partial<Pick<Preferences, 'tabOrder' | 'hiddenTabs'>>) => void;
+  setTabs: (changes: Partial<Pick<Preferences, 'tabOrder' | 'hiddenTabs' | 'navStyle'>>) => void;
 };
 
 const ThemeContext = createContext<ThemeState | null>(null);

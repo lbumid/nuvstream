@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { routes } from '@/shared/navigation/routes';
 import { FAVORITES_ID } from '@/shared/services/library/lists.repository';
 import type { CatalogItem, MediaType } from '@/shared/services/metadata/catalog.types';
-import { type SectionId, useInfiniteSection } from '@/shared/services/metadata/hooks';
+import { BROWSE_GENRES } from '@/shared/services/metadata/genres';
+import { type SectionId, useInfiniteGenre, useInfiniteSection } from '@/shared/services/metadata/hooks';
 import {
   activeFilterCount,
   availableFilterOptions,
@@ -22,16 +23,17 @@ import { useListsStore } from '@/shared/state/use-lists-store';
 import { useColors } from '@/shared/theme/index';
 import { CatalogList, usePosterGrid } from '@/shared/ui/catalog-list';
 import { Button, Notice } from '@/shared/ui/controls';
-import { FilterSheet, FilterSortBar, type ViewMode } from '@/shared/ui/filter-sort-bar';
+import { FilterSheet, FilterSortBar, type ViewMode, ViewModeToggle } from '@/shared/ui/filter-sort-bar';
 import { ArrowUpDownIcon } from '@/shared/ui/icons';
 import { Screen } from '@/shared/ui/screen';
 import { PosterGridSkeleton } from '@/shared/ui/skeleton/poster-skeletons';
 import { SwipeableListItem } from '@/shared/ui/swipeable-list-item';
 
-/** "See all" of a Home row (`movie` or `tv`), or a saved list (`list`). */
+/** "See all" of a Home row (`movie` or `tv`), a genre from Search (`genre`), or a saved list (`list`). */
 export default function CatalogRoute() {
   const { type, id, title } = useLocalSearchParams<{ type: string; id: string; title?: string }>();
   if (type === 'list') return <SavedList listId={id} title={title ?? 'List'} />;
+  if (type === 'genre') return <Genre id={id} />;
   const section: SectionId = id === 'trending' || id === 'topRated' ? id : 'popular';
   return <Section section={section} mediaType={type === 'tv' ? 'tv' : 'movie'} title={title ?? 'Browse'} />;
 }
@@ -41,7 +43,30 @@ function Section({ section, mediaType, title }: { section: SectionId; mediaType:
   const { itemWidth } = usePosterGrid();
   const items = dedupeMedia(query.data?.pages.flat() ?? []);
   return (
-    <Page title={title} subtitle="TMDB Catalog" items={items} mediaType={mediaType}
+    <Page title={title} items={items} mediaType={mediaType}
+      loading={query.isLoading} loadingMore={query.isFetchingNextPage}
+      onEndReached={() => query.hasNextPage && !query.isFetchingNextPage && void query.fetchNextPage()}
+      skeleton={<PosterGridSkeleton itemWidth={itemWidth} count={12} />}
+      error={
+        query.isError && items.length === 0 ? (
+          <View className="gap-3 p-4">
+            <Notice text={query.error.message} />
+            <Button label="Try again" variant="secondary" onPress={() => void query.refetch()} />
+          </View>
+        ) : null
+      }
+    />
+  );
+}
+
+function Genre({ id }: { id: string }) {
+  const genre = BROWSE_GENRES.find((g) => g.id === id) ?? BROWSE_GENRES[0];
+  const query = useInfiniteGenre(genre);
+  const { itemWidth } = usePosterGrid();
+  const items = dedupeMedia(query.data?.pages.flat() ?? []);
+  return (
+    <Page title={genre.label} items={items} mediaType="movie"
+      showMediaTypeFilter={!!genre.tv}
       loading={query.isLoading} loadingMore={query.isFetchingNextPage}
       onEndReached={() => query.hasNextPage && !query.isFetchingNextPage && void query.fetchNextPage()}
       skeleton={<PosterGridSkeleton itemWidth={itemWidth} count={12} />}
@@ -190,7 +215,6 @@ function SavedList({ listId, title }: { listId: string; title: string }) {
 
 type PageProps = {
   title: string;
-  subtitle: string;
   items: CatalogItem[];
   mediaType: MediaType;
   showMediaTypeFilter?: boolean;
@@ -203,7 +227,6 @@ type PageProps = {
 
 function Page({
   title,
-  subtitle,
   items,
   mediaType,
   showMediaTypeFilter = false,
@@ -230,16 +253,15 @@ function Page({
 
   return (
     <Screen title={title}>
-      <Text className="px-4 pb-1 pt-4 font-t3-regular text-xs text-foreground-muted">{subtitle}</Text>
       <FilterSortBar
+        toggle
+        trailing={<ViewModeToggle value={viewMode} onChange={setViewMode} />}
         sortBy={sortBy}
         sortOrder={sortOrder}
         onSortChange={(field, order) => {
           setSortBy(field);
           setSortOrder(order);
         }}
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
         totalCount={shown.length}
         filterCount={filterCount}
         onOpenFilters={() => setFiltersOpen(true)}

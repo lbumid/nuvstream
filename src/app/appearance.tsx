@@ -204,7 +204,7 @@ export default function AppearanceScreen() {
           <ListRow
             icon={LayersIcon}
             label="Navigation bar"
-            description="Order and visible tabs"
+            description="Style, order and visible tabs"
             onPress={() => router.push('/navigation')}
           />
         </ListSection>

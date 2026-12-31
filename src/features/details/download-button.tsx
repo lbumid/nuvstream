@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text } from 'react-native';
 
+import { haptic } from '@/shared/ui/haptics';
 import { routes } from '@/shared/navigation/routes';
 import { percent } from '@/shared/services/downloads/library';
 import { getDownloadManager } from '@/shared/services/downloads/platform';
@@ -112,8 +113,18 @@ export function DownloadButton({ record, onPlay, onPick, wide }: Props) {
   return (
     <>
       <Pressable
-        onPress={press}
-        onLongPress={record ? () => setMenuOpen(true) : undefined}
+        onPress={() => {
+          haptic();
+          press();
+        }}
+        onLongPress={
+          record
+            ? () => {
+                haptic();
+                setMenuOpen(true);
+              }
+            : undefined
+        }
         accessibilityRole="button"
         accessibilityLabel={label}
         className={`items-center justify-center active:opacity-60 ${wide ? 'flex-row gap-2 rounded-full border border-border bg-secondary py-2.5' : 'min-w-12 py-1'}`}

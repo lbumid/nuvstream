@@ -4,7 +4,6 @@ import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { BackButton } from '@/shared/ui/back-button';
 import { CalendarDaysIcon, ChevronDownIcon, ChevronUpIcon, FilmIcon, type Icon, MapPinIcon, StarIcon } from '@/shared/ui/icons';
 import type { CatalogPerson, CatalogPersonExternalIds } from '@/shared/services/metadata/catalog.types';
 import { ageOn, initials } from '@/shared/services/metadata/metadata.utils';
@@ -57,9 +56,7 @@ export function PersonHero({ person, externalIds, creditsCount }: Props) {
       colors={[`${colors.primary}1f`, `${colors.screen}00`]}
       style={{ marginHorizontal: -16, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 }}
     >
-      <BackButton />
-
-      <View className="mt-2 flex-row gap-4">
+      <View className="flex-row gap-4">
         <Pressable
           onPress={() => setViewing(0)}
           disabled={!portrait}

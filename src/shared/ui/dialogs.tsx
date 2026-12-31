@@ -12,8 +12,7 @@ import {
 } from 'react-native';
 
 import { useColors } from '@/shared/theme/index';
-import { CheckIcon, type Icon } from '@/shared/ui/icons';
-import { ThemedSwitch } from '@/shared/ui/themed-switch';
+import { type Icon } from '@/shared/ui/icons';
 
 type DialogAction = {
   label: string;
@@ -246,114 +245,6 @@ export function PromptDialog({
           />
         </View>
       </View>
-    </AppDialog>
-  );
-}
-
-export type MultiSelectOption = {
-  id: string;
-  label: string;
-  subtitle?: string;
-  icon?: Icon;
-  iconColor?: string;
-  selected: boolean;
-  onToggle: () => void;
-};
-
-/** Multi-select picker dialog with leading icons, circular check indicators, optional banner/toggle, and stacked actions. */
-export function MultiSelectDialog({
-  visible,
-  title,
-  items,
-  banner,
-  toggle,
-  secondaryAction,
-  primaryAction,
-  onClose,
-}: {
-  visible: boolean;
-  title: string;
-  items: MultiSelectOption[];
-  banner?: { label: string; onPress: () => void };
-  toggle?: { label: string; value: boolean; onValueChange: (value: boolean) => void };
-  secondaryAction?: DialogAction;
-  primaryAction: DialogAction;
-  onClose: () => void;
-}) {
-  const colors = useColors();
-  return (
-    <AppDialog
-      visible={visible}
-      title={title}
-      onClose={onClose}
-      footer={
-        <View>
-          {secondaryAction ? (
-            <>
-              <ActionButton action={secondaryAction} />
-              <View className="h-px bg-border" />
-            </>
-          ) : null}
-          <ActionButton action={primaryAction} />
-        </View>
-      }
-    >
-      <ScrollView style={{ maxHeight: 340 }} bounces={false}>
-        {items.map((item, index) => {
-          const ItemIcon = item.icon;
-          return (
-            <Pressable
-              key={item.id}
-              onPress={item.onToggle}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: item.selected }}
-              className={`flex-row items-center gap-3 px-4 py-3.5 active:bg-grouped-card ${index > 0 ? 'border-t border-border' : ''}`}
-            >
-              {ItemIcon ? (
-                <View className="h-8 w-8 items-center justify-center rounded-full bg-grouped-card">
-                  <ItemIcon size={17} color={item.iconColor ?? colors.primary} />
-                </View>
-              ) : null}
-              <View className="flex-1">
-                <Text numberOfLines={1} className="font-t3-medium text-sm text-foreground">
-                  {item.label}
-                </Text>
-                {item.subtitle ? (
-                  <Text numberOfLines={1} className="mt-0.5 font-t3-regular text-xs text-foreground-muted">
-                    {item.subtitle}
-                  </Text>
-                ) : null}
-              </View>
-              <View
-                className={`h-6 w-6 items-center justify-center rounded-full border ${item.selected ? 'border-primary bg-primary' : 'border-input-border bg-grouped-card'}`}
-              >
-                {item.selected ? <CheckIcon size={14} color="#ffffff" /> : null}
-              </View>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      {banner ? (
-        <Pressable
-          onPress={banner.onPress}
-          accessibilityRole="button"
-          className="items-center border-t border-border bg-update px-4 py-2.5 active:opacity-80"
-        >
-          <Text className="font-t3-bold text-xs text-update-foreground">{banner.label}</Text>
-        </Pressable>
-      ) : null}
-
-      {toggle ? (
-        <View className="flex-row items-center justify-between border-t border-border px-4 py-3">
-          <Text className="flex-1 font-t3-medium text-sm text-foreground">{toggle.label}</Text>
-          <ThemedSwitch
-            value={toggle.value}
-            accessibilityLabel={toggle.label}
-            onValueChange={toggle.onValueChange}
-          />
-        </View>
-      ) : null}
     </AppDialog>
   );
 }

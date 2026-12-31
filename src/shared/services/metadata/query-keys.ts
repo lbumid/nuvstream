@@ -18,5 +18,7 @@ export const catalogKeys = {
   omdbRatings: (imdbId: string) => [...catalogKeys.all, 'omdbRatings', imdbId] as const,
   images: (id: number, type: 'movie' | 'tv') => [...catalogKeys.all, 'images', type, id] as const,
   section: (id: string, type: 'movie' | 'tv') => [...catalogKeys.all, 'section', id, type] as const,
+  genre: (id: string) => [...catalogKeys.all, 'genre', id] as const,
+  genreArt: (id: string) => [...catalogKeys.all, 'genreArt', id] as const,
   infiniteSearch: (query: string) => [...catalogKeys.all, 'infiniteSearch', query] as const,
 };

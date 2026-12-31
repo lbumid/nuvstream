@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 
 import { useInfiniteSearch } from '@/shared/services/metadata/hooks';
@@ -13,13 +14,16 @@ import {
   type SortOrder,
   sortItems,
 } from '@/shared/services/metadata/metadata.utils';
+import { addRecentSearch } from '@/shared/state/use-recent-searches';
 import { CatalogList, usePosterGrid } from '@/shared/ui/catalog-list';
 import { Button, Notice, SearchField, SegmentedControl } from '@/shared/ui/controls';
-import { FilterSheet, FilterSortBar, type ViewMode } from '@/shared/ui/filter-sort-bar';
+import { FilterSheet, FilterSortBar, type ViewMode, ViewModeToggle } from '@/shared/ui/filter-sort-bar';
+import { useNavBarInset, useNavBarScroll } from '@/shared/ui/nav-bar-state';
 import { Screen } from '@/shared/ui/screen';
 import { PosterGridSkeleton } from '@/shared/ui/skeleton/poster-skeletons';
 
 import { ExtensionResults, useExtensionSearch } from '@/features/home/extension-results';
+import { BrowseGenres, SearchIdle } from '@/features/search/search-idle';
 
 type Filter = 'all' | 'movie' | 'tv';
 
@@ -50,36 +54,50 @@ export default function SearchScreen() {
   const search = useInfiniteSearch(query);
   const extensions = useExtensionSearch(query, filter);
   const { columns, itemWidth } = usePosterGrid();
+  const navInset = useNavBarInset();
+  const navScroll = useNavBarScroll();
 
   const found = dedupeMedia(search.data?.pages.flat() ?? []).filter((i) => filter === 'all' || i.media_type === filter);
   const filterOptions = availableFilterOptions(found);
   const items = sortItems(filterItems(found, filters), sortBy, sortOrder);
   const filterCount = activeFilterCount(filters);
+  // A search is remembered on leaving the page with it, such as to open a result.
+  // Through a ref: an effect that depended on the query would also save each pause in typing.
+  const latestQuery = useRef(query);
+  useEffect(() => {
+    latestQuery.current = query;
+  }, [query]);
+  useFocusEffect(useCallback(() => () => addRecentSearch(latestQuery.current), []));
   const extensionRows = <ExtensionResults groups={extensions} />;
 
   return (
     <Screen title="Search" back={false}>
+      {/* Above the search field while nothing is typed. Kept in its slot so the field is not remounted (and the keyboard dropped) when results replace it. */}
+      {!query ? <BrowseGenres /> : null}
       <View className="gap-3 px-4 pb-2 pt-3">
-        <SearchField value={text} onChangeText={setText} placeholder="Search movies and shows" accessibilityLabel="Search" />
+        <SearchField value={text} onChangeText={setText} onClear={() => setText('')} placeholder="Search movies and shows" accessibilityLabel="Search" autoFocus
+          onSubmitEditing={() => addRecentSearch(text)} />
         <SegmentedControl options={FILTERS} value={filter} onChange={setFilter} />
       </View>
-      {query && found.length > 0 ? (
+      {query ? (
         <FilterSortBar
+          toggle
+          trailing={<ViewModeToggle value={viewMode} onChange={setViewMode} />}
           sortBy={sortBy}
           sortOrder={sortOrder}
           onSortChange={(field, order) => {
             setSortBy(field);
             setSortOrder(order);
           }}
-          viewMode={viewMode}
-          onViewModeChange={setViewMode}
-          totalCount={items.length}
+          totalCount={search.isLoading ? undefined : items.length}
           filterCount={filterCount}
-          onOpenFilters={() => setFiltersOpen(true)}
+          onOpenFilters={found.length > 0 ? () => setFiltersOpen(true) : undefined}
         />
       ) : null}
 
-      {!query ? null : search.isLoading ? (
+      {!query ? (
+        <SearchIdle onPick={setText} bottomInset={navInset} onScroll={navScroll} />
+      ) : search.isLoading ? (
         <PosterGridSkeleton itemWidth={itemWidth} count={columns * 3} />
       ) : items.length > 0 ? (
         <CatalogList
@@ -89,9 +107,11 @@ export default function SearchScreen() {
           loadingMore={search.isFetchingNextPage}
           onEndReached={() => search.hasNextPage && !search.isFetchingNextPage && void search.fetchNextPage()}
           footer={extensionRows}
+          bottomInset={navInset}
+          onScroll={navScroll}
         />
       ) : (
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
+        <ScrollView onScroll={navScroll} contentContainerStyle={{ padding: 16, paddingBottom: 16 + navInset, gap: 16 }} keyboardShouldPersistTaps="handled">
           {search.isError ? (
             <>
               <Notice text={search.error.message} />

@@ -3,7 +3,7 @@ import ky from 'ky';
 import { useSyncExternalStore } from 'react';
 
 import { getPluginManager } from '../plugins/platform';
-import { PlaybackScrobbler, syncRemotePlaybackProgress } from './scrobbler';
+import { PlaybackScrobbler, signOutAndRevoke, syncRemotePlaybackProgress } from './scrobbler';
 import {
   getLastSyncInfo,
   getServiceSettings,
@@ -18,13 +18,11 @@ import {
   fetchSimklProfile,
   pollSimklDeviceToken,
   requestSimklDeviceCode,
-  revokeSimklToken,
 } from './simkl-client';
 import {
   fetchTraktProfile,
   pollTraktDeviceToken,
   requestTraktDeviceCode,
-  revokeTraktToken,
 } from './trakt-client';
 import type {
   DeviceCodeChallenge,
@@ -160,21 +158,9 @@ export async function pollDeviceSignIn(
 
 export async function signOutService(service: SyncService): Promise<void> {
   const { store } = await getPluginManager();
-  const settings = getServiceSettings(store, service);
-  const credentials = resolveServiceCredentials(store, service);
-  if (settings.auth && credentials) {
-    try {
-      if (service === 'trakt') {
-        await revokeTraktToken(kyTransport, credentials, settings.auth.accessToken);
-      } else {
-        await revokeSimklToken(kyTransport, credentials, settings.auth.accessToken, APP_VERSION);
-      }
-    } catch {
-      // Clear local session even if remote revoke fails.
-    }
-  }
-  saveServiceAuth(store, service, null);
+  const revoking = signOutAndRevoke(store, kyTransport, service, APP_VERSION);
   await refreshSyncState();
+  await revoking;
 }
 
 export async function syncPlaybackNow(): Promise<{ syncedCount: number; errors: string[] }> {

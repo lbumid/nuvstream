@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { haptic } from '@/shared/ui/haptics';
 import { CHARACTER_AVATARS, DEFAULT_AVATAR_ID, getCharacterAvatar } from '@/shared/services/profiles/avatars';
 import { MAX_PROFILE_NAME_LENGTH, MAX_PROFILES } from '@/shared/services/profiles/profile-store';
 import type { Profile } from '@/shared/services/profiles/types';
@@ -57,6 +58,7 @@ function PinKeypadModal({
 
   const handleDigit = async (digit: string) => {
     if (digits.length >= 4 || busy) return;
+    haptic('tick');
     setError(null);
     const next = digits + digit;
     setDigits(next);
@@ -65,6 +67,7 @@ function PinKeypadModal({
       try {
         const result = await onSubmit(next);
         if (result) {
+          haptic();
           setError(result);
           setDigits('');
         } else {
@@ -79,6 +82,7 @@ function PinKeypadModal({
 
   const handleBackspace = () => {
     if (!digits.length || busy) return;
+    haptic('tick');
     setDigits((prev) => prev.slice(0, -1));
     setError(null);
   };

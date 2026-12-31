@@ -1,6 +1,12 @@
 import { LegendList } from '@legendapp/list/react-native';
 import { router } from 'expo-router';
-import { ActivityIndicator, useWindowDimensions, View } from 'react-native';
+import {
+  ActivityIndicator,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { routes } from '@/shared/navigation/routes';
 import type { CatalogItem, MediaType } from '@/shared/services/metadata/catalog.types';
@@ -8,7 +14,6 @@ import { titleOf, yearOf } from '@/shared/services/metadata/metadata.utils';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 
 import type { ViewMode } from './filter-sort-bar';
-import { MediaCard } from './media-card';
 import { groupMosaicRows, MosaicCard, type MosaicRow } from './mosaic-card';
 import { PosterCard } from './poster-card';
 import { menuTitle } from './title-menu';
@@ -33,15 +38,17 @@ type Props = {
   onEndReached?: () => void;
   loadingMore?: boolean;
   footer?: React.ReactElement | null;
+  /** Scrolls above the first row, such as a page's photos and controls. */
+  header?: React.ReactElement | null;
   /** The system bar to clear, where no tab bar covers it. */
   bottomInset?: number;
+  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 };
 
-/** The paged results of search and of a "see all" page, as a grid, mosaic, or wide cards. */
-export function CatalogList({ items, mediaType, viewMode, onEndReached, loadingMore, footer, bottomInset = 0 }: Props) {
+/** The paged results of search and of a "see all" page, as a grid or mosaic. */
+export function CatalogList({ items, mediaType, viewMode, onEndReached, loadingMore, footer, header, bottomInset = 0, onScroll }: Props) {
   const colors = useColors();
   const { columns, itemWidth } = usePosterGrid();
-  const grid = viewMode === 'grid';
   const typeOf = (item: CatalogItem): MediaType =>
     item.media_type === 'movie' || item.media_type === 'tv' ? item.media_type : mediaType;
   const keyOf = (item: CatalogItem) => `${typeOf(item)}-${item.id}`;
@@ -67,8 +74,10 @@ export function CatalogList({ items, mediaType, viewMode, onEndReached, loadingM
         estimatedItemSize={260}
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 32 + bottomInset }}
         showsVerticalScrollIndicator={false}
+        onScroll={onScroll}
         onEndReached={onEndReached}
-        onEndReachedThreshold={0.5}
+        onEndReachedThreshold={2}
+        ListHeaderComponent={header}
         ListFooterComponent={listFooter}
         renderItem={({ item: row }: { item: MosaicRow }) => {
           if (row.kind === 'wide') {
@@ -149,28 +158,23 @@ export function CatalogList({ items, mediaType, viewMode, onEndReached, loadingM
 
   return (
     <LegendList
-      key={`${viewMode}-${columns}`}
+      key={`grid-${columns}`}
       data={items}
-      numColumns={grid ? columns : 1}
+      numColumns={columns}
       recycleItems={false}
       keyboardShouldPersistTaps="handled"
       keyExtractor={keyOf}
-      estimatedItemSize={grid ? itemWidth * 1.5 + 60 : 260}
+      estimatedItemSize={itemWidth * 1.5 + 60}
       contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 32 + bottomInset }}
       showsVerticalScrollIndicator={false}
+      onScroll={onScroll}
       onEndReached={onEndReached}
-      onEndReachedThreshold={0.5}
+      onEndReachedThreshold={2}
+      ListHeaderComponent={header}
       ListFooterComponent={listFooter}
       renderItem={({ item, index }: { item: CatalogItem; index: number }) => {
         const type = typeOf(item);
         const open = () => router.push(routes.details(type, item.id));
-        if (!grid) {
-          return (
-            <View className="pb-4">
-              <MediaCard item={item} mediaType={type} onPress={open} />
-            </View>
-          );
-        }
         const column = index % columns;
         const spread = column === 0 ? 'items-start' : column === columns - 1 ? 'items-end' : 'items-center';
         return (

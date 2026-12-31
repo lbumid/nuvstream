@@ -2,7 +2,7 @@ import { Pressable, Text, TextInput, type TextInputProps, View } from 'react-nat
 
 import { useColors } from '@/shared/theme/index';
 
-import { SearchIcon } from './icons';
+import { SearchIcon, XIcon } from './icons';
 
 type ButtonProps = {
   label: string;
@@ -114,8 +114,9 @@ export function Input({ className = '', ...props }: TextInputProps) {
   );
 }
 
-export function SearchField(props: TextInputProps) {
+export function SearchField({ onClear, ...props }: TextInputProps & { onClear?: () => void }) {
   const colors = useColors();
+  const hasText = !!props.value;
   return (
     <View className="flex-row items-center gap-2 rounded-full border border-input-border bg-input px-4">
       <SearchIcon size={18} color={colors.muted} />
@@ -126,6 +127,17 @@ export function SearchField(props: TextInputProps) {
         {...props}
         className="flex-1 py-2.5 font-t3-regular text-base text-foreground"
       />
+      {onClear && hasText ? (
+        <Pressable
+          onPress={onClear}
+          accessibilityRole="button"
+          accessibilityLabel="Clear search"
+          hitSlop={10}
+          className="h-7 w-7 items-center justify-center rounded-full bg-grouped-card active:opacity-75"
+        >
+          <XIcon size={14} color={colors.foreground} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
