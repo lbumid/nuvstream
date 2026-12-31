@@ -21,12 +21,32 @@ const LIBRARIES = [
 
 const checksum = (data) => createHash('sha256').update(data).digest('hex');
 
+const MAX_ATTEMPTS = 4;
+const REQUEST_TIMEOUT_MS = 60_000;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const isRetryableStatus = (status) => status === 429 || status >= 500;
+
+async function download(name, url) {
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    let retryable = true;
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      if (response.ok) return Buffer.from(await response.arrayBuffer());
+      retryable = isRetryableStatus(response.status);
+      throw new Error(`Could not download ${name}: HTTP ${response.status}`);
+    } catch (err) {
+      if (!retryable || attempt === MAX_ATTEMPTS) throw err;
+      console.warn(`Download failed for ${name}: ${err.message} (attempt ${attempt}/${MAX_ATTEMPTS}, retrying...)`);
+    }
+    await sleep(1000 * 2 ** (attempt - 1));
+  }
+}
+
 for (const { name, url, sha256 } of LIBRARIES) {
   const target = fileURLToPath(new URL(`../modules/engine/android/libs/${name}`, import.meta.url));
   if (existsSync(target) && checksum(readFileSync(target)) === sha256) continue;
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Could not download ${name}: HTTP ${response.status}`);
-  const data = Buffer.from(await response.arrayBuffer());
+  const data = await download(name, url);
   if (checksum(data) !== sha256) throw new Error(`${name} does not match its expected checksum`);
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, data);

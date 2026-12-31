@@ -41,12 +41,18 @@ if (process.argv.includes('--prebuild') || !existsSync(join(root, 'android'))) {
 }
 
 const gradlew = isWin ? '.\\gradlew.bat' : './gradlew';
+const jvmArgs = process.env.GRADLE_JVMARGS || '-Xmx3g -XX:MaxMetaspaceSize=1g';
+const maxWorkers = process.env.GRADLE_MAX_WORKERS || '8';
+const consoleMode = process.env.GRADLE_CONSOLE || (process.env.CI ? 'plain' : 'rich');
+const useBuildCache = process.env.GRADLE_BUILD_CACHE === 'true' || (Boolean(process.env.CI) && process.env.GRADLE_BUILD_CACHE !== 'false');
 const gradleArgs = [
   ':app:assembleRelease',
   `-PreactNativeArchitectures=${abi}`,
-  isWin ? '"-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g"' : '-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g',
-  '--max-workers=8',
-  '--console=rich',
+  isWin ? `"-Dorg.gradle.jvmargs=${jvmArgs}"` : `-Dorg.gradle.jvmargs=${jvmArgs}`,
+  `--max-workers=${maxWorkers}`,
+  `--console=${consoleMode}`,
+  ...(useBuildCache ? ['--build-cache'] : []),
+  ...(process.env.CI ? ['--no-daemon'] : []),
 ];
 
 run(gradlew, gradleArgs, join(root, 'android'));
