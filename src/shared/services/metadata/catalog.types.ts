@@ -34,12 +34,36 @@ export type CatalogLogo = {
   height?: number;
 };
 
+export type CatalogCrewMember = {
+  id: number;
+  name: string;
+  job: string;
+  department: string;
+  profile_path?: string | null;
+};
+
+export type CatalogProductionCompany = {
+  id: number;
+  name: string;
+  logo_path?: string | null;
+  origin_country?: string;
+};
+
+export type CatalogCompanyDetails = CatalogProductionCompany & {
+  description?: string;
+  headquarters?: string;
+  homepage?: string;
+  parent_company?: CatalogProductionCompany | null;
+};
+
 export type CatalogDetails = CatalogItem & {
   imdb_id?: string;
   external_ids?: { imdb_id?: string };
   genres: CatalogGenre[];
   original_language?: string;
   original_name?: string;
+  origin_country?: string[];
+  production_companies?: CatalogProductionCompany[];
   runtime?: number;
   episode_run_time?: number[];
   number_of_seasons?: number;
@@ -66,11 +90,13 @@ export type CatalogDetails = CatalogItem & {
       name: string;
       site: string;
       type: string;
+      official?: boolean;
+      published_at?: string;
     }[];
   };
   credits?: {
     cast: CatalogCastMember[];
-    crew: { id: number; name: string; job: string; department: string }[];
+    crew: CatalogCrewMember[];
   };
   recommendations?: {
     results: CatalogItem[];

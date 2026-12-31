@@ -5,6 +5,7 @@ import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold, useFonts } from '@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { queryClient } from '@/shared/query/client';
 import { AppUpdateHost } from '@/shared/ui/app-update';
@@ -34,9 +35,11 @@ export default function RootLayout() {
   if (!fontsLoaded && !fontError) return null;
 
   return (
-    <AppThemeProvider>
-      <Navigation />
-    </AppThemeProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AppThemeProvider>
+        <Navigation />
+      </AppThemeProvider>
+    </GestureHandlerRootView>
   );
 }
 

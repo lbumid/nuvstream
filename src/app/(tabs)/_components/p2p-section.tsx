@@ -1,7 +1,7 @@
 import engine from '@engine';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import {
@@ -11,6 +11,8 @@ import {
   getTorrentSettings,
   saveTorrentSettings,
 } from '@/shared/services/torrent/settings';
+import { InfoDialog } from '@/shared/ui/dialogs';
+import { ShieldPlusIcon } from '@/shared/ui/icons';
 import { ListSection, ListToggleRow } from '@/shared/ui/list';
 import { Button, Choices, Notice } from '@/shared/ui/controls';
 
@@ -22,6 +24,7 @@ const UPLOADS = [[0, 'Off'], [256 * 1024, '256 KB/s'], [1024 * 1024, '1 MB/s'], 
 export function P2pSection() {
   const [settings, setSettings] = useState<TorrentSettings>(DEFAULT_TORRENT_SETTINGS);
   const [notice, setNotice] = useState<string | null>(null);
+  const [consentOpen, setConsentOpen] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -36,10 +39,7 @@ export function P2pSection() {
 
   const toggle = (enabled: boolean) => {
     if (!enabled) return void change({ enabled });
-    Alert.alert('P2P Streaming', P2P_CONSENT, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Enable P2P', onPress: () => void change({ enabled }) },
-    ]);
+    setConsentOpen(true);
   };
 
   const clear = async () => {
@@ -71,6 +71,22 @@ export function P2pSection() {
           {notice ? <Notice text={notice} tone="info" /> : null}
         </>
       ) : null}
+      <InfoDialog
+        visible={consentOpen}
+        title="P2P Streaming"
+        icon={ShieldPlusIcon}
+        paragraphs={[P2P_CONSENT]}
+        cancelAction={{ label: 'Cancel', onPress: () => setConsentOpen(false) }}
+        confirmAction={{
+          label: 'Enable P2P',
+          tone: 'primary',
+          onPress: () => {
+            setConsentOpen(false);
+            void change({ enabled: true });
+          },
+        }}
+        onClose={() => setConsentOpen(false)}
+      />
     </>
   );
 }

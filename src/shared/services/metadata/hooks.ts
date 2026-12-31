@@ -68,6 +68,25 @@ export function useCollection(id: number | undefined) {
   });
 }
 
+export function useCompany(id: number) {
+  return useQuery({
+    queryKey: catalogKeys.company(id),
+    queryFn: () => tmdb.getCompany(id),
+    enabled: id > 0,
+    staleTime: DAY_MS,
+  });
+}
+
+export function useInfiniteCompanyTitles(id: number, type: MediaType) {
+  return useInfiniteQuery({
+    queryKey: catalogKeys.companyTitles(id, type),
+    queryFn: ({ pageParam }) => tmdb.getCompanyTitles(id, type, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
+    enabled: id > 0,
+  });
+}
+
 export function useOmdbRatings(imdbId: string | undefined) {
   return useQuery({
     queryKey: catalogKeys.omdbRatings(imdbId ?? ''),

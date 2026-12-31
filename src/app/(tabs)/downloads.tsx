@@ -9,10 +9,59 @@ import { Screen } from '@/shared/ui/screen';
 import { toast } from '@/shared/ui/toast';
 import { Button, EmptyState } from '@/shared/ui/controls';
 import { formatBytes, groupDownloads, type LibraryGroup } from '@/shared/services/downloads/library';
-import { getDownloadManager, getFreeSpace } from '@/shared/services/downloads/platform';
+import { getDownloadManager, getStorageStats } from '@/shared/services/downloads/platform';
 import { overallProgress } from '@/shared/services/downloads/progress';
 import { useDownloads } from '@/shared/services/downloads/use-downloads';
 import { useColors } from '@/shared/theme/index';
+
+const APP_STORAGE_COLOR = '#00b894';
+const FREE_STORAGE_COLOR = '#71717a';
+
+function StorageStatsCard({ appBytes, storage }: { appBytes: number; storage: { total: number; free: number } | null }) {
+  const colors = useColors();
+  if (!storage) {
+    return (
+      <View className="gap-2.5 rounded-[22px] bg-grouped-card p-4">
+        <Text className="font-t3-medium text-sm text-foreground">Internal Storage</Text>
+        <Text className="font-t3-regular text-xs text-foreground-muted">{`App • ${formatBytes(appBytes)}`}</Text>
+      </View>
+    );
+  }
+
+  const clampedApp = Math.min(appBytes, Math.max(0, storage.total - storage.free));
+  const otherUsed = Math.max(0, storage.total - storage.free - clampedApp);
+  const legend = [
+    { label: 'Used', color: colors.foreground, value: otherUsed },
+    { label: 'App', color: APP_STORAGE_COLOR, value: clampedApp },
+    { label: 'Free', color: FREE_STORAGE_COLOR, value: storage.free },
+  ];
+
+  return (
+    <View
+      className="gap-3 rounded-[22px] border border-border bg-grouped-card p-4"
+      accessibilityLabel={`Internal storage: Used ${formatBytes(otherUsed)}, App ${formatBytes(clampedApp)}, Free ${formatBytes(storage.free)}`}
+    >
+      <Text className="font-t3-medium text-base text-foreground">Internal Storage</Text>
+      <View className="h-3.5 w-full flex-row overflow-hidden rounded-[6px] bg-border">
+        {otherUsed > 0 ? <View style={{ flex: otherUsed, backgroundColor: colors.foreground }} /> : null}
+        {clampedApp > 0 ? (
+          <View style={{ flex: clampedApp, minWidth: 4, backgroundColor: APP_STORAGE_COLOR }} />
+        ) : null}
+        {storage.free > 0 ? <View style={{ flex: storage.free, backgroundColor: FREE_STORAGE_COLOR }} /> : null}
+      </View>
+      <View className="flex-row flex-wrap items-center gap-x-4 gap-y-1.5">
+        {legend.map((entry) => (
+          <View key={entry.label} className="flex-row items-center gap-1.5">
+            <View className="h-2.5 w-2.5 rounded-[3px]" style={{ backgroundColor: entry.color }} />
+            <Text className="font-t3-regular text-xs text-foreground-muted">
+              {`${entry.label} • ${formatBytes(entry.value)}`}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
 
 function summary(group: LibraryGroup): string {
   // A single file's state is shown with its progress bar.
@@ -51,11 +100,11 @@ export function DownloadsScreen({ back = true }: { back?: boolean }) {
   const records = useDownloads();
   const groups = groupDownloads(records);
   const used = groups.reduce((sum, g) => sum + g.bytes, 0);
-  const [free, setFree] = useState<number | null>(null);
+  const [storage, setStorage] = useState<{ total: number; free: number } | null>(null);
 
   useFocusEffect(
     useCallback(() => {
-      void getFreeSpace().then(setFree);
+      void getStorageStats().then(setStorage);
     }, []),
   );
 
@@ -92,12 +141,7 @@ export function DownloadsScreen({ back = true }: { back?: boolean }) {
       contentContainerStyle={{ padding: 16, paddingBottom: 16 + (back ? insets.bottom : 0), gap: 10 }}
       ListHeaderComponent={
         <View className="gap-2">
-          <View className="flex-row justify-between rounded-[22px] bg-grouped-card p-4">
-            <Text className="font-t3-medium text-sm text-foreground">{`Downloads ${formatBytes(used)}`}</Text>
-            <Text className="font-t3-regular text-sm text-foreground-muted">
-              {free === null ? '' : `${formatBytes(free)} free`}
-            </Text>
-          </View>
+          <StorageStatsCard appBytes={used} storage={storage} />
           {marked.length > 0 ? (
             <View className="flex-row flex-wrap gap-2">
               <Button label={`Delete ${marked.length}`} onPress={remove} />

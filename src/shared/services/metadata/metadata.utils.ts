@@ -84,3 +84,58 @@ const GENRES: Record<number, string> = {
 };
 
 export const genreName = (item: CatalogItem) => GENRES[item.genre_ids?.[0] ?? 0] ?? null;
+
+export type CatalogFilters = {
+  year: string | null;
+  genreId: number | null;
+  minRating: number | null;
+  mediaType?: 'all' | 'movie' | 'tv';
+};
+
+export const EMPTY_CATALOG_FILTERS: CatalogFilters = {
+  year: null,
+  genreId: null,
+  minRating: null,
+};
+
+export function activeFilterCount(filters: CatalogFilters, includeMediaType = false): number {
+  return (
+    (filters.year ? 1 : 0) +
+    (filters.genreId !== null ? 1 : 0) +
+    (filters.minRating !== null ? 1 : 0) +
+    (includeMediaType && filters.mediaType && filters.mediaType !== 'all' ? 1 : 0)
+  );
+}
+
+/** Collects years (newest first) and genres (alphabetical) present in a list of items. */
+export function availableFilterOptions(items: CatalogItem[]): {
+  years: string[];
+  genres: { id: number; name: string }[];
+} {
+  const yearSet = new Set<string>();
+  const genreMap = new Map<number, string>();
+  for (const item of items) {
+    const year = yearOf(item);
+    if (year.length === 4) yearSet.add(year);
+    for (const id of item.genre_ids ?? []) {
+      const name = GENRES[id];
+      if (name) genreMap.set(id, name);
+    }
+  }
+  return {
+    years: [...yearSet].sort((a, b) => b.localeCompare(a)),
+    genres: [...genreMap.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
+export function filterItems<T extends CatalogItem>(items: T[], filters: CatalogFilters): T[] {
+  return items.filter((item) => {
+    if (filters.mediaType && filters.mediaType !== 'all' && item.media_type !== filters.mediaType) return false;
+    if (filters.year && yearOf(item) !== filters.year) return false;
+    if (filters.genreId !== null && !item.genre_ids?.includes(filters.genreId)) return false;
+    if (filters.minRating !== null && (item.vote_average ?? 0) < filters.minRating) return false;
+    return true;
+  });
+}

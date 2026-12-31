@@ -8,6 +8,8 @@ import {
   Pause,
   Play,
   Rewind,
+  Volume2,
+  VolumeX,
 } from "lucide-react-native";
 
 import type { TrailerStream } from "./types";
@@ -49,6 +51,7 @@ export function TrailerPlayer({
   const player = useVideoPlayer(null, (p) => {
     p.loop = loop;
     p.muted = muted;
+    p.volume = 1;
     p.timeUpdateEventInterval = 0.25;
   });
   const erroredUrlRef = useRef<string | null>(null);
@@ -58,6 +61,9 @@ export function TrailerPlayer({
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTapAtRef = useRef(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isMuted, setIsMuted] = useState(muted);
+  const [volume, setVolume] = useState(1);
+  const [volumeTrackWidth, setVolumeTrackWidth] = useState(0);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -67,12 +73,19 @@ export function TrailerPlayer({
     null,
   );
 
+  const [prevMuted, setPrevMuted] = useState(muted);
+  if (prevMuted !== muted) {
+    setPrevMuted(muted);
+    setIsMuted(muted);
+  }
+
   // expo-video's player is a mutable native handle; property assignment is its API.
   /* eslint-disable react-hooks/immutability */
   useEffect(() => {
-    player.muted = muted;
+    player.muted = isMuted;
+    player.volume = volume;
     player.loop = loop;
-  }, [player, muted, loop]);
+  }, [player, isMuted, volume, loop]);
   /* eslint-enable react-hooks/immutability */
 
   useEffect(() => {
@@ -91,6 +104,11 @@ export function TrailerPlayer({
       });
     return () => {
       cancelled = true;
+      try {
+        player.pause();
+      } catch {
+        // Native player may already be released during unmount.
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player, stream.url]);
@@ -160,6 +178,24 @@ export function TrailerPlayer({
   const togglePlay = () => {
     if (player.playing) player.pause();
     else player.play();
+    pokeControls();
+  };
+
+  const toggleMute = () => {
+    if (isMuted || volume === 0) {
+      if (volume === 0) setVolume(1);
+      setIsMuted(false);
+    } else {
+      setIsMuted(true);
+    }
+    pokeControls();
+  };
+
+  const onVolumeSeek = (locationX: number) => {
+    if (volumeTrackWidth <= 0) return;
+    const next = Math.min(Math.max(locationX / volumeTrackWidth, 0), 1);
+    setVolume(next);
+    setIsMuted(next === 0);
     pokeControls();
   };
 
@@ -234,6 +270,7 @@ export function TrailerPlayer({
         player={player}
         style={{ width: "100%", height: "100%" }}
         contentFit={contentFit}
+        surfaceType="textureView"
         nativeControls={false}
       />
 
@@ -321,6 +358,64 @@ export function TrailerPlayer({
               >
                 10
               </Text>
+            </View>
+          ) : null}
+
+          {controlsVisible ? (
+            <View
+              style={{
+                position: "absolute",
+                top: 8,
+                right: 8,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                borderRadius: 999,
+                backgroundColor: "rgba(0,0,0,0.55)",
+                paddingVertical: 5,
+                paddingHorizontal: 10,
+              }}
+            >
+              <Pressable
+                onPress={toggleMute}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel={isMuted || volume === 0 ? "Unmute trailer" : "Mute trailer"}
+              >
+                {isMuted || volume === 0 ? (
+                  <VolumeX size={16} color="#ffffff" />
+                ) : (
+                  <Volume2 size={16} color="#ffffff" />
+                )}
+              </Pressable>
+              <View
+                accessibilityRole="adjustable"
+                accessibilityLabel="Trailer volume"
+                accessibilityValue={{ min: 0, max: 100, now: Math.round((isMuted ? 0 : volume) * 100) }}
+                style={{ width: 64, height: 18, justifyContent: "center" }}
+                onLayout={(e) => setVolumeTrackWidth(e.nativeEvent.layout.width)}
+                onStartShouldSetResponder={() => true}
+                onMoveShouldSetResponder={() => true}
+                onResponderGrant={(e) => onVolumeSeek(e.nativeEvent.locationX)}
+                onResponderMove={(e) => onVolumeSeek(e.nativeEvent.locationX)}
+              >
+                <View
+                  style={{
+                    height: 3,
+                    borderRadius: 2,
+                    overflow: "hidden",
+                    backgroundColor: "rgba(255,255,255,0.25)",
+                  }}
+                >
+                  <View
+                    style={{
+                      width: `${Math.round((isMuted ? 0 : volume) * 100)}%`,
+                      height: "100%",
+                      backgroundColor: "#ffffff",
+                    }}
+                  />
+                </View>
+              </View>
             </View>
           ) : null}
 

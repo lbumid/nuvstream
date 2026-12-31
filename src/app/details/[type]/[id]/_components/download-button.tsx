@@ -1,11 +1,13 @@
 import { router } from 'expo-router';
-import { Alert, type AlertButton, Pressable, Text } from 'react-native';
+import { useState } from 'react';
+import { Pressable, Text } from 'react-native';
 
 import { routes } from '@/shared/navigation/routes';
 import { percent } from '@/shared/services/downloads/library';
 import { getDownloadManager } from '@/shared/services/downloads/platform';
 import type { DownloadRecord, DownloadStatus } from '@/shared/services/downloads/types';
 import { useColors } from '@/shared/theme/index';
+import { type DialogOption, InfoDialog, OptionPickerDialog } from '@/shared/ui/dialogs';
 
 import {
   ArrowDownIcon,
@@ -13,6 +15,7 @@ import {
   CircleCheckIcon,
   CirclePauseIcon,
   ClockIcon,
+  DeleteIcon,
   DownloadIcon,
   type Icon,
   LoaderIcon,
@@ -43,6 +46,8 @@ const fail = (err: unknown) => toast(err instanceof Error ? err.message : String
 /** The state of one movie's or episode's download, and the next thing to do with it. */
 export function DownloadButton({ record, onPlay, onPick, wide }: Props) {
   const colors = useColors();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   if (!record && !onPick) return null;
 
   const done = record?.status === 'completed';
@@ -60,71 +65,98 @@ export function DownloadButton({ record, onPlay, onPick, wide }: Props) {
 
   const play = (item: DownloadRecord) => void onPlay(item).catch(fail);
 
-  /** CloudStream's download menu: the actions that fit the download's state. */
-  const menu = (item: DownloadRecord) => {
-    const remove = () =>
-      void getDownloadManager()
-        .then((dm) => dm.delete(item.id))
-        .then(() => toast(item.status === 'completed' ? 'Download deleted' : 'Download canceled'))
-        .catch(fail);
+  const remove = (item: DownloadRecord) =>
+    void getDownloadManager()
+      .then((dm) => dm.delete(item.id))
+      .then(() => toast(item.status === 'completed' ? 'Download deleted' : 'Download canceled'))
+      .catch(fail);
+
+  const optionsFor = (item: DownloadRecord): DialogOption[] => {
     const running = item.status === 'downloading' || item.status === 'queued';
-    // Android shows at most three buttons: left, middle, then the main one on the right.
-    const buttons: AlertButton[] = [
-      {
-        text: 'All downloads',
-        onPress: () => router.push(routes.downloads(item.meta?.key ?? item.id)),
-      },
-      {
-        text: running ? 'Cancel' : 'Delete',
-        style: 'destructive',
-        onPress: () =>
-          item.status !== 'completed'
-            ? remove()
-            : Alert.alert('Delete download', `Delete ${item.title}?`, [
-                { text: 'Keep', style: 'cancel' },
-                { text: 'Delete', style: 'destructive', onPress: remove },
-              ]),
-      },
+    return [
       item.status === 'completed'
-        ? { text: 'Play', onPress: () => play(item) }
+        ? { value: 'play', label: 'Play', tone: 'primary', onPress: () => play(item) }
         : {
-            text: running ? 'Pause' : item.status === 'paused' ? 'Resume' : 'Retry',
+            value: 'toggle',
+            label: running ? 'Pause' : item.status === 'paused' ? 'Resume' : 'Retry',
+            tone: 'primary',
             onPress: () =>
               void getDownloadManager()
                 .then((dm) => (running ? dm.pause(item.id) : dm.resume(item.id)))
                 .catch(fail),
           },
+      {
+        value: 'all',
+        label: 'All downloads',
+        onPress: () => router.push(routes.downloads(item.meta?.key ?? item.id)),
+      },
+      {
+        value: 'remove',
+        label: running ? 'Cancel download' : 'Delete',
+        tone: 'danger',
+        onPress: () => {
+          if (item.status !== 'completed') remove(item);
+          else setConfirmDelete(true);
+        },
+      },
     ];
-    Alert.alert(item.title, undefined, buttons, { cancelable: true });
   };
 
   const press = () => {
     if (!record) return onPick?.();
     // The wide button says "Play download", so it does that; holding it opens the menu.
     if (wide && done) return play(record);
-    menu(record);
+    setMenuOpen(true);
   };
 
   return (
-    <Pressable
-      onPress={press}
-      onLongPress={record ? () => menu(record) : undefined}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      className={`items-center justify-center active:opacity-60 ${wide ? 'flex-row gap-2 rounded-full border border-border bg-secondary py-2.5' : 'min-w-12 py-1'}`}
-    >
-      {ring ? (
-        <ProgressRing value={pct / 100} size={wide ? 24 : 28} color={record?.status === 'downloading' ? colors.primary : colors.muted}>
-          <RingIcon size={wide ? 12 : 14} color={colors.muted} />
-        </ProgressRing>
-      ) : (
-        <StatusIcon size={wide ? 18 : 22} color={done ? colors.primary : colors.muted} />
-      )}
-      {wide || record ? (
-        <Text className={`font-t3-medium ${wide ? 'text-sm text-foreground' : 'text-xs text-foreground-muted'}`}>
-          {!wide && done ? 'Saved' : label}
-        </Text>
+    <>
+      <Pressable
+        onPress={press}
+        onLongPress={record ? () => setMenuOpen(true) : undefined}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        className={`items-center justify-center active:opacity-60 ${wide ? 'flex-row gap-2 rounded-full border border-border bg-secondary py-2.5' : 'min-w-12 py-1'}`}
+      >
+        {ring ? (
+          <ProgressRing value={pct / 100} size={wide ? 24 : 28} color={record?.status === 'downloading' ? colors.primary : colors.muted}>
+            <RingIcon size={wide ? 12 : 14} color={colors.muted} />
+          </ProgressRing>
+        ) : (
+          <StatusIcon size={wide ? 18 : 22} color={done ? colors.primary : colors.muted} />
+        )}
+        {wide || record ? (
+          <Text className={`font-t3-medium ${wide ? 'text-sm text-foreground' : 'text-xs text-foreground-muted'}`}>
+            {!wide && done ? 'Saved' : label}
+          </Text>
+        ) : null}
+      </Pressable>
+      {record ? (
+        <>
+          <OptionPickerDialog
+            visible={menuOpen}
+            title={record.title}
+            options={optionsFor(record)}
+            onClose={() => setMenuOpen(false)}
+          />
+          <InfoDialog
+            visible={confirmDelete}
+            title="Delete download"
+            icon={DeleteIcon}
+            paragraphs={[`Delete "${record.title}" from this device?`]}
+            cancelAction={{ label: 'Keep', onPress: () => setConfirmDelete(false) }}
+            confirmAction={{
+              label: 'Delete',
+              tone: 'danger',
+              onPress: () => {
+                setConfirmDelete(false);
+                remove(record);
+              },
+            }}
+            onClose={() => setConfirmDelete(false)}
+          />
+        </>
       ) : null}
-    </Pressable>
+    </>
   );
 }

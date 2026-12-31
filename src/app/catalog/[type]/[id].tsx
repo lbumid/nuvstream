@@ -5,11 +5,21 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { CatalogItem, MediaType } from '@/shared/services/metadata/catalog.types';
 import { type SectionId, useInfiniteSection } from '@/shared/services/metadata/hooks';
-import { dedupeMedia, type SortField, type SortOrder, sortItems } from '@/shared/services/metadata/metadata.utils';
+import {
+  activeFilterCount,
+  availableFilterOptions,
+  type CatalogFilters,
+  dedupeMedia,
+  EMPTY_CATALOG_FILTERS,
+  filterItems,
+  type SortField,
+  type SortOrder,
+  sortItems,
+} from '@/shared/services/metadata/metadata.utils';
 import { useListsStore } from '@/shared/state/use-lists-store';
 import { CatalogList, usePosterGrid } from '@/shared/ui/catalog-list';
 import { Button, Notice } from '@/shared/ui/controls';
-import { FilterSortBar, type ViewMode } from '@/shared/ui/filter-sort-bar';
+import { FilterSheet, FilterSortBar, type ViewMode } from '@/shared/ui/filter-sort-bar';
 import { Screen } from '@/shared/ui/screen';
 import { PosterGridSkeleton } from '@/shared/ui/skeleton/poster-skeletons';
 
@@ -52,7 +62,7 @@ function SavedList({ listId, title }: { listId: string; title: string }) {
     poster_path: item.posterPath,
     backdrop_path: null,
   }));
-  return <Page title={title} subtitle="Saved list" items={items} mediaType="movie" />;
+  return <Page title={title} subtitle="Saved list" items={items} mediaType="movie" showMediaTypeFilter />;
 }
 
 type PageProps = {
@@ -60,6 +70,7 @@ type PageProps = {
   subtitle: string;
   items: CatalogItem[];
   mediaType: MediaType;
+  showMediaTypeFilter?: boolean;
   loading?: boolean;
   loadingMore?: boolean;
   onEndReached?: () => void;
@@ -67,11 +78,32 @@ type PageProps = {
   error?: React.ReactElement | null;
 };
 
-function Page({ title, subtitle, items, mediaType, loading, loadingMore, onEndReached, skeleton, error }: PageProps) {
+function Page({
+  title,
+  subtitle,
+  items,
+  mediaType,
+  showMediaTypeFilter = false,
+  loading,
+  loadingMore,
+  onEndReached,
+  skeleton,
+  error,
+}: PageProps) {
   const [sortBy, setSortBy] = useState<SortField>('default');
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
+  const [filters, setFilters] = useState<CatalogFilters>(
+    showMediaTypeFilter ? { ...EMPTY_CATALOG_FILTERS, mediaType: 'all' } : EMPTY_CATALOG_FILTERS,
+  );
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const insets = useSafeAreaInsets();
+
+  const filterOptions = availableFilterOptions(items);
+  const filterCount = activeFilterCount(filters, showMediaTypeFilter);
+  const shown = sortItems(filterItems(items, filters), sortBy, sortOrder);
+  const resetFilters = () =>
+    setFilters(showMediaTypeFilter ? { ...EMPTY_CATALOG_FILTERS, mediaType: 'all' } : EMPTY_CATALOG_FILTERS);
 
   return (
     <Screen title={title}>
@@ -85,7 +117,9 @@ function Page({ title, subtitle, items, mediaType, loading, loadingMore, onEndRe
         }}
         viewMode={viewMode}
         onViewModeChange={setViewMode}
-        totalCount={items.length}
+        totalCount={shown.length}
+        filterCount={filterCount}
+        onOpenFilters={() => setFiltersOpen(true)}
       />
       {loading ? (
         skeleton
@@ -93,9 +127,16 @@ function Page({ title, subtitle, items, mediaType, loading, loadingMore, onEndRe
         error
       ) : items.length === 0 ? (
         <Text className="p-6 text-center font-t3-regular text-sm text-foreground-muted">Nothing here yet.</Text>
+      ) : shown.length === 0 ? (
+        <View className="items-center gap-3 p-6">
+          <Text className="text-center font-t3-regular text-sm text-foreground-muted">
+            No titles match your active filters.
+          </Text>
+          <Button label="Reset filters" variant="secondary" onPress={resetFilters} />
+        </View>
       ) : (
         <CatalogList
-          items={sortItems(items, sortBy, sortOrder)}
+          items={shown}
           mediaType={mediaType}
           viewMode={viewMode}
           onEndReached={onEndReached}
@@ -103,6 +144,16 @@ function Page({ title, subtitle, items, mediaType, loading, loadingMore, onEndRe
           bottomInset={insets.bottom}
         />
       )}
+      {filtersOpen ? (
+        <FilterSheet
+          filters={filters}
+          options={filterOptions}
+          resultCount={shown.length}
+          showMediaType={showMediaTypeFilter}
+          onChange={setFilters}
+          onClose={() => setFiltersOpen(false)}
+        />
+      ) : null}
     </Screen>
   );
 }
