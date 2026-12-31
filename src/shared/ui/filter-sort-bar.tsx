@@ -16,11 +16,12 @@ import {
   ArrowUpIcon,
   Grid2x2Icon,
   LayoutListIcon,
+  LayoutPanelLeftIcon,
   SlidersHorizontalIcon,
   XIcon,
 } from '@/shared/ui/icons';
 
-export type ViewMode = 'grid' | 'fullWidth';
+export type ViewMode = 'grid' | 'mosaic' | 'fullWidth';
 
 export type FilterOptions = {
   years: string[];
@@ -72,6 +73,7 @@ export function FilterSortBar({
   const colors = useColors();
   const views = [
     ['grid', Grid2x2Icon, 'Grid view'],
+    ['mosaic', LayoutPanelLeftIcon, 'Mosaic view'],
     ['fullWidth', LayoutListIcon, 'List view'],
   ] as const;
 
