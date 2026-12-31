@@ -1,4 +1,4 @@
-import BottomSheet, { BottomSheetScrollView } from '@expo/ui/community/bottom-sheet';
+import { BottomSheet, BottomSheetScrollView } from '@expo/ui/community/bottom-sheet';
 import { usePathname } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native';

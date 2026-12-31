@@ -251,12 +251,17 @@ function Player({
   const playing = session?.sources[session.activeIndex];
   const mediaTitle = session?.info.title;
 
-  const swapPlayer = () => {
+  // A player that has failed may report 0, so the last position seen is kept.
+  const lastPosition = useRef(session?.positionSeconds ?? 0);
+  if (started && !failure && time.currentTime > 0) lastPosition.current = time.currentTime;
+  const currentPosition = useCallback(() => (player.currentTime > 0 ? player.currentTime : lastPosition.current), [player]);
+
+  const swapPlayer = useCallback(() => {
     resumeAt.current = currentPosition();
     setStarted(false);
     setSwappedFor(slot);
     setMessage({ text: `Trying ${usesMpv ? 'ExoPlayer' : 'the MPV player'}…`, long: true });
-  };
+  }, [currentPosition, slot, usesMpv]);
   useEventListener(exoPlayer as unknown as EventEmitter<ExoPlayerEvents>, 'videoUnsupported', () => {
     if (preferences.engine === 'auto' && swappedFor !== slot) swapPlayer();
   });
@@ -287,15 +292,20 @@ function Player({
       setErrorText(null);
       setStarted(true);
     }
-  }, [mediaTitle, playing?.pluginId, playing?.provider, statusEvent, usesMpv, swappedFor, slot, preferences.engine]);
+  }, [mediaTitle, playing?.pluginId, playing?.provider, statusEvent, usesMpv, swappedFor, slot, preferences.engine, swapPlayer]);
 
+  const initialBrightness = useRef({
+    remember: preferences.rememberBrightness,
+    value: preferences.brightness,
+  });
   // Landscape without system bars, and the brightness goes back to the phone's own afterwards.
   useEffect(() => {
     void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => undefined);
     NavigationBar.setHidden(true);
-    if (preferences.rememberBrightness && preferences.brightness >= 0) {
-      levels.current.brightness = preferences.brightness;
-      void Brightness.setBrightnessAsync(preferences.brightness).catch(() => undefined);
+    const { remember, value } = initialBrightness.current;
+    if (remember && value >= 0) {
+      levels.current.brightness = value;
+      void Brightness.setBrightnessAsync(value).catch(() => undefined);
     }
     // Read ahead, so the first brightness swipe can start at once.
     void Brightness.getBrightnessAsync()
@@ -345,6 +355,15 @@ function Player({
     return () => clearTimeout(timer);
   }, [message]);
 
+  const touch = useCallback(() => setActivity((n) => n + 1), []);
+  const wasPlaying = useRef(false);
+  const closePanel = useCallback(() => {
+    setPanel(null);
+    if (wasPlaying.current) player.play();
+    wasPlaying.current = false;
+    touch();
+  }, [player, touch]);
+
   // Back closes a panel first, and does nothing while locked.
   useEffect(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -354,7 +373,7 @@ function Player({
       return true;
     });
     return () => listener.remove();
-  }, [panel, locked]);
+  }, [panel, locked, closePanel]);
 
   useEffect(() => {
     engine.setPlayerOptions(playerOptions(preferences, audioDelay, subtitleDelay));
@@ -460,19 +479,20 @@ function Player({
   }, [preferences.parentalGuide, isPlaying, warnings, imdbId]);
 
   const series = session?.info.series;
+  const hasSeries = Boolean(series);
   const episodeNumbers = series?.kind === 'tmdb' ? `${series.season}:${series.episode}` : null;
   const [introDb, setIntroDb] = useState<Segment[]>([]);
   useEffect(() => {
     setIntroDb([]);
     // Without its season and episode, a show's times cannot be told apart.
-    if (!imdbId || (series && !episodeNumbers)) return;
+    if (!imdbId || (hasSeries && !episodeNumbers)) return;
     const [season, episode] = episodeNumbers?.split(':').map(Number) ?? [];
     const controller = new AbortController();
     void loadSegments(imdbId, episodeNumbers ? { season: season!, episode: episode! } : null, controller.signal).then((found) => {
       if (!controller.signal.aborted) setIntroDb(found);
     });
     return () => controller.abort();
-  }, [imdbId, episodeNumbers]);
+  }, [imdbId, hasSeries, episodeNumbers]);
   const animeTimes = useAnimeSegments(session, preferences.animeSkip, preferences.animeSkipClientId);
   // The video's own chapters are exact, so they go before times made for another cut of it.
   const segments = mergeSegments(introDb, chapterSegments(chapters, duration), animeTimes);
@@ -539,20 +559,22 @@ function Player({
     duration: 0,
   });
 
-  const close = () => {
+  const close = useCallback(() => {
     void persistPosition();
     if (syncStateRef.current.media) {
       void scrobbler.stop(syncStateRef.current.media, syncStateRef.current.position, syncStateRef.current.duration);
     }
     router.back();
-  };
+  }, [persistPosition]);
 
-  const touch = () => setActivity((n) => n + 1);
   const seekedAt = useRef(0);
-  const seekTo = (seconds: number) => {
-    seekedAt.current = Date.now();
-    player.currentTime = Math.min(duration || seconds, Math.max(0, seconds));
-  };
+  const seekTo = useCallback(
+    (seconds: number) => {
+      seekedAt.current = Date.now();
+      player.currentTime = Math.min(duration || seconds, Math.max(0, seconds));
+    },
+    [player, duration],
+  );
 
   // Repeated double taps add up into one figure.
   const skips = useRef({ total: 0, time: 0 });
@@ -628,22 +650,21 @@ function Player({
     touch();
   };
 
-  const switchTo = (next: NonNullable<typeof session>) => {
-    cancelNext();
-    setErrorText(null);
-    setStarted(false);
-    setSubtitleTrack(null);
-    setSubtitleDelay(0);
-    autoSelected.current = { subtitle: false, audio: false };
-    resumeAt.current = next.positionSeconds;
-    lastPosition.current = next.positionSeconds;
-    stalls.current = [];
-    setSession(next);
-  };
-  // A player that has failed may report 0, so the last position seen is kept.
-  const lastPosition = useRef(session?.positionSeconds ?? 0);
-  if (started && !failure && time.currentTime > 0) lastPosition.current = time.currentTime;
-  const currentPosition = () => (player.currentTime > 0 ? player.currentTime : lastPosition.current);
+  const switchTo = useCallback(
+    (next: NonNullable<typeof session>) => {
+      cancelNext();
+      setErrorText(null);
+      setStarted(false);
+      setSubtitleTrack(null);
+      setSubtitleDelay(0);
+      autoSelected.current = { subtitle: false, audio: false };
+      resumeAt.current = next.positionSeconds;
+      lastPosition.current = next.positionSeconds;
+      stalls.current = [];
+      setSession(next);
+    },
+    [cancelNext],
+  );
 
   // Trakt/Simkl scrobbling (event-driven only: start, pause, stop, end) and remote resume.
   const syncMedia = extractMediaIds(session?.info);
@@ -780,27 +801,30 @@ function Player({
     return () => clearTimeout(timer);
   }, [stalled]);
 
-  const playEpisode = async (item: EpisodeItem, sources: StreamSource[], index: number) => {
-    if (!session?.info.series) return;
-    await persistPosition();
-    if (syncStateRef.current.media && syncStateRef.current.duration > 0) {
-      void scrobbler.stop(syncStateRef.current.media, syncStateRef.current.position, syncStateRef.current.duration);
-    }
-    const { store } = await getPluginManager();
-    const info = {
-      ...session.info,
-      ref: item.ref,
-      series: atEpisode(session.info.series, item),
-      episodeLine: episodeLine(item),
-      description: item.description || session.info.description,
-    };
-    switchTo(createPlaybackSession(info.title, item.resumeKey, sources, index, getResumePosition(store, item.resumeKey), info));
-    wasPlaying.current = false;
-    setPanel(null);
-    setControls(true);
-  };
+  const playEpisode = useCallback(
+    async (item: EpisodeItem, sources: StreamSource[], index: number) => {
+      if (!session?.info.series) return;
+      await persistPosition();
+      if (syncStateRef.current.media && syncStateRef.current.duration > 0) {
+        void scrobbler.stop(syncStateRef.current.media, syncStateRef.current.position, syncStateRef.current.duration);
+      }
+      const { store } = await getPluginManager();
+      const info = {
+        ...session.info,
+        ref: item.ref,
+        series: atEpisode(session.info.series, item),
+        episodeLine: episodeLine(item),
+        description: item.description || session.info.description,
+      };
+      switchTo(createPlaybackSession(info.title, item.resumeKey, sources, index, getResumePosition(store, item.resumeKey), info));
+      wasPlaying.current = false;
+      setPanel(null);
+      setControls(true);
+    },
+    [session, persistPosition, switchTo],
+  );
 
-  const playNext = async () => {
+  const playNext = useCallback(async () => {
     if (!nextEpisode || !activeSource) return;
     if (nextSearch.current) return;
     const controller = new AbortController();
@@ -817,7 +841,7 @@ function Player({
     }
     setMessage(null);
     await playEpisode(nextEpisode, sources, 0);
-  };
+  }, [nextEpisode, activeSource, cancelNext, playEpisode]);
 
   /** Set once the card has been swiped away, for the episode playing. */
   const [nextDismissed, setNextDismissed] = useState(false);
@@ -862,7 +886,7 @@ function Player({
       void playNext();
     }, 1000);
     return () => clearTimeout(timer);
-  }, [countdown, findingNext, panel, isPlaying, ended, stillWatching]);
+  }, [countdown, findingNext, panel, isPlaying, ended, stillWatching, close, playNext]);
 
   // Pressing play while being asked answers the question.
   const asking = stillWatching && nextDue;
@@ -900,7 +924,7 @@ function Player({
     autoSkipped.current.add(segmentKey);
     seekTo(segment.end);
     setMessage({ text: skipLabel(segment, duration).replace('Skip', 'Skipped'), icon: SkipForwardIcon });
-  }, [preferences.autoSkip, segmentKey]);
+  }, [preferences.autoSkip, segment, segmentKey, seekTo, duration]);
 
   const openExternally = () => {
     if (!playable) return;
@@ -910,17 +934,10 @@ function Player({
       .catch(() => toast('No other video player is installed'));
   };
 
-  const wasPlaying = useRef(false);
   const openPanel = (which: NonNullable<typeof panel>) => {
     wasPlaying.current = isPlaying;
     player.pause();
     setPanel(which);
-  };
-  const closePanel = () => {
-    setPanel(null);
-    if (wasPlaying.current) player.play();
-    wasPlaying.current = false;
-    touch();
   };
 
   if (!session || !activeSource) {
@@ -1437,16 +1454,23 @@ function useAddonSubtitles(session: PlaybackSession | null) {
   const key = session?.resumeKey ?? '';
   const imdbId = session?.info.imdbId;
   const series = session?.info.series;
+  const episode = series ? episodeOf(series) : null;
+  const hasEpisode = episode !== null;
+  const season = episode?.season ?? 0;
+  const episodeNumber = episode?.episode ?? 0;
   useEffect(() => {
     const controller = new AbortController();
     void getPluginManager()
-      .then(({ store }) => (imdbId ? loadAddonSubtitles(getSubtitleAddons(store), imdbId, series ? episodeOf(series) : null, controller.signal) : []))
+      .then(({ store }) =>
+        imdbId
+          ? loadAddonSubtitles(getSubtitleAddons(store), imdbId, hasEpisode ? { season, episode: episodeNumber } : null, controller.signal)
+          : [],
+      )
       .then((tracks) => {
         if (!controller.signal.aborted) setFound({ key, tracks });
       });
     return () => controller.abort();
-    // The key stands for the title and episode.
-  }, [key, imdbId]);
+  }, [key, imdbId, hasEpisode, season, episodeNumber]);
   const done = found?.key === key;
   return { addonSubtitles: done ? found.tracks : NO_TRACKS, addonsDone: done };
 }
@@ -1456,11 +1480,16 @@ const NO_TRACKS: SubtitleTrack[] = [];
 function useAnimeSegments(session: PlaybackSession | null, enabled: boolean, clientId: string) {
   const [found, setFound] = useState<Segment[]>([]);
   const key = session?.resumeKey;
+  const titlesKey = JSON.stringify(session?.info.animeTitles ?? []);
+  const series = session?.info.series;
+  const episode = series ? episodeOf(series) : null;
+  const season = episode?.season ?? null;
+  const episodeNumber = episode?.episode ?? 1;
   useEffect(() => {
     setFound([]);
-    const { animeTitles, series } = session?.info ?? {};
-    if (!enabled || !animeTitles?.length) return;
-    const at = series ? episodeOf(series) : { season: null, episode: 1 };
+    const animeTitles = JSON.parse(titlesKey) as string[];
+    if (!enabled || !animeTitles.length) return;
+    const at = { season, episode: episodeNumber };
     // Anime sites give each season its own page, named after it.
     const named = splitSeason(animeTitles[0]!);
     const anime = at.season === 1 && named.season > 1 ? { titles: [named.name], season: named.season, episode: at.episode } : { titles: animeTitles, ...at };
@@ -1469,7 +1498,7 @@ function useAnimeSegments(session: PlaybackSession | null, enabled: boolean, cli
       if (!controller.signal.aborted) setFound(segments);
     });
     return () => controller.abort();
-  }, [key, enabled, clientId]);
+  }, [key, enabled, clientId, titlesKey, season, episodeNumber]);
   return found;
 }
 

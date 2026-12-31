@@ -10,6 +10,8 @@ export function useMpvPlayer(
   takeStart: () => number,
 ): MpvPlayer | null {
   const active = source !== null;
+  // MpvPlayer is only an ambient type declaration in @engine; the runtime class lives on the default native module.
+  // eslint-disable-next-line import/no-named-as-default-member
   const player = useMemo(() => (active ? new engine.MpvPlayer() : null), [active]);
   useEffect(() => () => player?.release(), [player]);
 

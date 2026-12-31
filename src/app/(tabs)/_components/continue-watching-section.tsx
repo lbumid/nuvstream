@@ -3,13 +3,11 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { PlayIcon } from '@/shared/ui/icons';
 import { routes } from '@/shared/navigation/routes';
 import { listContinueWatching, percentWatched, type WatchProgress } from '@/shared/services/library/watch-progress.repository';
 import { getDatabase } from '@/shared/services/plugins/platform';
 import { PosterRow } from '@/shared/ui/poster-row';
 import { SectionHeader } from '@/shared/ui/section-header';
-import { useColors } from '@/shared/theme/index';
 
 /** The details page the entry came from, or null when there is none to return to. */
 function pageOf(item: WatchProgress) {
@@ -19,7 +17,6 @@ function pageOf(item: WatchProgress) {
 }
 
 export function ContinueWatchingSection() {
-  const colors = useColors();
   const [items, setItems] = useState<WatchProgress[]>([]);
 
   useFocusEffect(
