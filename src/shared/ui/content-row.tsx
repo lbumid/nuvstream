@@ -9,6 +9,7 @@ import { dedupeMedia, titleOf } from '@/shared/services/metadata/metadata.utils'
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 
 import { PosterCard } from './poster-card';
+import { menuTitle } from './title-menu';
 import { useColors } from '@/shared/theme/index';
 
 type Props = {
@@ -54,6 +55,7 @@ export function ContentRow({ title, items, mediaType, seeAll }: Props) {
             <PosterCard
               title={titleOf(item)}
               posterUrl={tmdbImageUrl(item.poster_path)}
+              menu={menuTitle(item, type)}
               onPress={() => router.push(routes.details(type, item.id))}
             />
           );

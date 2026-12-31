@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { CatalogItem, MediaType } from '@/shared/services/metadata/catalog.types';
@@ -7,6 +8,7 @@ import { genreName, titleOf, yearOf } from '@/shared/services/metadata/metadata.
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { STAR } from '@/shared/theme/index';
 import { StarIcon } from '@/shared/ui/icons';
+import { menuTitle, openTitleMenu, type ViewRef } from '@/shared/ui/title-menu';
 
 export type MosaicVariant = 'wide' | 'tall' | 'compact';
 
@@ -83,6 +85,7 @@ export function MosaicCard({
 }) {
   const title = titleOf(item);
   const year = yearOf(item);
+  const card = useRef<ViewRef>(null);
   const genre = genreName(item);
   const rating = item.vote_average && item.vote_average > 0 ? item.vote_average.toFixed(1) : null;
   const isWide = variant === 'wide';
@@ -94,7 +97,9 @@ export function MosaicCard({
 
   return (
     <Pressable
+      ref={card}
       onPress={onPress}
+      onLongPress={() => openTitleMenu(menuTitle(item, mediaType), card.current)}
       accessibilityRole="button"
       accessibilityLabel={year ? `${title}, ${year}` : title}
       style={[

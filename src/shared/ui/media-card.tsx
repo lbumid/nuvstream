@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { useRef } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { StarIcon } from '@/shared/ui/icons';
@@ -7,14 +8,18 @@ import { titleOf, yearOf } from '@/shared/services/metadata/metadata.utils';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 
 import { STAR } from '@/shared/theme/index';
+import { menuTitle, openTitleMenu, type ViewRef } from '@/shared/ui/title-menu';
 
 /** The wide card of the list view: backdrop, rating, type and a short overview. */
 export function MediaCard({ item, mediaType, onPress }: { item: CatalogItem; mediaType: MediaType; onPress: () => void }) {
   const image = tmdbImageUrl(item.backdrop_path || item.poster_path, 'w780');
   const year = yearOf(item);
+  const card = useRef<ViewRef>(null);
   return (
     <Pressable
+      ref={card}
       onPress={onPress}
+      onLongPress={() => openTitleMenu(menuTitle(item, mediaType), card.current)}
       accessibilityRole="button"
       accessibilityLabel={titleOf(item)}
       className="overflow-hidden rounded-2xl border border-border bg-card active:opacity-80"

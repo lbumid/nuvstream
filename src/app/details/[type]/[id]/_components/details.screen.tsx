@@ -36,10 +36,10 @@ import type { SeriesContext } from '@/shared/services/player/series';
 import { useTrailerPlayback } from '@/shared/services/youtube/use-trailer-playback';
 import { hasTitle, useListsStore } from '@/shared/state/use-lists-store';
 import { useColors } from '@/shared/theme/index';
+import { AddToListSheet } from '@/shared/ui/add-to-list-sheet';
 import { Button, Notice } from '@/shared/ui/controls';
 import { DetailsSkeleton } from '@/shared/ui/skeleton/page-skeletons';
 
-import { AddToListSheet } from './add-to-list.sheet';
 import { DetailsActionsSection } from './details-actions-section';
 import { DetailsArtworksModal, type ArtworkTab } from './details-artworks-modal';
 import { DetailsCastSection, type FeaturedCrewPerson } from './details-cast-section';

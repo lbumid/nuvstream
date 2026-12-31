@@ -11,6 +11,7 @@ import type { ViewMode } from './filter-sort-bar';
 import { MediaCard } from './media-card';
 import { groupMosaicRows, MosaicCard, type MosaicRow } from './mosaic-card';
 import { PosterCard } from './poster-card';
+import { menuTitle } from './title-menu';
 import { useColors } from '@/shared/theme/index';
 
 const GAP = 12;
@@ -180,6 +181,7 @@ export function CatalogList({ items, mediaType, viewMode, onEndReached, loadingM
               posterUrl={tmdbImageUrl(item.poster_path)}
               subtitle={yearOf(item)}
               rating={item.vote_average}
+              menu={menuTitle(item, type)}
               onPress={open}
             />
           </View>

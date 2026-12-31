@@ -6,6 +6,7 @@ import type { CatalogPersonCredit } from '@/shared/services/metadata/catalog.typ
 import { personShelves, titleOf, yearOf } from '@/shared/services/metadata/metadata.utils';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { PosterCard } from '@/shared/ui/poster-card';
+import { menuTitle } from '@/shared/ui/title-menu';
 import { PosterRow } from '@/shared/ui/poster-row';
 import { SectionHeader } from '@/shared/ui/section-header';
 
@@ -27,6 +28,7 @@ export function PersonShelves({ credits }: { credits: CatalogPersonCredit[] }) {
           {works.map((work) => (
             <PosterCard
               key={`${work.media_type}-${work.id}`}
+              menu={menuTitle(work, work.media_type === 'tv' ? 'tv' : 'movie')}
               title={titleOf(work)}
               posterUrl={tmdbImageUrl(work.poster_path)}
               subtitle={yearOf(work)}

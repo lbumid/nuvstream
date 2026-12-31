@@ -1,8 +1,10 @@
 import { Image } from 'expo-image';
+import { useRef } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { StarIcon } from '@/shared/ui/icons';
 import { STAR } from '@/shared/theme/index';
+import { openTitleMenu, type MenuTitle, type ViewRef } from '@/shared/ui/title-menu';
 
 type Props = {
   title: string;
@@ -14,19 +16,25 @@ type Props = {
   badge?: string;
   selected?: boolean;
   onPress: () => void;
+  /** The TMDB title behind the poster. With it, a long press opens the title menu. */
+  menu?: MenuTitle;
   width?: number;
 };
 
-export function PosterCard({ title, posterUrl, subtitle, detail, rating, badge, selected, onPress, width = 114 }: Props) {
+export function PosterCard({ title, posterUrl, subtitle, detail, rating, badge, selected, onPress, menu, width = 114 }: Props) {
+  const poster = useRef<ViewRef>(null);
   return (
     <Pressable
       onPress={onPress}
+      onLongPress={menu ? () => openTitleMenu(menu, poster.current) : undefined}
       accessibilityRole="button"
       accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
       style={{ width }}
       className="active:opacity-80"
     >
       <View
+        ref={poster}
+        collapsable={false}
         style={{ width, height: Math.round(width * 1.5) }}
         className={`overflow-hidden rounded-[14px] bg-grouped-card ${selected ? 'border-2 border-primary' : 'border border-border'}`}
       >

@@ -12,6 +12,7 @@ import { type FilmDept, type FilmSort, filmography, titleOf, yearOf } from '@/sh
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { Button, EmptyState } from '@/shared/ui/controls';
 import { PosterCard } from '@/shared/ui/poster-card';
+import { menuTitle } from '@/shared/ui/title-menu';
 import { PersonSkeleton } from '@/shared/ui/skeleton/page-skeletons';
 import { useColors } from '@/shared/theme/index';
 
@@ -83,6 +84,7 @@ export function PersonAllScreen({ personId }: { personId: number }) {
           <View className={`w-full pb-4 ${index % 2 ? 'items-end' : 'items-start'}`}>
             <PosterCard
               width={posterWidth}
+              menu={menuTitle(item, item.media_type === 'tv' ? 'tv' : 'movie')}
               title={titleOf(item)}
               posterUrl={tmdbImageUrl(item.poster_path)}
               badge={item.media_type === 'tv' ? 'TV' : 'Movie'}

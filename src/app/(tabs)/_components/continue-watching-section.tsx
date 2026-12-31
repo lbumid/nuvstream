@@ -8,6 +8,7 @@ import { listContinueWatching, percentWatched, type WatchProgress } from '@/shar
 import { getDatabase } from '@/shared/services/plugins/platform';
 import { PosterRow } from '@/shared/ui/poster-row';
 import { SectionHeader } from '@/shared/ui/section-header';
+import { useWatchedChanges } from '@/shared/ui/title-menu';
 
 /** The details page the entry came from, or null when there is none to return to. */
 function pageOf(item: WatchProgress) {
@@ -19,14 +20,18 @@ function pageOf(item: WatchProgress) {
 export function ContinueWatchingSection() {
   const [items, setItems] = useState<WatchProgress[]>([]);
 
+  // Marking a title watched from its poster does not move focus, so it is read again here.
+  const changes = useWatchedChanges();
+
   useFocusEffect(
     useCallback(() => {
+      void changes;
       let active = true;
       void getDatabase().then((db) => active && setItems(listContinueWatching(db)));
       return () => {
         active = false;
       };
-    }, []),
+    }, [changes]),
   );
 
   const shown = items.filter(pageOf);
