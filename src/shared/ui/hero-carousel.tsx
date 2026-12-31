@@ -1,17 +1,20 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { router, useIsFocused } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
+  cancelAnimation,
   Easing,
   Extrapolation,
   interpolate,
   type SharedValue,
   useAnimatedStyle,
   useSharedValue,
+  withTiming,
 } from 'react-native-reanimated';
-import { Carousel, type CarouselRef } from 'react-native-reanimated-carousel';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { routes } from '@/shared/navigation/routes';
 import type { CatalogItem, MediaType } from '@/shared/services/metadata/catalog.types';
@@ -21,96 +24,232 @@ import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { STAR, useColors } from '@/shared/theme/index';
 import { StarIcon } from '@/shared/ui/icons';
 
-// Parallax and sizing constants matching NuvioMobile's HomeHeroSection.kt.
+// Exact constants from NuvioMobile's HomeHeroSection.kt.
 const HERO_BACKGROUND_PARALLAX = 0.055;
 const HERO_BACKGROUND_SCALE = 1.14;
 const HERO_CONTENT_PARALLAX = 0.18;
-const HERO_AUTO_SCROLL_MS = 8000;
+const HERO_SCROLL_PARALLAX = 0.3;
+const HERO_SCROLL_DOWN_SCALE_MULTIPLIER = 0.0001;
+const HERO_SCROLL_UP_SCALE_MULTIPLIER = 0.002;
+const HERO_SCROLL_MAX_SCALE = 1.3;
+const HERO_SWIPE_THRESHOLD_FRACTION = 0.16;
+const HERO_SWIPE_VELOCITY_THRESHOLD = 300;
+const HERO_AUTO_SCROLL_INTERVAL_MS = 8000;
+const MOBILE_HERO_VIEWPORT_RATIO = 0.82;
+const MOBILE_HERO_MIN_HEIGHT_DP = 360;
+const MOBILE_HERO_MAX_HEIGHT_DP = 760;
+
+type HomeHeroLayout = {
+  isTablet: boolean;
+  heroHeight: number;
+  contentMaxWidth: number;
+  contentWidthFraction: number;
+  contentHorizontalPadding: number;
+  contentVerticalPadding: number;
+  bottomFadeHeight: number;
+  logoWidthFraction: number;
+};
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function homeHeroLayout(width: number, viewportHeight: number): HomeHeroLayout {
+  if (width >= 1200) {
+    return {
+      isTablet: true,
+      heroHeight: Math.round(clamp(width * 0.42, 360, 440)),
+      contentMaxWidth: 640,
+      contentWidthFraction: 0.56,
+      contentHorizontalPadding: 56,
+      contentVerticalPadding: 22,
+      bottomFadeHeight: 190,
+      logoWidthFraction: 0.58,
+    };
+  }
+  if (width >= 840) {
+    return {
+      isTablet: true,
+      heroHeight: Math.round(clamp(width * 0.46, 340, 420)),
+      contentMaxWidth: 560,
+      contentWidthFraction: 0.62,
+      contentHorizontalPadding: 40,
+      contentVerticalPadding: 20,
+      bottomFadeHeight: 180,
+      logoWidthFraction: 0.56,
+    };
+  }
+  if (width >= 600) {
+    return {
+      isTablet: true,
+      heroHeight: Math.round(clamp(width * 0.58, 320, 380)),
+      contentMaxWidth: 520,
+      contentWidthFraction: 0.72,
+      contentHorizontalPadding: 32,
+      contentVerticalPadding: 18,
+      bottomFadeHeight: 170,
+      logoWidthFraction: 0.54,
+    };
+  }
+  const viewportDrivenHeight = viewportHeight * MOBILE_HERO_VIEWPORT_RATIO;
+  const widthFallbackHeight = width * 1.16;
+  return {
+    isTablet: false,
+    heroHeight: Math.round(clamp(Math.min(viewportDrivenHeight, widthFallbackHeight), MOBILE_HERO_MIN_HEIGHT_DP, MOBILE_HERO_MAX_HEIGHT_DP)),
+    contentMaxWidth: 480,
+    contentWidthFraction: 1,
+    contentHorizontalPadding: 24,
+    contentVerticalPadding: 16,
+    bottomFadeHeight: 220,
+    logoWidthFraction: 0.62,
+  };
+}
 
 export function useHeroHeight() {
   const { width, height } = useWindowDimensions();
-  return Math.round(Math.min(760, Math.max(360, Math.min(height * 0.68, width * 1.16))));
+  return homeHeroLayout(width, height).heroHeight;
 }
 
-function HeroSlide({
+function wrapIndex(index: number, count: number): number {
+  'worklet';
+  return ((index % count) + count) % count;
+}
+
+function heroOffset(position: number, index: number, count: number): number {
+  'worklet';
+  if (count <= 1) return 0;
+  const raw = wrapIndex(position, count);
+  let offset = raw - index;
+  if (offset > count / 2) offset -= count;
+  if (offset < -count / 2) offset += count;
+  return offset;
+}
+
+function heroPageForItem(currentPage: number, itemIndex: number, itemCount: number): number {
+  const currentWrapped = wrapIndex(currentPage, itemCount);
+  const base = currentPage - currentWrapped + itemIndex;
+  const candidates = [base - itemCount, base, base + itemCount];
+  return candidates.reduce((best, c) => (Math.abs(c - currentPage) < Math.abs(best - currentPage) ? c : best));
+}
+
+function HeroMetaDot() {
+  return <View className="h-1 w-1 rounded-full bg-foreground opacity-70" />;
+}
+
+function HeroBackdropLayer({
+  item,
+  index,
+  count,
+  width,
+  position,
+  scrollY,
+}: {
+  item: CatalogItem;
+  index: number;
+  count: number;
+  width: number;
+  position: SharedValue<number>;
+  scrollY?: SharedValue<number>;
+}) {
+  const backdropStyle = useAnimatedStyle(() => {
+    const offset = heroOffset(position.value, index, count);
+    const visibility = interpolate(Math.abs(offset), [0, 1], [1, 0], Extrapolation.CLAMP);
+    const scrollOffset = scrollY ? scrollY.value : 0;
+    const scaleIncrease =
+      scrollOffset < 0
+        ? Math.abs(scrollOffset) * HERO_SCROLL_UP_SCALE_MULTIPLIER
+        : scrollOffset * HERO_SCROLL_DOWN_SCALE_MULTIPLIER;
+    const scrollScale = Math.min(HERO_SCROLL_MAX_SCALE, 1 + scaleIncrease);
+    const totalScale = HERO_BACKGROUND_SCALE * scrollScale;
+    return {
+      opacity: visibility,
+      zIndex: Math.round(visibility * 100),
+      transform: [
+        { translateX: -offset * width * HERO_BACKGROUND_PARALLAX },
+        { translateY: scrollOffset > 0 ? scrollOffset * HERO_SCROLL_PARALLAX : 0 },
+        { scale: totalScale },
+      ],
+    };
+  });
+
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, backdropStyle]}>
+      <Image
+        source={tmdbImageUrl(item.backdrop_path ?? item.poster_path, 'w1280')}
+        style={{ width: '100%', height: '100%' }}
+        contentFit="cover"
+        priority="high"
+      />
+    </Animated.View>
+  );
+}
+
+function HeroContentLayer({
   item,
   mediaType,
+  index,
+  count,
   width,
-  height,
-  relativeProgress,
-  screenColor,
+  layout,
+  position,
+  active,
+  onOpen,
 }: {
   item: CatalogItem;
   mediaType: MediaType;
+  index: number;
+  count: number;
   width: number;
-  height: number;
-  relativeProgress: SharedValue<number>;
-  screenColor: string;
+  layout: HomeHeroLayout;
+  position: SharedValue<number>;
+  active: boolean;
+  onOpen: () => void;
 }) {
   const { data } = useTitleImages(item.id, mediaType);
   const [logoFailed, setLogoFailed] = useState(false);
   const logo = data?.logos?.[0];
   const logoUri = !logoFailed ? tmdbImageUrl(logo?.file_path, 'w500') : null;
-  const logoWidth = Math.min(width * 0.68, 300);
-  const year = yearOf(item);
+  const availableContentWidth = Math.min(
+    (width - layout.contentHorizontalPadding * 2) * layout.contentWidthFraction,
+    layout.contentMaxWidth,
+  );
+  const logoWidth = availableContentWidth * layout.logoWidthFraction;
+  const typeLabel = mediaType === 'tv' ? 'Series' : 'Movie';
   const genre = genreName(item);
-  const metaParts = [mediaType === 'tv' ? 'Series' : 'Movie', genre, year].filter(Boolean);
-  const screen = (alpha: string) => `${screenColor}${alpha}`;
+  const year = yearOf(item);
+  const rating = item.vote_average && item.vote_average > 0 ? item.vote_average.toFixed(1) : null;
+  const metaParts = [typeLabel, genre, year].filter((part): part is string => Boolean(part));
 
-  // Background poster cross-fades and drifts with subtle parallax on swipe.
-  const backdropStyle = useAnimatedStyle(() => {
-    const offset = relativeProgress.value;
-    const visibility = interpolate(Math.abs(offset), [0, 1], [1, 0], Extrapolation.CLAMP);
-    return {
-      opacity: visibility,
-      transform: [
-        { translateX: -offset * width * HERO_BACKGROUND_PARALLAX },
-        { scale: HERO_BACKGROUND_SCALE },
-      ],
-    };
-  });
-
-  // Logo and metadata travel slightly faster and cross-fade in sync with the poster.
   const contentStyle = useAnimatedStyle(() => {
-    const offset = relativeProgress.value;
+    const offset = heroOffset(position.value, index, count);
     const visibility = interpolate(Math.abs(offset), [0, 1], [1, 0], Extrapolation.CLAMP);
     return {
       opacity: visibility,
+      zIndex: Math.round(visibility * 100),
       transform: [{ translateX: -offset * width * HERO_CONTENT_PARALLAX }],
     };
   });
 
   return (
-    <Pressable
-      onPress={() => router.push(routes.details(mediaType, item.id))}
-      accessibilityRole="button"
-      accessibilityLabel={`Open ${titleOf(item)}`}
-      style={{ width, height }}
-      className="overflow-hidden"
+    <Animated.View
+      pointerEvents={active ? 'box-none' : 'none'}
+      style={[
+        {
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          alignItems: layout.isTablet ? 'flex-start' : 'center',
+        },
+        contentStyle,
+      ]}
     >
-      <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]}>
-        <Image
-          source={tmdbImageUrl(item.backdrop_path ?? item.poster_path, 'w1280')}
-          style={{ width: '100%', height: '100%' }}
-          contentFit="cover"
-          priority="high"
-        />
-      </Animated.View>
-
-      {/* Bottom fade sits between backdrop and logo/metadata so artwork blends smoothly without dimming the logo. */}
-      <LinearGradient
-        pointerEvents="none"
-        colors={[screen('00'), screen('55'), screen('cc'), screen('ff')]}
-        locations={[0, 0.42, 0.78, 1]}
-        style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 260 }}
-      />
-
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          { position: 'absolute', left: 24, right: 24, bottom: 44, alignItems: 'center' },
-          contentStyle,
-        ]}
+      <Pressable
+        onPress={onOpen}
+        disabled={!active}
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${titleOf(item)}`}
+        style={{ alignItems: layout.isTablet ? 'flex-start' : 'center', width: '100%' }}
       >
         {logoUri ? (
           <Image
@@ -119,53 +258,60 @@ function HeroSlide({
             onError={() => setLogoFailed(true)}
             style={{
               width: logoWidth,
-              height: Math.min(logoWidth / (logo?.aspect_ratio || 2.5), 110),
-              marginBottom: 12,
+              height: Math.round(logoWidth / 2.6),
             }}
           />
         ) : (
           <Text
-            className="mb-3 text-center font-t3-bold text-[34px] leading-tight text-foreground"
             numberOfLines={2}
+            className={`w-full font-t3-bold text-[32px] leading-tight text-foreground ${layout.isTablet ? 'text-left' : 'text-center'}`}
           >
             {titleOf(item)}
           </Text>
         )}
-        <View className="flex-row flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
-          {metaParts.map((part, idx) => (
-            <View key={part} className="flex-row items-center gap-2.5">
-              {idx > 0 ? <Text className="text-xs text-foreground-muted">•</Text> : null}
-              <Text className="font-t3-medium text-sm text-foreground">{part}</Text>
+      </Pressable>
+
+      <View
+        className={`mt-3 w-full flex-row flex-wrap items-center gap-x-2 gap-y-2 ${layout.isTablet ? 'justify-start' : 'justify-center'}`}
+      >
+        {metaParts.map((part, idx) => (
+          <View key={part} className="flex-row items-center gap-2">
+            {idx > 0 ? <HeroMetaDot /> : null}
+            <Text className="font-t3-bold text-[13px] text-foreground" numberOfLines={1}>
+              {part}
+            </Text>
+          </View>
+        ))}
+        {rating ? (
+          <View className="flex-row items-center gap-2">
+            {metaParts.length > 0 ? <HeroMetaDot /> : null}
+            <View className="flex-row items-center gap-1">
+              <StarIcon size={12} color={STAR} fill={STAR} />
+              <Text className="font-t3-bold text-[13px] text-foreground">{rating}</Text>
             </View>
-          ))}
-          {item.vote_average && item.vote_average > 0 ? (
-            <View className="flex-row items-center gap-1 rounded-full bg-black/45 px-2 py-0.5">
-              <StarIcon size={11} color={STAR} fill={STAR} />
-              <Text className="font-t3-bold text-xs text-white">{item.vote_average.toFixed(1)}</Text>
-            </View>
-          ) : null}
-        </View>
-      </Animated.View>
-    </Pressable>
+          </View>
+        ) : null}
+      </View>
+    </Animated.View>
   );
 }
 
 function HeroPaginationDot({
   index,
   count,
-  progress,
+  position,
   label,
   onPress,
 }: {
   index: number;
   count: number;
-  progress: SharedValue<number>;
+  position: SharedValue<number>;
   label: string;
   onPress: () => void;
 }) {
   const colors = useColors();
   const dotStyle = useAnimatedStyle(() => {
-    const raw = ((progress.value % count) + count) % count;
+    const raw = wrapIndex(position.value, count);
     const direct = Math.abs(raw - index);
     const wrapped = Math.min(direct, count - direct);
     const activeFraction = interpolate(wrapped, [0, 1], [1, 0], Extrapolation.CLAMP);
@@ -176,93 +322,220 @@ function HeroPaginationDot({
   });
 
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      hitSlop={6}
-    >
-      <Animated.View
-        style={[
-          { height: 8, borderRadius: 4, backgroundColor: colors.foreground },
-          dotStyle,
-        ]}
-      />
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={6}>
+      <Animated.View style={[{ height: 8, borderRadius: 4, backgroundColor: colors.foreground }, dotStyle]} />
     </Pressable>
   );
 }
 
-/** Home hero carousel modeled after NuvioMobile: poster, logo and dots transition smoothly together on swipe. */
-export function HeroCarousel({ items, mediaType }: { items: CatalogItem[]; mediaType: MediaType }) {
-  const { width } = useWindowDimensions();
-  const height = useHeroHeight();
+/** Exact port of NuvioMobile's HomeHeroSection: parallax crossfade pager, View Details pill, scroll parallax and pill dots. */
+export function HeroCarousel({
+  items,
+  mediaType,
+  scrollY,
+}: {
+  items: CatalogItem[];
+  mediaType: MediaType;
+  scrollY?: SharedValue<number>;
+}) {
+  const { width, height: viewportHeight } = useWindowDimensions();
+  const layout = homeHeroLayout(width, viewportHeight);
   const colors = useColors();
-  const carousel = useRef<CarouselRef>(null);
-  const progress = useSharedValue(0);
+  const focused = useIsFocused();
+
   const slides = items.slice(0, 8);
-  if (slides.length === 0) return null;
-  const canLoop = slides.length > 1;
+  const count = slides.length;
+  const canLoop = count > 1;
+
+  const [activeIndex, setActiveIndex] = useState(0);
+  const position = useSharedValue(0);
+  const dragStart = useSharedValue(0);
+  const isDragging = useSharedValue(false);
+
+  const safeActiveIndex = count > 0 ? wrapIndex(activeIndex, count) : 0;
+  const currentItem = slides[safeActiveIndex];
+
+  const snapToPage = useCallback(
+    (targetPage: number) => {
+      if (count <= 0) return;
+      position.value = withTiming(targetPage, {
+        duration: 420,
+        easing: Easing.out(Easing.cubic),
+      });
+      setActiveIndex(wrapIndex(targetPage, count));
+    },
+    [count, position],
+  );
+
+  // Auto-advance every 8s like NuvioMobile, resetting on manual swipe and pausing when unfocused.
+  useEffect(() => {
+    if (!focused || !canLoop) return;
+    const timer = setTimeout(() => {
+      if (isDragging.value) return;
+      const nextPage = Math.round(position.value) + 1;
+      snapToPage(nextPage);
+    }, HERO_AUTO_SCROLL_INTERVAL_MS);
+    return () => clearTimeout(timer);
+  }, [focused, canLoop, safeActiveIndex, isDragging, position, snapToPage]);
+
+  const pan = usePanGesture({
+    enabled: canLoop,
+    activeOffsetX: [-10, 10],
+    failOffsetY: [-10, 10],
+    onBegin: () => {
+      'worklet';
+      cancelAnimation(position);
+      dragStart.value = position.value;
+      isDragging.value = true;
+    },
+    onUpdate: (event) => {
+      'worklet';
+      if (width <= 0) return;
+      position.value = dragStart.value - event.translationX / width;
+    },
+    onDeactivate: (event) => {
+      'worklet';
+      const startPage = Math.round(dragStart.value);
+      const totalDx = event.translationX;
+      const velocityX = event.velocityX;
+      const thresholdPassed =
+        Math.abs(totalDx) > width * HERO_SWIPE_THRESHOLD_FRACTION ||
+        Math.abs(velocityX) > HERO_SWIPE_VELOCITY_THRESHOLD;
+      let targetPage = startPage;
+      if (thresholdPassed) {
+        if (totalDx > 0) targetPage = startPage - 1;
+        else if (totalDx < 0) targetPage = startPage + 1;
+      }
+      position.value = withTiming(targetPage, {
+        duration: 420,
+        easing: Easing.out(Easing.cubic),
+      });
+      scheduleOnRN(setActiveIndex, wrapIndex(targetPage, count));
+    },
+    onFinalize: () => {
+      'worklet';
+      isDragging.value = false;
+    },
+  });
+
+  if (!currentItem) return null;
+
   const screen = (alpha: string) => `${colors.screen}${alpha}`;
+  const openItem = (item: CatalogItem) => router.push(routes.details(mediaType, item.id));
 
   return (
-    <View style={{ width, height }} className="overflow-hidden rounded-b-[28px] bg-screen">
-      <Carousel
-        ref={carousel}
-        style={{ width, height }}
-        itemSize={width}
-        data={slides}
-        loop={canLoop}
-        autoplay={canLoop}
-        autoplayInterval={HERO_AUTO_SCROLL_MS}
-        progress={progress}
-        animation={{ type: 'timing', duration: 600, easing: Easing.out(Easing.cubic) }}
-        // Keep slides stacked in place while inner layers drive parallax and opacity.
-        itemAnimation={(value: number) => {
-          'worklet';
-          const distance = Math.abs(value);
-          return {
-            opacity: distance >= 1 ? 0 : 1,
-            zIndex: Math.round(interpolate(distance, [0, 1], [10, 0], Extrapolation.CLAMP)),
-            transform: [{ translateX: 0 }],
-          };
-        }}
-        renderItem={({ item, relativeProgress }) => (
-          <HeroSlide
-            item={item}
-            mediaType={mediaType}
-            width={width}
-            height={height}
-            relativeProgress={relativeProgress}
-            screenColor={colors.screen}
-          />
-        )}
-      />
-
-      {/* Top gradient keeps the round profile avatar legible over bright posters. */}
-      <LinearGradient
-        pointerEvents="none"
-        colors={[screen('88'), screen('00')]}
-        style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 110 }}
-      />
-
-      {canLoop ? (
-        <View
-          pointerEvents="box-none"
-          className="absolute bottom-4 left-0 right-0 flex-row items-center justify-center"
-          style={{ gap: 8 }}
-        >
+    <GestureDetector gesture={pan}>
+      <View
+        style={{ width, height: layout.heroHeight }}
+        className="overflow-hidden rounded-b-[28px] bg-screen"
+      >
+        <View style={StyleSheet.absoluteFill}>
           {slides.map((item, index) => (
-            <HeroPaginationDot
+            <HeroBackdropLayer
               key={item.id}
+              item={item}
               index={index}
-              count={slides.length}
-              progress={progress}
-              label={`Show ${titleOf(item)}`}
-              onPress={() => carousel.current?.scrollTo({ index, animated: true })}
+              count={count}
+              width={width}
+              position={position}
+              scrollY={scrollY}
             />
           ))}
         </View>
-      ) : null}
-    </View>
+
+        {/* Full-height subtle gradient tint matching NuvioMobile's HomeHeroSection.kt. */}
+        <LinearGradient
+          pointerEvents="none"
+          colors={[screen('05'), screen('1f'), screen('57'), screen('c7')]}
+          locations={[0, 0.33, 0.66, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+
+        {/* Top fade keeps the round profile avatar legible over bright posters. */}
+        <LinearGradient
+          pointerEvents="none"
+          colors={[screen('88'), screen('00')]}
+          style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 110 }}
+        />
+
+        {/* Bottom fade into the screen background. */}
+        <LinearGradient
+          pointerEvents="none"
+          colors={[screen('00'), screen('ff')]}
+          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: layout.bottomFadeHeight }}
+        />
+
+        {/* Bottom content column: stacked crossfading hero content + stationary View Details pill + dots. */}
+        <View
+          pointerEvents="box-none"
+          style={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: 0,
+            paddingHorizontal: layout.contentHorizontalPadding,
+            paddingVertical: layout.contentVerticalPadding,
+            alignItems: layout.isTablet ? 'flex-start' : 'center',
+          }}
+        >
+          <View
+            pointerEvents="box-none"
+            style={{
+              width: `${Math.round(layout.contentWidthFraction * 100)}%`,
+              maxWidth: layout.contentMaxWidth,
+              minHeight: 150,
+            }}
+          >
+            {slides.map((item, index) => (
+              <HeroContentLayer
+                key={item.id}
+                item={item}
+                mediaType={mediaType}
+                index={index}
+                count={count}
+                width={width}
+                layout={layout}
+                position={position}
+                active={index === safeActiveIndex}
+                onOpen={() => openItem(item)}
+              />
+            ))}
+          </View>
+
+          {!layout.isTablet ? (
+            <Pressable
+              onPress={() => openItem(currentItem)}
+              accessibilityRole="button"
+              accessibilityLabel={`View details for ${titleOf(currentItem)}`}
+              className="mt-3.5 rounded-full bg-foreground px-7 py-3 active:opacity-85"
+            >
+              <Text className="font-t3-bold text-[15px] text-screen">View Details</Text>
+            </Pressable>
+          ) : null}
+
+          {canLoop ? (
+            <View
+              pointerEvents="box-none"
+              className="flex-row items-center justify-center"
+              style={{ marginTop: layout.isTablet ? 14 : 12, gap: 8 }}
+            >
+              {slides.map((item, index) => (
+                <HeroPaginationDot
+                  key={item.id}
+                  index={index}
+                  count={count}
+                  position={position}
+                  label={`Show ${titleOf(item)}`}
+                  onPress={() => {
+                    const currentPage = Math.round(position.value);
+                    snapToPage(heroPageForItem(currentPage, index, count));
+                  }}
+                />
+              ))}
+            </View>
+          ) : null}
+        </View>
+      </View>
+    </GestureDetector>
   );
 }

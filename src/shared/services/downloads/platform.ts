@@ -217,6 +217,18 @@ function createExpoDownloadExecutor(): DownloadExecutor {
 /** Free space left on the phone, for the Downloads screen. */
 export const getFreeSpace = getFreeDiskBytes;
 
+/** Total and free device storage in bytes, for the Internal Storage bar on the Downloads screen. */
+export async function getStorageStats(): Promise<{ total: number; free: number } | null> {
+  try {
+    const total = Paths.totalDiskSpace;
+    const free = Paths.availableDiskSpace;
+    if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(free) || free < 0) return null;
+    return { total, free: Math.min(free, total) };
+  } catch {
+    return null;
+  }
+}
+
 /** Where the parts of a finished download are, with paths the native side can open. */
 async function planExport(record: DownloadRecord): Promise<ExportPlan> {
   const local = record.localPath!;

@@ -1,4 +1,5 @@
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
+import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ProfileHeaderButton } from '@/shared/ui/profile-button';
@@ -10,10 +11,21 @@ import { SavedListsSection } from './_components/saved-lists-section';
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.value = event.contentOffset.y;
+    },
+  });
   return (
     <View className="flex-1 bg-screen">
-      <ScrollView contentContainerStyle={{ paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
-        <HomeHeroSection />
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{ paddingBottom: 32 }}
+        showsVerticalScrollIndicator={false}
+      >
+        <HomeHeroSection scrollY={scrollY} />
         <View className="absolute right-4" style={{ top: insets.top + 8 }}>
           <ProfileHeaderButton />
         </View>
@@ -23,7 +35,7 @@ export default function HomeScreen() {
         <HomeRowSection title="Popular - Movies" section="popular" mediaType="movie" />
         <HomeRowSection title="Popular - Series" section="popular" mediaType="tv" />
         <HomeRowSection title="Top Rated" section="topRated" mediaType="movie" />
-      </ScrollView>
+      </Animated.ScrollView>
     </View>
   );
 }

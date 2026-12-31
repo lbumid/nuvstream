@@ -4,6 +4,7 @@ import { getTmdbApiKey } from '@/shared/services/sources/plugin-settings';
 import type {
   CatalogCertification,
   CatalogCollection,
+  CatalogCompanyDetails,
   CatalogDetails,
   CatalogItem,
   CatalogLogo,
@@ -98,4 +99,15 @@ export const tmdb = {
   },
 
   getCollection: (id: number) => request<CatalogCollection>(`/collection/${id}`),
+
+  getCompany: (id: number) => request<CatalogCompanyDetails>(`/company/${id}`),
+
+  async getCompanyTitles(id: number, type: MediaType, page = 1): Promise<CatalogItem[]> {
+    const data = await request<{ results?: CatalogItem[] }>(`/discover/${type}`, {
+      with_companies: String(id),
+      sort_by: 'popularity.desc',
+      page: String(page),
+    });
+    return (data.results ?? []).map((item) => ({ ...item, media_type: item.media_type ?? type }));
+  },
 };

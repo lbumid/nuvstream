@@ -24,6 +24,7 @@ type Props = {
   ratings?: Rating[];
   trailer?: { playback: TrailerPlayback; muted: boolean; toggleMute: () => void };
   onShare?: () => void;
+  showHeaderButtons?: boolean;
 };
 
 function NavButton({ label, onPress, children }: { label: string; onPress: () => void; children: React.ReactNode }) {
@@ -40,7 +41,7 @@ function NavButton({ label, onPress, children }: { label: string; onPress: () =>
 }
 
 export function DetailsHeroSection(props: Props) {
-  const { title, backdropUri, logo, meta, ageRating, ratings = [], trailer } = props;
+  const { title, backdropUri, logo, meta, ageRating, ratings = [], trailer, showHeaderButtons = true } = props;
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const { width } = useWindowDimensions();
@@ -58,6 +59,7 @@ export function DetailsHeroSection(props: Props) {
         {trailer?.playback.status === 'ready' && trailer.playback.stream ? (
           <View className="absolute bottom-0 left-0 right-0 top-0 bg-black" pointerEvents="none">
             <TrailerPlayer
+              key={trailer.playback.stream.url}
               stream={trailer.playback.stream}
               muted={trailer.muted}
               loop
@@ -78,23 +80,25 @@ export function DetailsHeroSection(props: Props) {
           locations={[0, 0.35, 0.75, 1]}
           style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 200 }}
         />
-        <View className="absolute left-4 right-4 flex-row items-center justify-between" style={{ top: insets.top + 8 }}>
-          <NavButton label="Back" onPress={() => router.back()}>
-            <ChevronLeftIcon size={22} color="#ffffff" />
-          </NavButton>
-          <View className="flex-row items-center gap-2">
-            {trailer ? (
-              <NavButton label={trailer.muted ? 'Unmute trailer' : 'Mute trailer'} onPress={trailer.toggleMute}>
-                {trailer.muted ? <VolumeOffIcon size={19} color="#ffffff" /> : <VolumeIcon size={19} color="#ffffff" />}
-              </NavButton>
-            ) : null}
-            {props.onShare ? (
-              <NavButton label="Share" onPress={props.onShare}>
-                <Share2Icon size={18} color="#ffffff" />
-              </NavButton>
-            ) : null}
+        {showHeaderButtons ? (
+          <View className="absolute left-4 right-4 flex-row items-center justify-between" style={{ top: insets.top + 8 }}>
+            <NavButton label="Back" onPress={() => router.back()}>
+              <ChevronLeftIcon size={22} color="#ffffff" />
+            </NavButton>
+            <View className="flex-row items-center gap-2">
+              {trailer ? (
+                <NavButton label={trailer.muted ? 'Unmute trailer' : 'Mute trailer'} onPress={trailer.toggleMute}>
+                  {trailer.muted ? <VolumeOffIcon size={19} color="#ffffff" /> : <VolumeIcon size={19} color="#ffffff" />}
+                </NavButton>
+              ) : null}
+              {props.onShare ? (
+                <NavButton label="Share" onPress={props.onShare}>
+                  <Share2Icon size={18} color="#ffffff" />
+                </NavButton>
+              ) : null}
+            </View>
           </View>
-        </View>
+        ) : null}
       </View>
 
       <View className="-mt-8 px-4">

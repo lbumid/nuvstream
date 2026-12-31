@@ -2,7 +2,17 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import type { CatalogPersonCredit } from '../catalog.types.ts';
-import { ageOn, dedupeMedia, filmography, personShelves, sortItems } from '../metadata.utils.ts';
+import {
+  activeFilterCount,
+  ageOn,
+  availableFilterOptions,
+  dedupeMedia,
+  EMPTY_CATALOG_FILTERS,
+  filmography,
+  filterItems,
+  personShelves,
+  sortItems,
+} from '../metadata.utils.ts';
 
 const credit = (id: number, extra: Partial<CatalogPersonCredit> = {}): CatalogPersonCredit => ({
   id,
@@ -62,5 +72,26 @@ describe('metadata utils', () => {
   it('counts age by the birthday, not the calendar year', () => {
     assert.equal(ageOn('1990-06-15', '2026-06-14'), 35);
     assert.equal(ageOn('1990-06-15', '2026-06-15'), 36);
+  });
+
+  it('extracts sorted filter options and filters by year, genre, rating, and type', () => {
+    const items = [
+      credit(1, { release_date: '2024-03-01', genre_ids: [28, 18], vote_average: 7.5, media_type: 'movie' }),
+      credit(2, { first_air_date: '2026-01-10', genre_ids: [35], vote_average: 8.2, media_type: 'tv' }),
+      credit(3, { release_date: '2024-09-12', genre_ids: [28], vote_average: 5.4, media_type: 'movie' }),
+    ];
+    assert.deepEqual(availableFilterOptions(items), {
+      years: ['2026', '2024'],
+      genres: [
+        { id: 28, name: 'Action' },
+        { id: 35, name: 'Comedy' },
+        { id: 18, name: 'Drama' },
+      ],
+    });
+    assert.deepEqual(filterItems(items, { ...EMPTY_CATALOG_FILTERS, year: '2024' }).map((i) => i.id), [1, 3]);
+    assert.deepEqual(filterItems(items, { ...EMPTY_CATALOG_FILTERS, genreId: 28, minRating: 7 }).map((i) => i.id), [1]);
+    assert.deepEqual(filterItems(items, { ...EMPTY_CATALOG_FILTERS, mediaType: 'tv' }).map((i) => i.id), [2]);
+    assert.equal(activeFilterCount({ ...EMPTY_CATALOG_FILTERS, year: '2024', mediaType: 'tv' }), 1);
+    assert.equal(activeFilterCount({ ...EMPTY_CATALOG_FILTERS, year: '2024', mediaType: 'tv' }, true), 2);
   });
 });

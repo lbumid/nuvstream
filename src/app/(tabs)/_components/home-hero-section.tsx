@@ -1,4 +1,5 @@
 import { View } from 'react-native';
+import type { SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSection } from '@/shared/services/metadata/hooks';
@@ -6,7 +7,7 @@ import { Button, Notice } from '@/shared/ui/controls';
 import { HeroCarousel, useHeroHeight } from '@/shared/ui/hero-carousel';
 import { HeroSkeleton } from '@/shared/ui/skeleton/page-skeletons';
 
-export function HomeHeroSection() {
+export function HomeHeroSection({ scrollY }: { scrollY?: SharedValue<number> }) {
   const trending = useSection('trending', 'movie');
   const height = useHeroHeight();
   const insets = useSafeAreaInsets();
@@ -20,5 +21,5 @@ export function HomeHeroSection() {
       </View>
     );
   }
-  return <HeroCarousel items={trending.data} mediaType="movie" />;
+  return <HeroCarousel items={trending.data} mediaType="movie" scrollY={scrollY} />;
 }

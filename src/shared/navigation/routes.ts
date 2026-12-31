@@ -20,6 +20,7 @@ export const routes = {
   }),
   person: (id: number) => `/person/${id}` as Href,
   personAll: (id: number) => `/person/${id}/all` as Href,
+  company: (id: number) => `/company/${id}` as Href,
   player: () => '/player' as Href,
   downloads: (key: string): Href => ({ pathname: '/library', params: { key } }),
 };

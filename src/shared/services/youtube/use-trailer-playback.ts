@@ -30,12 +30,12 @@ export function useTrailerPlayback(trailerKey: string | null): TrailerPlayback {
   const tokenRef = useRef(0);
   const playerErrorRetriedRef = useRef(false);
 
-  // Render-phase adjustment: key changed → back to resolving (or idle).
+  // Render-phase adjustment: key changed → back to resolving without keeping a stale stream (or idle).
   if (prevKey !== trailerKey) {
     setPrevKey(trailerKey);
     setState(
       trailerKey
-        ? { status: "resolving", stream: state.stream }
+        ? { status: "resolving", stream: null }
         : IDLE,
     );
   }
