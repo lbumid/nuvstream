@@ -18,7 +18,7 @@ permissions:
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   checks:
@@ -54,6 +54,14 @@ jobs:
     env:
       NUVSTREAM_VERSION: ${{ needs.version.outputs.version }}
       EXPO_PUBLIC_TMDB_API_KEY: ${{ secrets.EXPO_PUBLIC_TMDB_API_KEY }}
+      GRADLE_JVMARGS: -Xmx6g -XX:MaxMetaspaceSize=1536m
+      GRADLE_MAX_WORKERS: "4"
+      GRADLE_CONSOLE: plain
+      GRADLE_BUILD_CACHE: "true"
+      CCACHE_MAXSIZE: 1G
+      CCACHE_COMPILERCHECK: content
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -64,11 +72,43 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-          cache: gradle
+      # Use setup-gradle instead of setup-java's cache so it does not collide with checks / Engine
+      # (android/ does not exist until expo prebuild runs).
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop' }}
+      - uses: actions/cache@v6
+        with:
+          path: modules/engine/android/libs
+          key: native-libs-${{ hashFiles('scripts/fetch-native-libraries.mjs') }}
       - run: npm ci
       # The version pinned in app.json, which GitHub's machines do not include.
-      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;$(node -p 'JSON.stringify(require("./app.json")).match(/"cmakeVersion":"([^"]+)"/)[1]')"
+      - id: cmake
+        run: echo "version=$(node -p 'JSON.stringify(require("./app.json")).match(/"cmakeVersion":"([^"]+)"/)[1]')" >> "$GITHUB_OUTPUT"
+      - id: cmake-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.ANDROID_HOME }}/cmake/${{ steps.cmake.outputs.version }}
+          key: cmake-Linux-${{ steps.cmake.outputs.version }}
+      - if: steps.cmake-cache.outputs.cache-hit != 'true'
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;${{ steps.cmake.outputs.version }}"
+      - name: Set up ccache
+        run: |
+          if ! command -v ccache >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ccache
+          fi
+          echo "CCACHE_DIR=$HOME/.cache/ccache" >> "$GITHUB_ENV"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ccache
+          key: ccache-Linux-${{ matrix.abi }}-${{ hashFiles('package-lock.json', 'app.json', 'patches/**') }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-Linux-${{ matrix.abi }}-${{ hashFiles('package-lock.json', 'app.json', 'patches/**') }}-
+            ccache-Linux-${{ matrix.abi }}-
+      - run: ccache --zero-stats
       - run: npm run build:apk:clean -- --abi=${{ matrix.abi }}
+      - if: always()
+        run: ccache --show-stats
       - uses: actions/upload-artifact@v7
         with:
           name: unsigned-${{ matrix.abi }}
