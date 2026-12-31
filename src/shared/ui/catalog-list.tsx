@@ -9,10 +9,14 @@ import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 
 import type { ViewMode } from './filter-sort-bar';
 import { MediaCard } from './media-card';
+import { groupMosaicRows, MosaicCard, type MosaicRow } from './mosaic-card';
 import { PosterCard } from './poster-card';
 import { useColors } from '@/shared/theme/index';
 
 const GAP = 12;
+const MOSAIC_WIDE_HEIGHT = 172;
+const MOSAIC_SPLIT_HEIGHT = 312;
+const MOSAIC_PAIR_HEIGHT = 176;
 
 /** Poster columns that fit the screen, and the width of one. */
 export function usePosterGrid(): { columns: number; itemWidth: number } {
@@ -32,13 +36,115 @@ type Props = {
   bottomInset?: number;
 };
 
-/** The paged results of search and of a "see all" page, as a grid or as wide cards. */
+/** The paged results of search and of a "see all" page, as a grid, mosaic, or wide cards. */
 export function CatalogList({ items, mediaType, viewMode, onEndReached, loadingMore, footer, bottomInset = 0 }: Props) {
   const colors = useColors();
   const { columns, itemWidth } = usePosterGrid();
   const grid = viewMode === 'grid';
   const typeOf = (item: CatalogItem): MediaType =>
     item.media_type === 'movie' || item.media_type === 'tv' ? item.media_type : mediaType;
+  const keyOf = (item: CatalogItem) => `${typeOf(item)}-${item.id}`;
+  const openItem = (item: CatalogItem) => router.push(routes.details(typeOf(item), item.id));
+
+  const listFooter = (
+    <View className="gap-4">
+      {loadingMore ? <ActivityIndicator color={colors.primary} className="py-4" /> : null}
+      {footer}
+    </View>
+  );
+
+  if (viewMode === 'mosaic') {
+    const rows = groupMosaicRows(items, keyOf);
+    return (
+      <LegendList
+        key="mosaic"
+        data={rows}
+        numColumns={1}
+        recycleItems={false}
+        keyboardShouldPersistTaps="handled"
+        keyExtractor={(row: MosaicRow) => row.key}
+        estimatedItemSize={260}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 32 + bottomInset }}
+        showsVerticalScrollIndicator={false}
+        onEndReached={onEndReached}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={listFooter}
+        renderItem={({ item: row }: { item: MosaicRow }) => {
+          if (row.kind === 'wide') {
+            return (
+              <View className="pb-3">
+                <MosaicCard
+                  item={row.item}
+                  mediaType={typeOf(row.item)}
+                  variant="wide"
+                  height={MOSAIC_WIDE_HEIGHT}
+                  onPress={() => openItem(row.item)}
+                />
+              </View>
+            );
+          }
+
+          if (row.kind === 'pair') {
+            return (
+              <View className="flex-row gap-3 pb-3">
+                {row.items.map((entry) => (
+                  <View key={keyOf(entry)} className="flex-1">
+                    <MosaicCard
+                      item={entry}
+                      mediaType={typeOf(entry)}
+                      variant="compact"
+                      height={MOSAIC_PAIR_HEIGHT}
+                      onPress={() => openItem(entry)}
+                    />
+                  </View>
+                ))}
+              </View>
+            );
+          }
+
+          const tallCard = (
+            <View className="flex-1">
+              <MosaicCard
+                item={row.tall}
+                mediaType={typeOf(row.tall)}
+                variant="tall"
+                onPress={() => openItem(row.tall)}
+              />
+            </View>
+          );
+          const stackedCards = (
+            <View className="flex-1 gap-3">
+              {row.stacked.map((entry) => (
+                <MosaicCard
+                  key={keyOf(entry)}
+                  item={entry}
+                  mediaType={typeOf(entry)}
+                  variant="compact"
+                  onPress={() => openItem(entry)}
+                />
+              ))}
+            </View>
+          );
+
+          return (
+            <View className="flex-row gap-3 pb-3" style={{ height: MOSAIC_SPLIT_HEIGHT + 12 }}>
+              {row.kind === 'split-left' ? (
+                <>
+                  {tallCard}
+                  {stackedCards}
+                </>
+              ) : (
+                <>
+                  {stackedCards}
+                  {tallCard}
+                </>
+              )}
+            </View>
+          );
+        }}
+      />
+    );
+  }
 
   return (
     <LegendList
@@ -47,18 +153,13 @@ export function CatalogList({ items, mediaType, viewMode, onEndReached, loadingM
       numColumns={grid ? columns : 1}
       recycleItems={false}
       keyboardShouldPersistTaps="handled"
-      keyExtractor={(item: CatalogItem) => `${typeOf(item)}-${item.id}`}
+      keyExtractor={keyOf}
       estimatedItemSize={grid ? itemWidth * 1.5 + 60 : 260}
       contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 32 + bottomInset }}
       showsVerticalScrollIndicator={false}
       onEndReached={onEndReached}
       onEndReachedThreshold={0.5}
-      ListFooterComponent={
-        <View className="gap-4">
-          {loadingMore ? <ActivityIndicator color={colors.primary} className="py-4" /> : null}
-          {footer}
-        </View>
-      }
+      ListFooterComponent={listFooter}
       renderItem={({ item, index }: { item: CatalogItem; index: number }) => {
         const type = typeOf(item);
         const open = () => router.push(routes.details(type, item.id));
