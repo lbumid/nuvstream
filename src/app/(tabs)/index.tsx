@@ -26,7 +26,7 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
       >
         <HomeHeroSection scrollY={scrollY} />
-        <View className="absolute right-4" style={{ top: insets.top + 8 }}>
+        <View className="absolute right-4" style={{ top: insets.top + 8, zIndex: 10 }}>
           <ProfileHeaderButton />
         </View>
         <ContinueWatchingSection />

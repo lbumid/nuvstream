@@ -91,17 +91,16 @@ function homeHeroLayout(width: number, viewportHeight: number): HomeHeroLayout {
       logoWidthFraction: 0.54,
     };
   }
-  const viewportDrivenHeight = viewportHeight * MOBILE_HERO_VIEWPORT_RATIO;
-  const widthFallbackHeight = width * 1.16;
+  const viewportDrivenHeight = viewportHeight > 0 ? viewportHeight * MOBILE_HERO_VIEWPORT_RATIO : width * 1.16;
   return {
     isTablet: false,
-    heroHeight: Math.round(clamp(Math.min(viewportDrivenHeight, widthFallbackHeight), MOBILE_HERO_MIN_HEIGHT_DP, MOBILE_HERO_MAX_HEIGHT_DP)),
+    heroHeight: Math.round(clamp(viewportDrivenHeight, MOBILE_HERO_MIN_HEIGHT_DP, MOBILE_HERO_MAX_HEIGHT_DP)),
     contentMaxWidth: 480,
     contentWidthFraction: 1,
     contentHorizontalPadding: 24,
-    contentVerticalPadding: 16,
-    bottomFadeHeight: 220,
-    logoWidthFraction: 0.62,
+    contentVerticalPadding: 18,
+    bottomFadeHeight: 240,
+    logoWidthFraction: 0.68,
   };
 }
 
@@ -429,7 +428,11 @@ export function HeroCarousel({
         style={{ width, height: layout.heroHeight }}
         className="overflow-hidden rounded-b-[28px] bg-screen"
       >
-        <View style={StyleSheet.absoluteFill}>
+        <View
+          pointerEvents="none"
+          collapsable={false}
+          style={[StyleSheet.absoluteFill, { zIndex: 0, overflow: 'hidden' }]}
+        >
           {slides.map((item, index) => (
             <HeroBackdropLayer
               key={item.id}
@@ -443,36 +446,40 @@ export function HeroCarousel({
           ))}
         </View>
 
-        {/* Full-height subtle gradient tint matching NuvioMobile's HomeHeroSection.kt. */}
-        <LinearGradient
-          pointerEvents="none"
-          colors={[screen('05'), screen('1f'), screen('57'), screen('c7')]}
-          locations={[0, 0.33, 0.66, 1]}
-          style={StyleSheet.absoluteFill}
-        />
+        <View pointerEvents="none" collapsable={false} style={[StyleSheet.absoluteFill, { zIndex: 1 }]}>
+          {/* Full-height subtle gradient tint matching NuvioMobile's HomeHeroSection.kt. */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={[screen('05'), screen('1f'), screen('57'), screen('c7')]}
+            locations={[0, 0.33, 0.66, 1]}
+            style={StyleSheet.absoluteFill}
+          />
 
-        {/* Top fade keeps the round profile avatar legible over bright posters. */}
-        <LinearGradient
-          pointerEvents="none"
-          colors={[screen('88'), screen('00')]}
-          style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 110 }}
-        />
+          {/* Top fade keeps the round profile avatar legible over bright posters. */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={[screen('88'), screen('00')]}
+            style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 110 }}
+          />
 
-        {/* Bottom fade into the screen background. */}
-        <LinearGradient
-          pointerEvents="none"
-          colors={[screen('00'), screen('ff')]}
-          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: layout.bottomFadeHeight }}
-        />
+          {/* Bottom fade into the screen background. */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={[screen('00'), screen('ff')]}
+            style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: layout.bottomFadeHeight }}
+          />
+        </View>
 
         {/* Bottom content column: stacked crossfading hero content + stationary View Details pill + dots. */}
         <View
           pointerEvents="box-none"
+          collapsable={false}
           style={{
             position: 'absolute',
             left: 0,
             right: 0,
             bottom: 0,
+            zIndex: 2,
             paddingHorizontal: layout.contentHorizontalPadding,
             paddingVertical: layout.contentVerticalPadding,
             alignItems: layout.isTablet ? 'flex-start' : 'center',
@@ -480,10 +487,12 @@ export function HeroCarousel({
         >
           <View
             pointerEvents="box-none"
+            collapsable={false}
             style={{
               width: `${Math.round(layout.contentWidthFraction * 100)}%`,
               maxWidth: layout.contentMaxWidth,
               minHeight: 150,
+              zIndex: 1,
             }}
           >
             {slides.map((item, index) => (
@@ -507,9 +516,12 @@ export function HeroCarousel({
               onPress={() => openItem(currentItem)}
               accessibilityRole="button"
               accessibilityLabel={`View details for ${titleOf(currentItem)}`}
-              className="mt-3.5 rounded-full bg-foreground px-7 py-3 active:opacity-85"
+              style={{ backgroundColor: colors.foreground, zIndex: 2 }}
+              className="mt-3.5 rounded-full px-7 py-3 active:opacity-85"
             >
-              <Text className="font-t3-bold text-[15px] text-screen">View Details</Text>
+              <Text className="font-t3-bold text-[15px]" style={{ color: colors.screen }}>
+                View Details
+              </Text>
             </Pressable>
           ) : null}
 
@@ -517,7 +529,7 @@ export function HeroCarousel({
             <View
               pointerEvents="box-none"
               className="flex-row items-center justify-center"
-              style={{ marginTop: layout.isTablet ? 14 : 12, gap: 8 }}
+              style={{ marginTop: layout.isTablet ? 14 : 12, gap: 8, zIndex: 2 }}
             >
               {slides.map((item, index) => (
                 <HeroPaginationDot
