@@ -14,6 +14,7 @@ export const routes = {
     pathname: '/catalog/[type]/[id]',
     params: { type, id: section, title },
   }),
+  lists: () => '/lists' as Href,
   list: (id: string, title: string): Href => ({
     pathname: '/catalog/[type]/[id]',
     params: { type: 'list', id, title },

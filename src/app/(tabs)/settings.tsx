@@ -9,6 +9,7 @@ import {
   DownloadIcon,
   InfoIcon,
   KeyRoundIcon,
+  LayersIcon,
   PaletteIcon,
   PanelBottomIcon,
   PlayIcon,
@@ -18,6 +19,7 @@ import {
   SendIcon,
   ShieldPlusIcon,
 } from '@/shared/ui/icons';
+import { routes } from '@/shared/navigation/routes';
 import { ListRow, ListSection, ListToggleRow, SettingsPage } from '@/shared/ui/list';
 import { ProfileAvatar } from '@/shared/ui/profile-avatar';
 import { Screen } from '@/shared/ui/screen';
@@ -95,6 +97,12 @@ export default function SettingsScreen() {
               </Text>
             </View>
           </Pressable>
+          <ListRow
+            icon={LayersIcon}
+            label="Lists"
+            description="Browse and manage saved collections"
+            onPress={() => router.push(routes.lists())}
+          />
           <ListToggleRow
             icon={DownloadIcon}
             label="Share downloads"
