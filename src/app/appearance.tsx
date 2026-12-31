@@ -1,90 +1,66 @@
-// The theme picker of the T3 Code mobile app (MIT; see src/shared/theme/T3CODE-LICENSE).
 import { Slider } from '@expo/ui/jetpack-compose';
 import { fillMaxWidth } from '@expo/ui/jetpack-compose/modifiers';
-import { useRef } from 'react';
+import { router } from 'expo-router';
+import { useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { useCSSVariable } from 'uniwind';
 
-import { CheckIcon, MoonIcon, SunIcon } from '@/shared/ui/icons';
-import { ListSection, SettingsPage } from '@/shared/ui/list';
-import { NativeHost } from '@/shared/ui/native-host';
-import { Screen } from '@/shared/ui/screen';
 import {
-  type ThemeAppearance,
+  ACCENT_PRESETS,
+  normalizeHex,
+  THEME_PALETTES,
   type ThemeId,
-  type ThemeMode,
   THEMES,
-  ThemeScope,
   useAppTheme,
   useColors,
 } from '@/shared/theme/index';
 import { type FontId, MAX_TEXT_SIZE, MIN_TEXT_SIZE } from '@/shared/theme/typography';
+import { PromptDialog } from '@/shared/ui/dialogs';
+import { CheckIcon, LayersIcon, PaletteIcon } from '@/shared/ui/icons';
+import { ListRow, ListSection, SettingsPage } from '@/shared/ui/list';
+import { NativeHost } from '@/shared/ui/native-host';
+import { Screen } from '@/shared/ui/screen';
 
-const MODES: [ThemeMode, string][] = [
-  ['system', 'System'],
-  ['light', 'Light'],
-  ['dark', 'Dark'],
+const FONTS: [FontId, string, string][] = [
+  ['dm-sans', 'DM Sans', ''],
+  ['system', 'System', 'Roboto'],
 ];
 
-/** A round swatch of a theme's page, accent and message colors. Rendered inside that theme. */
-function Orb() {
-  const [screen, primary, bubble] = useCSSVariable([
-    '--color-screen',
-    '--color-primary',
-    '--color-user-bubble',
-  ]) as string[];
-  return (
-    <View
-      className="size-14 overflow-hidden rounded-full border border-border"
-      style={{
-        backgroundColor: screen,
-        experimental_backgroundImage: `radial-gradient(circle at 30% 25%, ${primary} 0%, transparent 70%), radial-gradient(circle at 80% 85%, ${bubble} 0%, transparent 75%)`,
-      }}
-    />
-  );
-}
-
-/** A miniature of the app. Rendered inside the theme it shows. */
-function Preview() {
-  return (
-    <View className="flex-1 justify-between bg-screen px-1.5 py-2">
-      <View className="flex-row items-center gap-1">
-        <View className="size-1.5 rounded-full bg-primary" />
-        <View className="h-1 flex-1 rounded-full bg-foreground-muted" />
-      </View>
-      <View className="gap-1">
-        <View className="h-1.5 w-[72%] rounded-full bg-grouped-card" />
-        <View className="h-1.5 w-[46%] rounded-full bg-grouped-card" />
-      </View>
-      <View className="items-end gap-1">
-        <View className="h-3 w-[78%] rounded-full bg-primary" />
-        <View className="h-1 w-[38%] rounded-full bg-foreground-muted" />
-      </View>
-    </View>
-  );
-}
-
-function ModeCard({ mode, label }: { mode: ThemeMode; label: string }) {
+function ThemePreviewCard({ id, label }: { id: ThemeId; label: string }) {
   const theme = useAppTheme();
-  const selected = theme.mode === mode;
-  const shown: ThemeAppearance[] = mode === 'system' ? ['light', 'dark'] : [mode];
+  const palette = THEME_PALETTES[id];
+  const selected = theme.theme === id;
+  const barColor = palette.appearance === 'light' ? 'rgba(15,23,42,0.16)' : 'rgba(255,255,255,0.18)';
+  const barDim = palette.appearance === 'light' ? 'rgba(15,23,42,0.09)' : 'rgba(255,255,255,0.10)';
+
   return (
     <Pressable
-      onPress={() => theme.setMode(mode)}
+      onPress={() => theme.setTheme(id)}
       accessibilityRole="radio"
-      accessibilityLabel={`${label} appearance`}
+      accessibilityLabel={`${label} theme`}
       accessibilityState={{ checked: selected }}
-      className={`min-w-0 flex-1 gap-2 rounded-[24px] p-2 ${selected ? 'border-2 border-primary bg-subtle' : 'border border-border bg-grouped-card'}`}
+      className="flex-1 items-center gap-2 active:opacity-85"
     >
-      <View className="h-24 w-14 flex-row self-center overflow-hidden rounded-[14px] border border-border">
-        {shown.map((appearance) => (
-          <ThemeScope key={appearance} id={theme[appearance]} appearance={appearance}>
-            <Preview />
-          </ThemeScope>
-        ))}
+      <View
+        style={{
+          width: '100%',
+          aspectRatio: 0.92,
+          borderRadius: 16,
+          backgroundColor: palette.card,
+          borderWidth: selected ? 2 : 1,
+          borderColor: selected ? theme.accent : palette.border,
+          padding: 10,
+          justifyContent: 'space-between',
+        }}
+      >
+        <View className="gap-2 pt-0.5">
+          <View style={{ height: 6, width: '68%', borderRadius: 3, backgroundColor: barColor }} />
+          <View style={{ height: 6, width: '88%', borderRadius: 3, backgroundColor: barDim }} />
+        </View>
+        <View style={{ height: 10, width: '62%', borderRadius: 5, backgroundColor: theme.accent }} />
       </View>
       <Text
-        className={`text-center text-base ${selected ? 'font-t3-bold text-foreground' : 'font-t3-regular text-foreground-muted'}`}
+        numberOfLines={1}
+        className={`text-xs ${selected ? 'font-t3-bold text-foreground' : 'font-t3-medium text-foreground-muted'}`}
       >
         {label}
       </Text>
@@ -92,67 +68,70 @@ function ModeCard({ mode, label }: { mode: ThemeMode; label: string }) {
   );
 }
 
-/** Tapping the card uses the theme for both; tapping an orb uses it for light or dark only. */
-function ThemeCard({ id, label }: { id: ThemeId; label: string }) {
+function AccentPicker() {
   const theme = useAppTheme();
   const colors = useColors();
-
-  const choice = (appearance: ThemeAppearance) => {
-    const selected = theme[appearance] === id;
-    return (
-      <Pressable
-        onPress={() => theme.setTheme(id, appearance)}
-        accessibilityRole="button"
-        accessibilityLabel={`${label} ${appearance} theme`}
-        accessibilityState={{ selected }}
-        className={`size-[66px] items-center justify-center rounded-full border-[3px] ${selected ? 'border-primary' : 'border-transparent'}`}
-      >
-        <ThemeScope id={id} appearance={appearance}>
-          <Orb />
-        </ThemeScope>
-        {selected ? (
-          <View className="absolute -bottom-0.5 -right-0.5 size-5 items-center justify-center rounded-full border border-border bg-card">
-            {appearance === 'light' ? (
-              <SunIcon size={12} color={colors.foreground} />
-            ) : (
-              <MoonIcon size={12} color={colors.foreground} />
-            )}
-          </View>
-        ) : null}
-      </Pressable>
-    );
-  };
+  const [hexOpen, setHexOpen] = useState(false);
 
   return (
-    <View className="min-w-36 flex-1 basis-[47%] gap-3 rounded-[24px] border border-border bg-grouped-card px-2 py-4">
-      <Pressable
-        onPress={() => theme.setTheme(id)}
-        accessibilityRole="button"
-        accessibilityLabel={`${label} theme`}
-        accessibilityHint="Sets both light and dark appearances"
-        android_ripple={{ color: colors.subtleStrong }}
-        className="absolute inset-0 rounded-[24px]"
-      />
-      <View className="flex-row items-center justify-center gap-2 py-1" pointerEvents="box-none">
-        {choice('light')}
-        {choice('dark')}
+    <View className="gap-2.5">
+      <Text className="px-1 font-t3-bold text-[11px] uppercase tracking-wider text-foreground-muted">Accent</Text>
+      <View className="flex-row items-center gap-2">
+        <View className="flex-1 flex-row items-center justify-between gap-1.5">
+          {ACCENT_PRESETS.map((swatch) => {
+            const selected = theme.accent.toUpperCase() === swatch.toUpperCase();
+            return (
+              <Pressable
+                key={swatch}
+                onPress={() => theme.setAccent(swatch)}
+                accessibilityRole="radio"
+                accessibilityLabel={`Accent color ${swatch}`}
+                accessibilityState={{ checked: selected }}
+                hitSlop={4}
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 19,
+                  padding: 3,
+                  borderWidth: 2,
+                  borderColor: selected ? swatch : 'transparent',
+                }}
+              >
+                <View style={{ flex: 1, borderRadius: 16, backgroundColor: swatch }} />
+              </Pressable>
+            );
+          })}
+        </View>
+        <Pressable
+          onPress={() => setHexOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Custom accent hex color, currently ${theme.accent}`}
+          className="flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3 py-2 active:opacity-80"
+        >
+          <PaletteIcon size={14} color={colors.muted} />
+          <Text className="font-t3-bold text-xs text-foreground">{theme.accent}</Text>
+        </Pressable>
       </View>
-      <Text className="px-1 font-t3-medium text-lg text-foreground" numberOfLines={1} pointerEvents="none">
-        {label}
-      </Text>
+
+      <PromptDialog
+        visible={hexOpen}
+        label="Custom accent hex"
+        placeholder="#00E5FF"
+        initialValue={theme.accent}
+        confirmLabel="Apply"
+        onConfirm={(value) => {
+          const valid = normalizeHex(value);
+          if (valid) theme.setAccent(valid);
+        }}
+        onClose={() => setHexOpen(false)}
+      />
     </View>
   );
 }
 
-const FONTS: [FontId, string, string][] = [
-  ['dm-sans', 'DM Sans', ''],
-  ['system', 'System', 'Roboto'],
-];
-
 function TextSection() {
   const theme = useAppTheme();
   const colors = useColors();
-  // The value of the drag in progress; null between drags.
   const draft = useRef<number | null>(null);
 
   return (
@@ -210,22 +189,26 @@ export default function AppearanceScreen() {
   return (
     <Screen title="Appearance">
       <SettingsPage>
-        <View className="gap-2">
-          <Text className="px-2 font-t3-medium text-sm text-foreground-muted">Color scheme</Text>
-          <View accessibilityRole="radiogroup" className="flex-row gap-2">
-            {MODES.map(([mode, label]) => (
-              <ModeCard key={mode} mode={mode} label={label} />
-            ))}
-          </View>
-        </View>
-        <View className="gap-3">
-          <Text className="px-2 font-t3-medium text-sm text-foreground-muted">Themes</Text>
-          <View className="flex-row flex-wrap gap-3">
+        <View className="gap-2.5">
+          <Text className="px-1 font-t3-bold text-[11px] uppercase tracking-wider text-foreground-muted">Theme</Text>
+          <View accessibilityRole="radiogroup" className="flex-row gap-2.5">
             {THEMES.map(([id, label]) => (
-              <ThemeCard key={id} id={id} label={label} />
+              <ThemePreviewCard key={id} id={id} label={label} />
             ))}
           </View>
         </View>
+
+        <AccentPicker />
+
+        <ListSection>
+          <ListRow
+            icon={LayersIcon}
+            label="Navigation bar"
+            description="Order and visible tabs"
+            onPress={() => router.push('/navigation')}
+          />
+        </ListSection>
+
         <TextSection />
       </SettingsPage>
     </Screen>

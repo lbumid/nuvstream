@@ -31,8 +31,6 @@ import { getTorrentSettings } from '@/shared/services/torrent/settings';
 import { currentVersion } from '@/shared/services/updates/updater';
 import { THEMES, useAppTheme } from '@/shared/theme/index';
 
-const MODES = { system: 'System', light: 'Light', dark: 'Dark' };
-
 export default function SettingsScreen() {
   const theme = useAppTheme();
   const reports = useErrorReports();
@@ -70,7 +68,7 @@ export default function SettingsScreen() {
     setSafeMode(false);
   };
 
-  const themeLabel = THEMES.find(([id]) => id === theme[theme.appearance])?.[1];
+  const themeLabel = THEMES.find(([id]) => id === theme.theme)?.[1] ?? 'Dark';
 
   return (
     <Screen title="Settings" back={false}>
@@ -119,7 +117,7 @@ export default function SettingsScreen() {
           <ListRow
             icon={PaletteIcon}
             label="Appearance"
-            description={`${MODES[theme.mode]} · ${themeLabel}`}
+            description={`${themeLabel} · ${theme.accent}`}
             onPress={() => router.push('/appearance')}
           />
           <ListRow icon={PlayIcon} label="Player" onPress={() => router.push('/player-settings')} />
