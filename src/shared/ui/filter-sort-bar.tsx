@@ -1,4 +1,4 @@
-import BottomSheet, { BottomSheetScrollView } from '@expo/ui/community/bottom-sheet';
+import { BottomSheet, BottomSheetScrollView } from '@expo/ui/community/bottom-sheet';
 import { useCallback } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 

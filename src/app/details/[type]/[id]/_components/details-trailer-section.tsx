@@ -1,4 +1,4 @@
-import BottomSheet, { BottomSheetView } from '@expo/ui/community/bottom-sheet';
+import { BottomSheet, BottomSheetView } from '@expo/ui/community/bottom-sheet';
 import { Image } from 'expo-image';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useMemo, useState } from 'react';

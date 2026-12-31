@@ -1,8 +1,8 @@
-import BottomSheet, { BottomSheetScrollView } from '@expo/ui/community/bottom-sheet';
+import { BottomSheet, BottomSheetScrollView } from '@expo/ui/community/bottom-sheet';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 
-import type { ProviderState, StreamSource } from '@/shared/services/sources/types';
+import type { StreamSource } from '@/shared/services/sources/types';
 import { recordErrorReport, sendBatchToAiAgent } from '@/shared/services/errorReports/platform';
 
 import { toast } from '@/shared/ui/toast';
