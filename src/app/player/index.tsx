@@ -34,17 +34,17 @@ import {
   SkipForwardIcon,
   XIcon,
 } from '@/shared/ui/icons';
-import { AudioPanel } from '@/app/player/_components/audio-panel';
-import { ActionButton, type Choice, IconButton, SidePanel } from '@/app/player/_components/parts';
-import { EpisodesPanel } from '@/app/player/_components/episodes-panel';
-import { LevelBar, type LevelBarHandle } from '@/app/player/_components/level-bar';
-import { FeedbackPill, NextEpisodeCard, ParentalGuide, SkipButton } from '@/app/player/_components/overlays';
-import { PlayerGestures } from '@/app/player/_components/player-gestures';
-import { SubtitleStylePanel } from '@/app/player/_components/subtitle-style-panel';
-import { SourcesPanel, type SubtitleRow } from '@/app/player/_components/sources-panel';
-import { ErrorScreen, OpeningScreen, PauseScreen } from '@/app/player/_components/screens';
-import { type InfoSection, StreamInfoPanel } from '@/app/player/_components/stream-info-panel';
-import { Timeline } from '@/app/player/_components/timeline';
+import { AudioPanel } from '@/features/player/audio-panel';
+import { ActionButton, type Choice, IconButton, SidePanel } from '@/features/player/parts';
+import { EpisodesPanel } from '@/features/player/episodes-panel';
+import { LevelBar, type LevelBarHandle } from '@/features/player/level-bar';
+import { FeedbackPill, NextEpisodeCard, ParentalGuide, SkipButton } from '@/features/player/overlays';
+import { PlayerGestures } from '@/features/player/player-gestures';
+import { SubtitleStylePanel } from '@/features/player/subtitle-style-panel';
+import { SourcesPanel, type SubtitleRow } from '@/features/player/sources-panel';
+import { ErrorScreen, OpeningScreen, PauseScreen } from '@/features/player/screens';
+import { type InfoSection, StreamInfoPanel } from '@/features/player/stream-info-panel';
+import { Timeline } from '@/features/player/timeline';
 import { toast } from '@/shared/ui/toast';
 import { recordErrorReport, sendReportToAiAgent } from '@/shared/services/errorReports/platform';
 import {
@@ -87,7 +87,7 @@ import { LONG_STALL_MS, START_TIMEOUT_MS, addStall, fallbackSession, isNetworkEr
 import { getResumePosition, saveResumePosition } from '@/shared/services/player/resume-store';
 import { takePendingPlaybackSession } from '@/shared/services/player/session-bridge';
 import { findLanguage, languageName, numberRepeats } from '@/shared/services/player/languages';
-import { EmbeddedSubtitleOverlay, SubtitleOverlay } from '@/app/player/_components/subtitle-overlay';
+import { EmbeddedSubtitleOverlay, SubtitleOverlay } from '@/features/player/subtitle-overlay';
 import { type Cue, isStyledSubtitle, parseSubtitles } from '@/shared/services/player/subtitles';
 import { saveWatchProgress, tmdbMediaKey } from '@/shared/services/library/watch-progress.repository';
 import { getDatabase, getPluginManager } from '@/shared/services/plugins/platform';

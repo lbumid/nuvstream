@@ -35,9 +35,9 @@ const HERO_SCROLL_MAX_SCALE = 1.3;
 const HERO_SWIPE_THRESHOLD_FRACTION = 0.16;
 const HERO_SWIPE_VELOCITY_THRESHOLD = 300;
 const HERO_AUTO_SCROLL_INTERVAL_MS = 8000;
-const MOBILE_HERO_VIEWPORT_RATIO = 0.82;
-const MOBILE_HERO_MIN_HEIGHT_DP = 360;
-const MOBILE_HERO_MAX_HEIGHT_DP = 760;
+const HERO_HEIGHT_RATIO = 0.6;
+const HOME_HERO_HEIGHT_RATIO = 0.7;
+const HERO_MAX_HEIGHT_DP = 480;
 
 type HomeHeroLayout = {
   isTablet: boolean;
@@ -50,15 +50,18 @@ type HomeHeroLayout = {
   logoWidthFraction: number;
 };
 
-function clamp(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value));
+/** Details backdrop height: 60% of the screen, capped at 480. */
+export function heroHeightFor(windowHeight: number): number {
+  return Math.round(Math.min(HERO_MAX_HEIGHT_DP, windowHeight * HERO_HEIGHT_RATIO));
 }
 
 function homeHeroLayout(width: number, viewportHeight: number): HomeHeroLayout {
+  // Home carousel: 70% of the screen, uncapped so it stays tall on large phones.
+  const heroHeight = Math.round(viewportHeight * HOME_HERO_HEIGHT_RATIO);
   if (width >= 1200) {
     return {
       isTablet: true,
-      heroHeight: Math.round(clamp(width * 0.42, 360, 440)),
+      heroHeight,
       contentMaxWidth: 640,
       contentWidthFraction: 0.56,
       contentHorizontalPadding: 56,
@@ -70,7 +73,7 @@ function homeHeroLayout(width: number, viewportHeight: number): HomeHeroLayout {
   if (width >= 840) {
     return {
       isTablet: true,
-      heroHeight: Math.round(clamp(width * 0.46, 340, 420)),
+      heroHeight,
       contentMaxWidth: 560,
       contentWidthFraction: 0.62,
       contentHorizontalPadding: 40,
@@ -82,7 +85,7 @@ function homeHeroLayout(width: number, viewportHeight: number): HomeHeroLayout {
   if (width >= 600) {
     return {
       isTablet: true,
-      heroHeight: Math.round(clamp(width * 0.58, 320, 380)),
+      heroHeight,
       contentMaxWidth: 520,
       contentWidthFraction: 0.72,
       contentHorizontalPadding: 32,
@@ -91,10 +94,9 @@ function homeHeroLayout(width: number, viewportHeight: number): HomeHeroLayout {
       logoWidthFraction: 0.54,
     };
   }
-  const viewportDrivenHeight = viewportHeight > 0 ? viewportHeight * MOBILE_HERO_VIEWPORT_RATIO : width * 1.16;
   return {
     isTablet: false,
-    heroHeight: Math.round(clamp(viewportDrivenHeight, MOBILE_HERO_MIN_HEIGHT_DP, MOBILE_HERO_MAX_HEIGHT_DP)),
+    heroHeight,
     contentMaxWidth: 480,
     contentWidthFraction: 1,
     contentHorizontalPadding: 24,

@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { router, useIsFocused } from 'expo-router';
+import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -12,10 +12,11 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { scheduledReminderIds, scheduleReleaseReminder, cancelReleaseReminder, reminderIdFor } from '@/shared/services/reminders/release-reminder';
+import { toast } from '@/shared/ui/toast';
 import {
+  BellIcon,
   BookmarkIcon,
-  ChevronLeftIcon,
-  FilmIcon,
   ImagesIcon,
   ListPlusIcon,
   PlusIcon,
@@ -36,6 +37,7 @@ import type { SeriesContext } from '@/shared/services/player/series';
 import { useTrailerPlayback } from '@/shared/services/youtube/use-trailer-playback';
 import { hasTitle, useListsStore } from '@/shared/state/use-lists-store';
 import { useColors } from '@/shared/theme/index';
+import { BackButton } from '@/shared/ui/back-button';
 import { Button, Notice } from '@/shared/ui/controls';
 import { DetailsSkeleton } from '@/shared/ui/skeleton/page-skeletons';
 
@@ -44,7 +46,6 @@ import { DetailsActionsSection } from './details-actions-section';
 import { DetailsArtworksModal, type ArtworkTab } from './details-artworks-modal';
 import { DetailsCastSection, type FeaturedCrewPerson } from './details-cast-section';
 import { DetailsCollectionSection } from './details-collection-section';
-import { DetailsCreatorWorkSection } from './details-creator-work-section';
 import { DetailsEpisodesSection, type EpisodeRow } from './details-episodes-section';
 import { DetailsHeroSection, type Rating, useBackdropHeight } from './details-hero-section';
 import { type DetailsInfoRow, DetailsInfoSection } from './details-info-section';
@@ -275,13 +276,45 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
     aired.find((t) => stateOf(t) && !isCompleted(stateOf(t)!)) ?? aired.find((t) => !stateOf(t)) ?? aired[0] ?? null;
   const playTarget = type === 'movie' ? movieTarget : nextEpisode;
   const playProgress = playTarget ? stateOf(playTarget) ?? null : null;
-  const playLabel = resolvePlayLabel({
-    kind: type === 'movie' ? 'movie' : 'series',
-    season: playTarget?.meta.season,
-    episode: playTarget?.meta.episode,
-    progress: playProgress,
-    available: playTarget !== null || (type === 'tv' && seasonQuery.isLoading),
-  });
+  // Not released yet: nothing to play, so the button reads "Coming soon" and stays disabled.
+  const notReleased = type === 'movie'
+    ? (details.release_date ?? '') > today || ['Planned', 'In Production', 'Post Production', 'Rumored'].includes(details.status ?? '')
+    : (details.first_air_date ?? '') > today || ['Planned', 'In Production', 'Pending'].includes(details.status ?? '');
+  // A release day in the future is the only date a reminder can be set for.
+  const releaseDay = (type === 'movie' ? details.release_date : details.first_air_date) ?? '';
+  const reminderKey = `tmdb:${type}:${titleId}`;
+  const [reminded, setReminded] = useState(false);
+  useEffect(() => {
+    if (!notReleased) return;
+    void scheduledReminderIds().then((ids) => setReminded(ids.has(reminderIdFor(reminderKey))));
+  }, [notReleased, reminderKey]);
+  const toggleReminder = async () => {
+    if (reminded) {
+      await cancelReleaseReminder(reminderKey);
+      setReminded(false);
+      toast('Reminder removed');
+      return;
+    }
+    const result = await scheduleReleaseReminder(reminderKey, title, releaseDay);
+    if (result === 'scheduled') {
+      setReminded(true);
+      toast(`We'll remind you on ${releaseDay}`);
+    } else if (result === 'denied') {
+      toast('Allow notifications in your phone settings to get reminders');
+    } else {
+      toast('This title has no upcoming release date yet');
+    }
+  };
+
+  const playLabel = notReleased
+    ? 'Coming soon'
+    : resolvePlayLabel({
+        kind: type === 'movie' ? 'movie' : 'series',
+        season: playTarget?.meta.season,
+        episode: playTarget?.meta.episode,
+        progress: playProgress,
+        available: playTarget !== null || (type === 'tv' && seasonQuery.isLoading),
+      });
   const play = () => {
     if (playTarget) void picker.open(playTarget);
   };
@@ -299,8 +332,6 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
       .slice(0, 1)
       .map((w) => ({ id: w.id, name: w.name, role: 'Writer', profile_path: w.profile_path })),
   ];
-  const primaryDirector = directors[0] ?? null;
-  const primaryWriter = writers.find((w) => w.id !== primaryDirector?.id) ?? null;
 
   const tmdbScore = details.vote_average ? details.vote_average.toFixed(1) : null;
   const ratings: Rating[] = (
@@ -355,19 +386,26 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
         <DetailsActionsSection
           onPlay={play}
           playLabel={playLabel}
-          playDisabled={playTarget === null}
+          playDisabled={notReleased || playTarget === null}
           pinned={
-            type === 'movie' && findDownload(downloads, movieTarget.ref) ? (
+            notReleased ? (
+              <Pressable
+                onPress={() => void toggleReminder()}
+                disabled={releaseDay === ''}
+                accessibilityRole="button"
+                accessibilityLabel={reminded ? 'Remove release reminder' : 'Remind me when it is out'}
+                accessibilityState={{ selected: reminded, disabled: releaseDay === '' }}
+                className={`h-[52px] w-[52px] items-center justify-center rounded-full active:opacity-75 ${
+                  reminded ? 'bg-foreground' : 'bg-grouped-card'
+                } ${releaseDay === '' ? 'opacity-50' : ''}`}
+              >
+                <BellIcon size={22} color={reminded ? colors.screen : colors.foreground} fill={reminded ? colors.screen : 'none'} />
+              </Pressable>
+            ) : type === 'movie' && findDownload(downloads, movieTarget.ref) ? (
               <DownloadButton record={findDownload(downloads, movieTarget.ref)} onPlay={playDownload} />
             ) : null
           }
           secondaryActions={[
-            ...(mainTrailer
-              ? [{ key: 'trailer', label: 'Watch trailer', icon: FilmIcon, onPress: () => setActiveTrailer(mainTrailer) }]
-              : []),
-            ...(backdrops.length + posters.length > 0
-              ? [{ key: 'artworks', label: 'Artworks', icon: ImagesIcon, onPress: () => setArtworks('backdrops') }]
-              : []),
             { key: 'list', label: 'Add to list', icon: ListPlusIcon, onPress: () => setAddingToList(true) },
             {
               key: 'favorite',
@@ -411,24 +449,13 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
             <DetailsCastSection cast={cast} featuredCrew={featuredCrew} />
           </View>
         ) : null}
-        {trailers.length > 0 ? <DetailsTrailerSection trailers={trailers} onSelect={setActiveTrailer} /> : null}
+        {trailers.length > 0 ? (
+          <DetailsTrailerSection
+            trailers={trailers}
+            onSelect={setActiveTrailer}
+          />
+        ) : null}
         <DetailsInfoSection heading={type === 'tv' ? 'Show Details' : 'Movie Details'} rows={infoRows} />
-        {primaryDirector ? (
-          <DetailsCreatorWorkSection
-            personId={primaryDirector.id}
-            name={primaryDirector.name}
-            role="Director"
-            excludeId={titleId}
-          />
-        ) : null}
-        {primaryWriter ? (
-          <DetailsCreatorWorkSection
-            personId={primaryWriter.id}
-            name={primaryWriter.name}
-            role="Writer"
-            excludeId={titleId}
-          />
-        ) : null}
         {recommendations.length > 0 ? (
           <View className="mt-7">
             <Text className="mb-3 px-4 font-t3-bold text-lg text-foreground">More Like This</Text>
@@ -455,14 +482,7 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
           className="flex-row items-center justify-between px-4"
           style={{ marginTop: insets.top, height: HEADER_CONTENT_HEIGHT }}
         >
-          <Pressable
-            onPress={() => router.back()}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            className="h-10 w-10 items-center justify-center rounded-full bg-black/45 active:opacity-80"
-          >
-            <ChevronLeftIcon size={22} color="#ffffff" />
-          </Pressable>
+          <BackButton />
 
           <Animated.View
             pointerEvents="none"
@@ -492,6 +512,16 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
                 className="h-10 w-10 items-center justify-center rounded-full bg-black/45 active:opacity-80"
               >
                 {muted ? <VolumeOffIcon size={19} color="#ffffff" /> : <VolumeIcon size={19} color="#ffffff" />}
+              </Pressable>
+            ) : null}
+            {backdrops.length + posters.length > 0 ? (
+              <Pressable
+                onPress={() => setArtworks('backdrops')}
+                accessibilityRole="button"
+                accessibilityLabel="Image gallery"
+                className="h-10 w-10 items-center justify-center rounded-full bg-black/45 active:opacity-80"
+              >
+                <ImagesIcon size={19} color="#ffffff" />
               </Pressable>
             ) : null}
             <Pressable

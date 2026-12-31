@@ -26,10 +26,12 @@ export const ACCENT_PRESETS: string[] = [
 
 export const DEFAULT_ACCENT = ACCENT_PRESETS[0]!;
 
-export const TABS = ['index', 'search', 'downloads', 'extensions'] as const;
+export const TABS = ['index', 'search', 'lists', 'extensions'] as const;
 export type TabName = (typeof TABS)[number];
 /** Home is where the app opens, so it stays. Settings is always last and is not listed. */
-export const HIDEABLE_TABS: TabName[] = ['downloads', 'extensions'];
+/** Extensions always lives in Settings, so it is never a bar tab. */
+export const HIDEABLE_TABS: TabName[] = ['lists'];
+export const DEFAULT_HIDDEN_TABS: TabName[] = ['extensions'];
 
 /** Rating stars are gold in every theme. */
 export const STAR = '#eab308';
@@ -234,7 +236,7 @@ const DEFAULTS: Preferences = {
   textSize: DEFAULT_TEXT_SIZE,
   font: 'dm-sans',
   tabOrder: [...TABS],
-  hiddenTabs: [],
+  hiddenTabs: [...DEFAULT_HIDDEN_TABS],
 };
 
 function applyAppearance(appearance: ThemeAppearance) {

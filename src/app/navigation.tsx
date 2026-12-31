@@ -5,9 +5,14 @@ import { ArrowDownIcon, ArrowUpIcon, EyeIcon, EyeOffIcon, type Icon } from '@/sh
 import { ListSection, SettingsPage } from '@/shared/ui/list';
 import { Screen } from '@/shared/ui/screen';
 import { Button } from '@/shared/ui/controls';
-import { HIDEABLE_TABS, type TabName, TABS, useAppTheme, useColors } from '@/shared/theme/index';
+import { DEFAULT_HIDDEN_TABS, HIDEABLE_TABS, type TabName, TABS, useAppTheme, useColors } from '@/shared/theme/index';
 
-const LABELS: Record<TabName, string> = { index: 'Home', search: 'Search', downloads: 'Downloads', extensions: 'Extensions' };
+const LABELS: Record<TabName, string> = {
+  index: 'Home',
+  search: 'Search',
+  lists: 'Collections',
+  extensions: 'Extensions',
+};
 
 function Action(props: { icon: Icon; label: string; disabled?: boolean; onPress: () => void }) {
   const colors = useColors();
@@ -65,7 +70,7 @@ export default function NavigationScreen() {
             );
           })}
         </ListSection>
-        <Button label="Reset tabs" variant="plain" onPress={() => setTabs({ tabOrder: [...TABS], hiddenTabs: [] })} />
+        <Button label="Reset tabs" variant="plain" onPress={() => setTabs({ tabOrder: [...TABS], hiddenTabs: [...DEFAULT_HIDDEN_TABS] })} />
       </SettingsPage>
     </Screen>
   );
