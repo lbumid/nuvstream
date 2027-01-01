@@ -314,7 +314,7 @@ export async function syncRemotePlaybackProgress(
   transport: HttpTransport,
   appVersion: string,
   nowMs = Date.now(),
-): Promise<{ syncedCount: number; errors: string[] }> {
+): Promise<{ syncedCount: number; errors: string[]; items: RemotePlaybackItem[] }> {
   const errors: string[] = [];
   const collected: RemotePlaybackItem[] = [];
   let hadService = false;
@@ -365,5 +365,5 @@ export async function syncRemotePlaybackProgress(
     });
   }
 
-  return { syncedCount, errors };
+  return { syncedCount, errors, items: collected };
 }

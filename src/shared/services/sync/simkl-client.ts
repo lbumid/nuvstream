@@ -386,3 +386,32 @@ export async function fetchSimklPlayback(
   }
   return items;
 }
+
+/** An authenticated Simkl call that answers with the parsed body, or throws. */
+export async function simklRequest<T>(
+  transport: HttpTransport,
+  credentials: ServiceCredentials,
+  accessToken: string,
+  appVersion: string,
+  method: 'GET' | 'POST',
+  path: string,
+  query: Record<string, string> = {},
+  body?: unknown,
+): Promise<T> {
+  const extra = new URLSearchParams(query).toString();
+  const res = await transport({
+    url: `${apiUrl(path, credentials.clientId, appVersion)}${extra ? `&${extra}` : ''}`,
+    method,
+    headers: apiHeaders(accessToken, appVersion),
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  const parsed = parseJson<T & { error?: string; message?: string }>(res.bodyText);
+  if (res.status < 200 || res.status >= 300) {
+    throw new SyncApiError(
+      parsed?.message || `Simkl answered with HTTP ${res.status}.`,
+      res.status,
+      parsed?.error,
+    );
+  }
+  return parsed as T;
+}
