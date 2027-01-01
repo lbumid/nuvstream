@@ -8,6 +8,7 @@ import { CircleCheckIcon } from '@/shared/ui/icons';
 import { DownloadProgress } from '@/shared/ui/download-progress';
 import { Screen } from '@/shared/ui/screen';
 import { Button, EmptyState, Notice } from '@/shared/ui/controls';
+import { downloadErrorText } from '@/shared/services/downloads/download-error';
 import { formatBytes, groupDownloads } from '@/shared/services/downloads/library';
 import { getDownloadManager, saveToPhone } from '@/shared/services/downloads/platform';
 import { playDownload } from '@/shared/services/downloads/play-download';
@@ -129,7 +130,7 @@ export default function LibraryScreen() {
                     .filter(Boolean)
                     .join(' · ')}
                 </Text>
-                {item.error ? <Text className="font-t3-regular text-xs text-danger-foreground">{item.error}</Text> : null}
+                {item.error ? <Text className="font-t3-regular text-xs text-danger-foreground">{downloadErrorText(item.error)}</Text> : null}
                 {item.status !== 'completed' && item.status !== 'canceled' ? <DownloadProgress record={item} /> : null}
                 {selected.length === 0 ? (
                   <View className="flex-row flex-wrap gap-2">

@@ -20,6 +20,8 @@ export type DownloadManagerOptions = {
   executor: DownloadExecutor;
   refreshSource?: RefreshSourceFn;
   findAlternative?: FindAlternativeFn;
+  /** A download has moved from the provider named `from` to the one now on the record. */
+  onProviderChange?: (record: DownloadRecord, from: string) => void;
   onChange?: (records: DownloadRecord[]) => void;
   clock?: () => number;
   /** Downloads that may run at once; the rest wait their turn. */
@@ -40,6 +42,7 @@ export class DownloadManager {
   private readonly executor: DownloadExecutor;
   private readonly refreshSource?: RefreshSourceFn;
   private readonly findAlternative?: FindAlternativeFn;
+  private readonly onProviderChange?: DownloadManagerOptions['onProviderChange'];
   /** Providers that have failed each download since it was last started by hand. */
   private readonly triedProviders = new Map<string, Set<string>>();
   private readonly onChange?: (records: DownloadRecord[]) => void;
@@ -55,6 +58,7 @@ export class DownloadManager {
     this.executor = options.executor;
     this.refreshSource = options.refreshSource;
     this.findAlternative = options.findAlternative;
+    this.onProviderChange = options.onProviderChange;
     this.onChange = options.onChange;
     this.getViewer = options.getViewer;
     this.clock = options.clock ?? Date.now;
@@ -396,7 +400,7 @@ export class DownloadManager {
     // Another provider's file cannot continue this one, so the partial file goes.
     const removed = this.executor.deleteSafely(record.tempPath);
     this.stopping.set(id, removed);
-    this.update(id, {
+    const switched = this.update(id, {
       origin: next.origin,
       pluginId: next.pluginId,
       providerId: next.providerId ?? null,
@@ -413,6 +417,7 @@ export class DownloadManager {
       refreshAttempted: false,
       status: 'queued',
     });
+    if (switched) this.onProviderChange?.(switched, record.provider);
     await removed;
     if (this.stopping.get(id) === removed) this.stopping.delete(id);
     await this.startInternal(id);

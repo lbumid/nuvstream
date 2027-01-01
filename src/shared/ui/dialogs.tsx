@@ -117,6 +117,7 @@ export type DialogOption<T extends string = string> = {
 export function OptionPickerDialog<T extends string = string>({
   visible,
   title,
+  message,
   options,
   selected,
   onSelect,
@@ -125,6 +126,7 @@ export function OptionPickerDialog<T extends string = string>({
 }: {
   visible: boolean;
   title: string;
+  message?: string;
   options: DialogOption<T>[];
   selected?: T;
   onSelect?: (value: T) => void;
@@ -138,6 +140,7 @@ export function OptionPickerDialog<T extends string = string>({
       onClose={onClose}
       footer={<ActionButton action={{ label: closeLabel, tone: 'primary', onPress: onClose }} />}
     >
+      {message ? <Text className="pb-3 text-center font-t3-regular text-sm leading-5 text-foreground-muted">{message}</Text> : null}
       <ScrollView bounces={false}>
         {options.map((option, index) => {
           const isSelected = selected !== undefined && option.value === selected;

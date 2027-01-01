@@ -13,7 +13,8 @@ import { startNetworkWatch } from '@/shared/state/use-network-store';
 import { AppUpdateHost } from '@/shared/ui/app-update';
 import { ErrorBoundary } from '@/shared/ui/error-boundary';
 import { TitleMenuHost } from '@/shared/ui/title-menu';
-import { getDownloadManager } from '@/shared/services/downloads/platform';
+import { toast } from '@/shared/ui/toast';
+import { getDownloadManager, subscribeDownloadNotices } from '@/shared/services/downloads/platform';
 import { installGlobalErrorHandlers } from '@/shared/services/errorReports/platform';
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import { maybeAutoSyncPlayback } from '@/shared/services/sync/service';
@@ -27,6 +28,7 @@ export const unstable_settings = { anchor: '(tabs)' };
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_700Bold });
+  useEffect(() => subscribeDownloadNotices(toast), []);
   // Creating the manager continues downloads that were cut off when the app stopped.
   useEffect(() => {
     startNetworkWatch();

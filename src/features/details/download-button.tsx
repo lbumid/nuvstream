@@ -4,6 +4,7 @@ import { Pressable, Text } from 'react-native';
 
 import { haptic } from '@/shared/ui/haptics';
 import { routes } from '@/shared/navigation/routes';
+import { downloadErrorText } from '@/shared/services/downloads/download-error';
 import { percent } from '@/shared/services/downloads/library';
 import { getDownloadManager } from '@/shared/services/downloads/platform';
 import type { DownloadRecord, DownloadStatus } from '@/shared/services/downloads/types';
@@ -147,6 +148,7 @@ export function DownloadButton({ record, onPlay, onPick, wide }: Props) {
           <OptionPickerDialog
             visible={menuOpen}
             title={record.title}
+            message={record.status === 'failed' && record.error ? downloadErrorText(record.error) : undefined}
             options={optionsFor(record)}
             onClose={() => setMenuOpen(false)}
           />

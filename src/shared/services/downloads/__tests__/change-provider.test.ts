@@ -49,9 +49,11 @@ test('a failing download moves on until a provider delivers, or none are left', 
     migrateDatabase(db);
     let offered = ['broken', 'working'];
     const asked: string[][] = [];
+    const switches: string[] = [];
     const manager = new DownloadManager({
       store: new DownloadStore(db),
       executor,
+      onProviderChange: (record, from) => switches.push(`${from} > ${record.provider}`),
       findAlternative: async (_, tried) => {
         asked.push(tried);
         const next = offered.find((provider) => !tried.includes(provider));
@@ -63,6 +65,7 @@ test('a failing download moves on until a provider delivers, or none are left', 
     const { id } = await manager.enqueue('Film', source('first'));
     await settle();
     assert.deepEqual(asked, [['first'], ['first', 'broken']]);
+    assert.deepEqual(switches, ['first > broken', 'broken > working']);
     const done = manager.store.get(id)!;
     assert.equal(done.status, 'completed');
     assert.equal(done.provider, 'working');

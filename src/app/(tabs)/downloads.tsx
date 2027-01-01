@@ -10,6 +10,7 @@ import { useNavBarInset, useNavBarScroll } from '@/shared/ui/nav-bar-state';
 import { Screen } from '@/shared/ui/screen';
 import { toast } from '@/shared/ui/toast';
 import { Button, EmptyState } from '@/shared/ui/controls';
+import { downloadErrorText } from '@/shared/services/downloads/download-error';
 import { formatBytes, groupDownloads, type LibraryGroup } from '@/shared/services/downloads/library';
 import { getDownloadManager, getStorageStats } from '@/shared/services/downloads/platform';
 import { overallProgress } from '@/shared/services/downloads/progress';
@@ -183,6 +184,11 @@ export function DownloadsScreen({ back = true, embedded = false }: { back?: bool
             </Text>
             <Text className="font-t3-regular text-xs text-foreground-muted">{summary(item)}</Text>
             <GroupProgress group={item} />
+            {item.items.length === 1 && item.items[0]!.status === 'failed' && item.items[0]!.error ? (
+              <Text className="font-t3-regular text-xs text-danger-foreground">
+                {downloadErrorText(item.items[0]!.error)}
+              </Text>
+            ) : null}
           </View>
           {selected ? <CheckIcon size={20} color={colors.primary} /> : <ChevronRightIcon size={20} color={colors.muted} />}
         </Pressable>
