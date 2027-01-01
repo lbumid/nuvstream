@@ -70,6 +70,7 @@ export default function ExtensionsTab() {
 /** Also opened from Settings while its tab is hidden. */
 export function ExtensionsScreen({ back = true }: { back?: boolean }) {
   const insets = useSafeAreaInsets();
+  const colors = useColors();
   const pm = usePluginManager();
   const [tab, setTab] = useState<Tab>('repositories');
   const [repoUrl, setRepoUrl] = useState('');
@@ -174,7 +175,7 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
         if (!plugin) return 'untested';
         const result = extensionTest(tests.results, plugin);
         if (!result || result.running) return 'untested';
-        return result.status === 'ok' ? 'working' : 'failed';
+        return result.status === 'works' ? 'working' : 'failed';
       }),
     );
   };
