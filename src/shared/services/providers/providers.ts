@@ -86,3 +86,13 @@ export function providerNamed(plugin: InstalledPlugin, name: string | null | und
  * saved before stay the same, and the others cannot clash with it on the same address.
  */
 export const keyScope = (provider: Provider) => (provider.first ? provider.pluginId : provider.id);
+
+const ANIME_TYPES = new Set(['anime', 'animemovie', 'ova']);
+
+/**
+ * True for a provider that lists only anime kinds. One that also lists other kinds (movies, series)
+ * is not anime-only, so it stays in every search. A provider that names no types is kept too.
+ */
+export function isAnimeOnly(provider: Pick<Provider, 'types'>): boolean {
+  return provider.types.length > 0 && provider.types.every((type) => ANIME_TYPES.has(type.toLowerCase()));
+}
