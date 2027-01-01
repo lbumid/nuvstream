@@ -103,9 +103,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.cache/ccache
-          key: ccache-Linux-${{ matrix.abi }}-${{ hashFiles('package-lock.json', 'app.json', 'patches/**') }}-${{ github.run_id }}
+          key: ccache-Linux-${{ matrix.abi }}-${{ hashFiles('package-lock.json', 'app.json', 'patches/**') }}
           restore-keys: |
-            ccache-Linux-${{ matrix.abi }}-${{ hashFiles('package-lock.json', 'app.json', 'patches/**') }}-
             ccache-Linux-${{ matrix.abi }}-
       - run: ccache --zero-stats
       - run: npm run build:apk:clean -- --abi=${{ matrix.abi }}
@@ -115,6 +114,7 @@ jobs:
         with:
           name: unsigned-${{ matrix.abi }}
           path: dist/*.apk
+          compression-level: 0
           if-no-files-found: error
           retention-days: 7
 
