@@ -83,9 +83,9 @@ export function EpisodesPanel(props: {
                 onPress={() => setSeason(s.number)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: s.number === season }}
-                className={`rounded-full px-3 py-1.5 ${s.number === season ? 'bg-white' : 'bg-white/10'}`}
+                className={`rounded-full px-3 py-1.5 ${s.number === season ? 'bg-primary' : 'bg-white/10'}`}
               >
-                <Text className={`font-t3-medium text-xs ${s.number === season ? 'text-black' : 'text-white'}`}>{s.name}</Text>
+                <Text className={`font-t3-medium text-xs ${s.number === season ? 'text-primary-foreground' : 'text-white'}`}>{s.name}</Text>
               </Pressable>
             ))}
           </ScrollView>

@@ -85,6 +85,8 @@ export type ProviderState = {
   status: ProviderStatus;
   count: number;
   error?: string;
+  /** True when the provider failed due to a robot/Cloudflare verification challenge. */
+  requiresVerification?: boolean;
 };
 
 export type SourceEvent =

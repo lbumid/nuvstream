@@ -34,9 +34,14 @@ function Chip({ icon: ActionIcon, text }: { icon: Icon; text: string }) {
   );
 }
 
-type Props = { person: CatalogPerson; externalIds: CatalogPersonExternalIds | null; creditsCount: number };
+type Props = {
+  person: CatalogPerson;
+  externalIds: CatalogPersonExternalIds | null;
+  creditsCount: number;
+  topPadding?: number;
+};
 
-export function PersonHero({ person, externalIds, creditsCount }: Props) {
+export function PersonHero({ person, externalIds, creditsCount, topPadding = 8 }: Props) {
   const colors = useColors();
   const [expanded, setExpanded] = useState(false);
   const [viewing, setViewing] = useState<number | null>(null);
@@ -54,7 +59,7 @@ export function PersonHero({ person, externalIds, creditsCount }: Props) {
   return (
     <LinearGradient
       colors={[`${colors.primary}1f`, `${colors.screen}00`]}
-      style={{ marginHorizontal: -16, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 }}
+      style={{ marginHorizontal: -16, paddingHorizontal: 16, paddingTop: topPadding, paddingBottom: 24 }}
     >
       <View className="flex-row gap-4">
         <Pressable

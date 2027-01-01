@@ -54,6 +54,7 @@ jobs:
     env:
       NUVSTREAM_VERSION: ${{ needs.version.outputs.version }}
       EXPO_PUBLIC_TMDB_API_KEY: ${{ secrets.EXPO_PUBLIC_TMDB_API_KEY }}
+      EXPO_PUBLIC_OMDB_API_KEY: ${{ secrets.EXPO_PUBLIC_OMDB_API_KEY }}
       EXPO_PUBLIC_SIMKL_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_SIMKL_CLIENT_ID }}
       GRADLE_JVMARGS: -Xmx6g -XX:MaxMetaspaceSize=1536m
       GRADLE_MAX_WORKERS: "4"

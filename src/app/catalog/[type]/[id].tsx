@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddonCatalogScreen } from '@/features/home/addon-catalog.screen';
 import { routes } from '@/shared/navigation/routes';
-import { FAVORITES_ID } from '@/shared/services/library/lists.repository';
+import { FAVORITES_ID, WATCH_LATER_ID } from '@/shared/services/library/lists.repository';
 import type { CatalogItem, MediaType } from '@/shared/services/metadata/catalog.types';
 import { BROWSE_GENRES } from '@/shared/services/metadata/genres';
 import { type SectionId, useInfiniteGenre, useInfiniteSection } from '@/shared/services/metadata/hooks';
@@ -138,7 +138,7 @@ function SavedList({ listId, title }: { listId: string; title: string }) {
         <View className="flex-row items-center gap-2 px-4 pt-3">
           <View className="rounded-md bg-grouped-card px-2 py-0.5">
             <Text className="font-t3-bold text-[10px] tracking-wide text-foreground-muted">
-              {listId === FAVORITES_ID ? 'FAVORITES' : 'CUSTOM'}
+              {listId === WATCH_LATER_ID ? 'DEFAULT' : listId === FAVORITES_ID ? 'FAVORITES' : 'CUSTOM'}
             </Text>
           </View>
           <View className="rounded-md bg-update px-2 py-0.5">

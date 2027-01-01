@@ -1,8 +1,9 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { showAlert } from '@/shared/ui/alert-dialog';
 import { haptic } from '@/shared/ui/haptics';
 import { CircleCheckIcon } from '@/shared/ui/icons';
 import { DownloadProgress } from '@/shared/ui/download-progress';
@@ -36,7 +37,7 @@ export default function LibraryScreen() {
   };
 
   const remove = (ids: string[]) =>
-    Alert.alert('Delete downloads', `Delete ${ids.length} ${ids.length === 1 ? 'file' : 'files'} from this app?`, [
+    showAlert('Delete downloads', `Delete ${ids.length} ${ids.length === 1 ? 'file' : 'files'} from this app?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',

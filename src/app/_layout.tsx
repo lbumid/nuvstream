@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { queryClient } from '@/shared/query/client';
 import { startNetworkWatch } from '@/shared/state/use-network-store';
+import { AlertHost } from '@/shared/ui/alert-dialog';
 import { AppUpdateHost } from '@/shared/ui/app-update';
 import { ErrorBoundary } from '@/shared/ui/error-boundary';
 import { TitleMenuHost } from '@/shared/ui/title-menu';
@@ -91,6 +92,7 @@ function Navigation() {
             <Stack.Screen name="player/index" options={{ presentation: 'fullScreenModal' }} />
           </Stack>
           <TitleMenuHost />
+          <AlertHost />
         </AppUpdateHost>
       </ErrorBoundary>
       </QueryClientProvider>

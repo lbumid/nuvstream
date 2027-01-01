@@ -6,6 +6,7 @@ import {
   addListItem,
   createList,
   getListItems,
+  getListLastAddedAt,
   getLists,
   removeListItem,
 } from '@/shared/services/library/lists.repository';
@@ -13,7 +14,7 @@ import { getDatabase } from '@/shared/services/plugins/platform';
 import { onLibrarySynced, pushToSimkl } from '@/shared/services/sync/service';
 import { SIMKL_LIST_ID } from '@/shared/services/sync/simkl-library';
 
-export type ListWithItems = List & { items: ListItem[] };
+export type ListWithItems = List & { items: ListItem[]; lastUpdatedAt: number | null };
 
 type ListsState = {
   lists: ListWithItems[];
@@ -26,7 +27,13 @@ export const useListsStore = create<ListsState>((set, get) => ({
   lists: [],
   load: async () => {
     const db = await getDatabase();
-    set({ lists: getLists(db).map((list) => ({ ...list, items: getListItems(db, list.id) })) });
+    set({
+      lists: getLists(db).map((list) => ({
+        ...list,
+        items: getListItems(db, list.id),
+        lastUpdatedAt: getListLastAddedAt(db, list.id) ?? (list.createdAt > 1 ? list.createdAt : null),
+      })),
+    });
   },
   create: async (name) => {
     createList(await getDatabase(), name);

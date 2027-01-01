@@ -46,6 +46,10 @@ export type PlayerPreferences = {
   animeSkip: boolean;
   /** Turns on Anime-Skip.com, which needs a client id of one's own. */
   animeSkipClientId: string;
+  /** Preferred stream quality for direct play (`auto`, `2160`, `1080`, `720`, `480`). */
+  preferredQuality: string;
+  /** Open the provider/source picker sheet on Play instead of going directly to the player. */
+  showProviderPicker: boolean;
 };
 
 export const ENGINES = [['auto', 'Automatic'], ['exo', 'ExoPlayer'], ['mpv', 'MPV']] as const;
@@ -83,6 +87,8 @@ export const DEFAULT_PREFERENCES: PlayerPreferences = {
   cacheMb: 0,
   animeSkip: true,
   animeSkipClientId: '',
+  preferredQuality: 'auto',
+  showProviderPicker: false,
 };
 
 /** Anything missing, broken or of the wrong type falls back to its default. */

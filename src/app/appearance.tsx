@@ -97,7 +97,15 @@ function AccentPicker() {
                   borderColor: selected ? swatch : 'transparent',
                 }}
               >
-                <View style={{ flex: 1, borderRadius: 16, backgroundColor: swatch }} />
+                <View
+                  style={{
+                    flex: 1,
+                    borderRadius: 16,
+                    backgroundColor: swatch,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                  }}
+                />
               </Pressable>
             );
           })}

@@ -6,7 +6,9 @@ import { adultAllowed, getContentPreferences } from '@/shared/services/plugins/c
 import { recordErrorReport } from '@/shared/services/errorReports/platform';
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import type { InstalledPlugin } from '@/shared/services/plugins/types';
+import { autoDisableIfBotVerification, type BotVerificationTarget } from '@/shared/services/providers/bot-verification';
 import { TmdbClient } from '@/shared/services/metadata/tmdb-client';
+import { toast } from '@/shared/ui/toast';
 import { getPluginSettings, getTmdbApiKey } from './plugin-settings';
 import type { SourceResolverRuntime } from './source-resolver';
 import type {
@@ -16,13 +18,38 @@ import type {
   CloudstreamSearchResponse,
 } from './types';
 
+const handlingVerification = new Set<string>();
+
+function handleBotVerificationError(target: BotVerificationTarget, err: unknown): void {
+  const key = `${target.pluginId}:${target.engineName ?? ''}`;
+  if (handlingVerification.has(key)) return;
+  handlingVerification.add(key);
+  void getPluginManager()
+    .then((manager) => autoDisableIfBotVerification(manager, target, err))
+    .then((disabled) => {
+      if (disabled) toast(`${target.provider} disabled (verification required)`);
+    })
+    .catch(() => undefined)
+    .finally(() => handlingVerification.delete(key));
+}
+
 function captureProviderError(
   plugin: InstalledPlugin,
   operation: string,
   err: unknown,
   extra?: Record<string, string | number | boolean | null>,
   knownSecrets: readonly string[] = [],
+  provider: string | null = null,
 ): never {
+  handleBotVerificationError(
+    {
+      pluginId: plugin.id,
+      provider: provider ?? plugin.name,
+      origin: plugin.origin,
+      engineName: provider,
+    },
+    err,
+  );
   recordErrorReport({
     category: 'provider_error',
     error: err,
@@ -48,7 +75,7 @@ export async function cloudstreamHome(
     const json = await engine.cloudstreamHome(plugin.activePath, page, provider);
     return JSON.parse(json) as CloudstreamHomeResponse;
   } catch (err) {
-    captureProviderError(plugin, 'cloudstreamHome', err, { page, provider });
+    captureProviderError(plugin, 'cloudstreamHome', err, { page, provider }, [], provider);
   }
 }
 
@@ -62,7 +89,7 @@ export async function cloudstreamSearch(
     const json = await engine.cloudstreamSearch(plugin.activePath, query, page, provider);
     return JSON.parse(json) as CloudstreamSearchResponse;
   } catch (err) {
-    captureProviderError(plugin, 'cloudstreamSearch', err, { query, page, provider });
+    captureProviderError(plugin, 'cloudstreamSearch', err, { query, page, provider }, [], provider);
   }
 }
 
@@ -75,7 +102,7 @@ export async function cloudstreamLoad(
     const json = await engine.cloudstreamLoad(plugin.activePath, url, provider);
     return JSON.parse(json) as CloudstreamLoadResponse;
   } catch (err) {
-    captureProviderError(plugin, 'cloudstreamLoad', err, { url, provider });
+    captureProviderError(plugin, 'cloudstreamLoad', err, { url, provider }, [], provider);
   }
 }
 
@@ -88,7 +115,7 @@ export async function cloudstreamLoadLinks(
     const json = await engine.cloudstreamLoadLinks(plugin.activePath, data, provider);
     return JSON.parse(json) as CloudstreamLinksResponse;
   } catch (err) {
-    captureProviderError(plugin, 'cloudstreamLoadLinks', err, { provider });
+    captureProviderError(plugin, 'cloudstreamLoadLinks', err, { provider }, [], provider);
   }
 }
 
@@ -138,6 +165,7 @@ export async function createSourceResolverRuntime(): Promise<SourceResolverRunti
     },
     loadAddon: (url) => fetchAddonJson(url),
     getImdbId: tmdbClient ? async (id, type) => (await tmdbClient.getDetails(id, type)).imdbId : undefined,
+    onProviderError: (target, err) => handleBotVerificationError(target, err),
   };
 }
 

@@ -93,8 +93,8 @@ export function SourcesPanel(props: {
         <Pressable onPress={props.onClose} accessibilityRole="button" className="rounded-full bg-white/15 px-6 py-2.5">
           <Text className="font-t3-medium text-sm text-white">Cancel</Text>
         </Pressable>
-        <Pressable onPress={() => props.onApply(source, subtitle)} accessibilityRole="button" className="rounded-full bg-white px-6 py-2.5">
-          <Text className="font-t3-bold text-sm text-black">Apply</Text>
+        <Pressable onPress={() => props.onApply(source, subtitle)} accessibilityRole="button" className="rounded-full bg-primary px-6 py-2.5">
+          <Text className="font-t3-bold text-sm text-primary-foreground">Apply</Text>
         </Pressable>
       </View>
     </View>

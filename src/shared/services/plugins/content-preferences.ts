@@ -9,9 +9,15 @@ export type ContentPreferences = {
   /** Language codes to keep. None means every language. */
   languages: string[];
   nsfw: boolean;
+  /** Automatically disable providers that fail with robot/Cloudflare verification challenges. */
+  autoDisableBotVerification: boolean;
 };
 
-export const DEFAULT_CONTENT_PREFERENCES: ContentPreferences = { languages: [], nsfw: false };
+export const DEFAULT_CONTENT_PREFERENCES: ContentPreferences = {
+  languages: [],
+  nsfw: false,
+  autoDisableBotVerification: false,
+};
 
 export function getContentPreferences(store: PluginStore): ContentPreferences {
   try {
@@ -19,6 +25,7 @@ export function getContentPreferences(store: PluginStore): ContentPreferences {
     return {
       languages: Array.isArray(saved.languages) ? saved.languages.filter((l) => typeof l === 'string') : [],
       nsfw: saved.nsfw === true,
+      autoDisableBotVerification: saved.autoDisableBotVerification === true,
     };
   } catch {
     return DEFAULT_CONTENT_PREFERENCES;

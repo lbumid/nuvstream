@@ -1,8 +1,9 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, FlatList, Image, Pressable, Text, View } from 'react-native';
+import { FlatList, Image, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { showAlert } from '@/shared/ui/alert-dialog';
 import { haptic } from '@/shared/ui/haptics';
 import { CheckIcon, ChevronRightIcon } from '@/shared/ui/icons';
 import { DownloadProgress, ProgressBar } from '@/shared/ui/download-progress';
@@ -121,7 +122,7 @@ export function DownloadsScreen({ back = true, embedded = false }: { back?: bool
 
   const remove = () => {
     const ids = marked.flatMap((g) => g.items.map((i) => i.id));
-    Alert.alert('Delete downloads', `Delete ${ids.length} ${ids.length === 1 ? 'file' : 'files'} from this app?`, [
+    showAlert('Delete downloads', `Delete ${ids.length} ${ids.length === 1 ? 'file' : 'files'} from this app?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',

@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { haptic } from '@/shared/ui/haptics';
 import { ChevronLeftIcon, Share2Icon, StarIcon, VolumeIcon, VolumeOffIcon } from '@/shared/ui/icons';
 import type { TrailerPlayback } from '@/shared/services/youtube/use-trailer-playback';
 import { TrailerPlayer } from '@/shared/services/youtube/trailer-player';
@@ -26,6 +27,8 @@ type Props = {
   ratings?: Rating[];
   trailer?: { playback: TrailerPlayback; muted: boolean; toggleMute: () => void };
   onShare?: () => void;
+  onOpenGallery?: () => void;
+  onOpenTrailer?: () => void;
   showHeaderButtons?: boolean;
 };
 
@@ -43,13 +46,15 @@ function NavButton({ label, onPress, children }: { label: string; onPress: () =>
 }
 
 export function DetailsHeroSection(props: Props) {
-  const { title, backdropUri, logo, meta, ageRating, ratings = [], trailer, showHeaderButtons = true } = props;
+  const { title, backdropUri, logo, meta, ageRating, ratings = [], trailer, onOpenGallery, onOpenTrailer, showHeaderButtons = true } = props;
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const { width } = useWindowDimensions();
   const height = useBackdropHeight();
   const logoWidth = Math.min(width - 64, 300);
   const screen = (alpha: string) => `${colors.screen}${alpha}`;
+  const trailerReady = trailer?.playback.status === 'ready' && Boolean(trailer.playback.stream);
+  const handleLongPress = trailerReady ? (onOpenTrailer ?? onOpenGallery) : onOpenGallery;
 
   return (
     <View>
@@ -58,7 +63,7 @@ export function DetailsHeroSection(props: Props) {
           <Image source={backdropUri} style={{ width: '100%', height: '100%' }} contentFit="cover" priority="high" transition={300} />
         ) : null}
         {/* The trailer takes over the backdrop once it has loaded. */}
-        {trailer?.playback.status === 'ready' && trailer.playback.stream ? (
+        {trailerReady && trailer?.playback.stream ? (
           <View className="absolute bottom-0 left-0 right-0 top-0 bg-black" pointerEvents="none">
             <TrailerPlayer
               key={trailer.playback.stream.url}
@@ -82,12 +87,28 @@ export function DetailsHeroSection(props: Props) {
           locations={[0, 0.35, 0.75, 1]}
           style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 200 }}
         />
-        {/* A tap anywhere on the backdrop mutes or unmutes the trailer. */}
-        {trailer ? (
+        {/* Tap toggles trailer mute; long press opens the trailer sheet while playing, or the image gallery otherwise. */}
+        {trailer || handleLongPress ? (
           <Pressable
-            onPress={trailer.toggleMute}
+            onPress={trailer ? trailer.toggleMute : undefined}
+            onLongPress={
+              handleLongPress
+                ? () => {
+                    haptic();
+                    handleLongPress();
+                  }
+                : undefined
+            }
+            delayLongPress={350}
             accessibilityRole="button"
-            accessibilityLabel={trailer.muted ? 'Unmute trailer' : 'Mute trailer'}
+            accessibilityLabel={trailer ? (trailer.muted ? 'Unmute trailer' : 'Mute trailer') : 'Image gallery'}
+            accessibilityHint={
+              trailerReady && onOpenTrailer
+                ? 'Long press to open trailer'
+                : onOpenGallery
+                  ? 'Long press to open image gallery'
+                  : undefined
+            }
             style={StyleSheet.absoluteFill}
           />
         ) : null}

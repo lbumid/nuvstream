@@ -138,7 +138,7 @@ describe('CloudStream backup', () => {
       const first = state();
       assert.deepEqual(run(), { lists: { added: 0, already: 2 }, progress: { added: 0, kept: 3 } });
       assert.deepEqual(state(), first);
-      assert.deepEqual(first.lists.map(([name]) => name), ['Favorites', 'Plan to watch']);
+      assert.deepEqual(first.lists.map(([name]) => name), ['Watch Later', 'Favorites', 'Plan to watch']);
       assert.equal(getListItems(db, FAVORITES_ID)[0]?.titleId, 11);
       assert.equal(first.show[0]?.position, 200);
       assert.equal(getResumePosition(store, 'tmdb:movie:11'), 60);

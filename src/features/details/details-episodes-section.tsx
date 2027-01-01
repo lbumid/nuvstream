@@ -15,6 +15,7 @@ import { EpisodeRowSkeleton } from '@/shared/ui/skeleton/page-skeletons';
 import { useColors } from '@/shared/theme/index';
 
 import { DownloadButton } from './download-button';
+import { useEpisodeDownloadPicker } from './use-episode-download-picker';
 import type { PlayTarget } from './use-source-picker';
 
 export type EpisodeRow = {
@@ -26,6 +27,14 @@ export type EpisodeRow = {
   overview: string | null;
 };
 
+type SeasonQualityPicker = {
+  count: number;
+  selected: string;
+  options: { value: string; label: string }[];
+  onSelect: (value: string) => void;
+  onClose: () => void;
+};
+
 type Props = {
   seasons?: { number: number; name: string }[];
   selectedSeason?: number;
@@ -34,7 +43,13 @@ type Props = {
   loading?: boolean;
   progress: WatchProgress[];
   onOpen: (target: PlayTarget) => void;
-  download: { progress: string | null; label: string; onPress: () => void; onStop: () => void };
+  download: {
+    progress: string | null;
+    label: string;
+    onPress: () => void;
+    onStop: () => void;
+    qualityPicker?: SeasonQualityPicker | null;
+  };
 };
 
 function ProgressBadge({ progress }: { progress?: WatchProgress }) {
@@ -58,6 +73,7 @@ export function DetailsEpisodesSection(props: Props) {
   const { seasons = [], selectedSeason, onSelectSeason, episodes, loading, progress, onOpen, download } = props;
   const colors = useColors();
   const downloads = useDownloads();
+  const episodeDownload = useEpisodeDownloadPicker();
   const [pickingSeason, setPickingSeason] = useState(false);
   const selectedName = seasons.find((season) => season.number === selectedSeason)?.name ?? seasons[0]?.name ?? 'Season';
 
@@ -92,6 +108,46 @@ export function DetailsEpisodesSection(props: Props) {
         onSelect={(value) => onSelectSeason?.(Number(value))}
         onClose={() => setPickingSeason(false)}
       />
+
+      {download.qualityPicker ? (
+        <OptionPickerDialog
+          visible
+          title="Download season quality"
+          message={`Queue ${download.qualityPicker.count} episodes using the best available source up to the chosen quality.`}
+          selected={download.qualityPicker.selected}
+          options={download.qualityPicker.options}
+          onSelect={download.qualityPicker.onSelect}
+          onClose={download.qualityPicker.onClose}
+        />
+      ) : null}
+
+      {episodeDownload.target ? (
+        <OptionPickerDialog
+          visible
+          title={`Download ${episodeDownload.target.heading}`}
+          message={
+            episodeDownload.options.length > 0
+              ? episodeDownload.fetching
+                ? 'Choose a quality (still checking more providers)…'
+                : 'Choose a quality to download.'
+              : episodeDownload.fetching
+                ? 'Finding download qualities…'
+                : 'No downloadable sources found.'
+          }
+          options={
+            episodeDownload.options.length > 0
+              ? episodeDownload.options.map((opt) => ({
+                  value: opt.key,
+                  label: opt.detail ? `${opt.label} · ${opt.detail}` : opt.label,
+                  onPress: () => void episodeDownload.download(opt),
+                }))
+              : episodeDownload.fetching
+                ? []
+                : [{ value: 'retry', label: 'Retry', tone: 'primary' as const, onPress: episodeDownload.retry }]
+          }
+          onClose={episodeDownload.close}
+        />
+      ) : null}
 
       {/* A fixed-height box, so a long season does not push the rest of the page away. */}
       <View style={{ height: 420 }} className="mt-3 border-y border-border">
@@ -151,7 +207,7 @@ export function DetailsEpisodesSection(props: Props) {
                 <DownloadButton
                   record={findDownload(downloads, item.target.ref)}
                   onPlay={playDownload}
-                  onPick={() => onOpen(item.target)}
+                  onPick={() => episodeDownload.pick(item.target)}
                 />
               </View>
             )}

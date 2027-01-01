@@ -88,11 +88,14 @@ import { LONG_STALL_MS, START_TIMEOUT_MS, addStall, fallbackSession, isNetworkEr
 import { getResumePosition, saveResumePosition } from '@/shared/services/player/resume-store';
 import { takePendingPlaybackSession } from '@/shared/services/player/session-bridge';
 import { findLanguage, languageName, numberRepeats } from '@/shared/services/player/languages';
+import { hasPreferredMatch, rankSourcesForPlay } from '@/shared/services/player/stream-selector';
 import { EmbeddedSubtitleOverlay, SubtitleOverlay } from '@/features/player/subtitle-overlay';
 import { type Cue, isStyledSubtitle, parseSubtitles } from '@/shared/services/player/subtitles';
 import { saveWatchProgress, tmdbMediaKey } from '@/shared/services/library/watch-progress.repository';
 import { getDatabase, getPluginManager } from '@/shared/services/plugins/platform';
+import { sourceDedupeKey } from '@/shared/services/sources/normalize';
 import type { SubtitleTrack , StreamSource } from '@/shared/services/sources/types';
+import { prefetchSources, sourceCache } from '@/shared/services/sources/use-source-cache';
 import { extractMediaIds, isResumableProgress } from '@/shared/services/sync/media-ids';
 import { readSyncedProgress, scrobbler } from '@/shared/services/sync/service';
 import { P2P_CONSENT } from '@/shared/services/torrent/settings';
@@ -148,6 +151,8 @@ function Player({
   const insets = useSafeAreaInsets();
   const [session, setSession] = useState<PlaybackSession | null>(() => takePendingPlaybackSession());
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [initialAttempt, setInitialAttempt] = useState(0);
+  const [initialError, setInitialError] = useState<string | null>(null);
   const [subtitleTrack, setSubtitleTrack] = useState<SubtitleTrack | null>(null);
   const [cues, setCues] = useState<Cue[]>([]);
   /** Remembered languages, null until the store has been read. */
@@ -723,8 +728,6 @@ function Player({
       scrobbler.cancel();
     };
   }, []);
-  const describe = (source: StreamSource) =>
-    [source.provider, source.quality ? `${source.quality}p` : null].filter(Boolean).join(' · ');
 
   const handleNextSource = () => {
     if (!session) return;
@@ -743,7 +746,8 @@ function Player({
       const next = fallbackSession(from, currentPosition());
       if (!next) return false;
       switchTo(next);
-      setMessage({ text: `Source failed. Trying ${describe(next.sources[next.activeIndex]!)}`, long: true });
+      const q = next.sources[next.activeIndex]?.quality;
+      setMessage({ text: `Source failed. Switching stream${q ? ` (${q}p)` : ''}…`, long: true });
       return true;
     };
     if (move(session)) return;
@@ -754,7 +758,7 @@ function Player({
     recovery.current = controller;
     setRecovering(true);
     setMessage({ text: 'Source failed. Searching other providers…', held: true });
-    const found = await findSourcesToPlay(ref, '', controller.signal).catch(() => []);
+    const found = await findSourcesToPlay(ref, '', controller.signal, preferences.preferredQuality).catch(() => []);
     if (controller.signal.aborted) return;
     setRecovering(false);
     setMessage(null);
@@ -775,8 +779,93 @@ function Player({
     [session?.resumeKey, session?.activeIndex],
   );
 
+  // Direct play: when opened without preloaded sources, reuse/start the prefetch cache behind OpeningScreen.
+  const pendingRef = session && session.sources.length === 0 ? (session.info.ref ?? null) : null;
+  const preferredQuality = preferences.preferredQuality;
+  const selectedInitialKey = useRef<string | null>(null);
+  const initialResumeKey = session?.resumeKey ?? null;
+  useEffect(() => {
+    const ref = session?.info.ref;
+    if (!ref || !initialResumeKey) return;
+    const isInitialEmpty = session.sources.length === 0;
+    if (!isInitialEmpty && selectedInitialKey.current !== initialResumeKey) return;
+
+    let active = true;
+    let startedPlayback = !isInitialEmpty;
+    let settleTimer: ReturnType<typeof setTimeout> | undefined;
+    let preferredTimer: ReturnType<typeof setTimeout> | undefined;
+    setInitialError(null);
+
+    const applySnapshot = () => {
+      if (!active) return;
+      const snap = sourceCache.peek(ref);
+      if (!snap) return;
+
+      const done = snap.status === 'done' || snap.status === 'error';
+      if (!startedPlayback) {
+        if (snap.sources.length > 0) {
+          const commit = () => {
+            if (!active || startedPlayback) return;
+            clearTimeout(settleTimer);
+            clearTimeout(preferredTimer);
+            const current = sourceCache.peek(ref);
+            const ranked = rankSourcesForPlay(current?.sources ?? snap.sources, preferredQuality, current?.latencies ?? snap.latencies);
+            if (ranked.length === 0) return;
+            startedPlayback = true;
+            selectedInitialKey.current = initialResumeKey;
+            setSession((prev) =>
+              prev && prev.resumeKey === initialResumeKey && prev.sources.length === 0
+                ? { ...prev, sources: ranked, activeIndex: 0 }
+                : prev,
+            );
+          };
+          if (done) {
+            commit();
+            return;
+          }
+          const hasNonTorrent = snap.sources.some((s) => s.type !== 'torrent');
+          if (hasNonTorrent) {
+            if (hasPreferredMatch(snap.sources, preferredQuality)) {
+              preferredTimer ??= setTimeout(commit, 1200);
+            }
+            settleTimer ??= setTimeout(commit, 2500);
+          }
+        } else if (done) {
+          setInitialError(snap.error ?? 'No streams found for this title.');
+        }
+        return;
+      }
+
+      // Append late-arriving sources into the fallback pool without interrupting active playback.
+      if (snap.sources.length > 0) {
+        setSession((prev) => {
+          if (!prev || prev.resumeKey !== initialResumeKey) return prev;
+          const known = new Set(prev.sources.map(sourceDedupeKey));
+          const extra = rankSourcesForPlay(snap.sources, preferredQuality, snap.latencies).filter(
+            (s) => !known.has(sourceDedupeKey(s)),
+          );
+          if (extra.length === 0) return prev;
+          return { ...prev, sources: [...prev.sources, ...extra] };
+        });
+      }
+    };
+
+    const unsubscribe = sourceCache.subscribe(ref, applySnapshot);
+    void prefetchSources(ref, initialAttempt > 0 && isInitialEmpty ? { force: true } : undefined).then(applySnapshot);
+    applySnapshot();
+
+    return () => {
+      active = false;
+      clearTimeout(settleTimer);
+      clearTimeout(preferredTimer);
+      unsubscribe();
+    };
+    // Only re-run when target episode, retry attempt, or empty-state transitions.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(pendingRef), initialResumeKey, initialAttempt, preferredQuality]);
+
   // A link that never starts gives no error. Torrents report their own progress and failures.
-  const waitingToStart = !started && failure === null && !torrent.isTorrent;
+  const waitingToStart = Boolean(activeSource) && !started && failure === null && !torrent.isTorrent;
   useEffect(() => {
     if (!waitingToStart) return;
     const timer = setTimeout(() => setErrorText('This source did not start.'), START_TIMEOUT_MS);
@@ -792,7 +881,8 @@ function Player({
     if (index === null) return;
     const next = selectSource(session, index, currentPosition());
     switchTo(next);
-    setMessage({ text: `Slow network. Switched to ${describe(next.sources[index]!)}`, long: true });
+    const q = next.sources[index]?.quality;
+    setMessage({ text: `Slow network. Switched to ${q ? `${q}p` : 'lower quality'}`, long: true });
   };
   const dropRef = useRef(dropQuality);
   dropRef.current = dropQuality;
@@ -835,7 +925,7 @@ function Player({
     const controller = new AbortController();
     nextSearch.current = controller;
     setFindingNext(true);
-    const sources = await findSourcesToPlay(nextEpisode.ref, activeSource.provider, controller.signal);
+    const sources = await findSourcesToPlay(nextEpisode.ref, activeSource.provider, controller.signal, preferences.preferredQuality);
     // Cancelled, or something else was picked in the meantime.
     if (nextSearch.current !== controller) return;
     cancelNext();
@@ -846,7 +936,7 @@ function Player({
     }
     setMessage(null);
     await playEpisode(nextEpisode, sources, 0);
-  }, [nextEpisode, activeSource, cancelNext, playEpisode]);
+  }, [nextEpisode, activeSource, preferences.preferredQuality, cancelNext, playEpisode]);
 
   /** Set once the card has been swiped away, for the episode playing. */
   const [nextDismissed, setNextDismissed] = useState(false);
@@ -945,7 +1035,58 @@ function Player({
     setPanel(which);
   };
 
-  if (!session || !activeSource) {
+  if (!session) {
+    return (
+      <View className="flex-1 items-center justify-center bg-black p-6">
+        <Text className="text-base text-white">No active playback source.</Text>
+        <Pressable onPress={() => router.back()} className="mt-4 rounded-lg bg-white/15 px-5 py-2.5">
+          <Text className="text-sm font-semibold text-white">Go back</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  if (!activeSource) {
+    if (pendingRef) {
+      if (initialError) {
+        return (
+          <View className="flex-1 bg-black">
+            <StatusBar hidden />
+            <ErrorScreen
+              message={initialError}
+              onBack={close}
+              onNext={null}
+              onReport={null}
+            />
+            <View className="absolute inset-x-0 bottom-12 items-center">
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setInitialAttempt((n) => n + 1)}
+                className="rounded-full bg-primary px-6 py-3"
+              >
+                <Text className="font-t3-bold text-sm text-primary-foreground">Try again</Text>
+              </Pressable>
+            </View>
+          </View>
+        );
+      }
+      return (
+        <View className="flex-1 bg-black">
+          <StatusBar hidden />
+          {preferences.loadingScreen ? (
+            <OpeningScreen info={session.info} status="Finding the best stream…" progress={null} onClose={close} />
+          ) : (
+            <View style={StyleSheet.absoluteFill} className="items-center justify-center gap-3 bg-black">
+              <ActivityIndicator size="large" color="#ffffff" />
+              <Text className="font-t3-medium text-sm text-white/70">Finding the best stream…</Text>
+              <View className="absolute" style={{ right: 24 + insets.right, top: 16 + insets.top }}>
+                <IconButton icon={XIcon} label="Close player" onPress={close} />
+              </View>
+            </View>
+          )}
+        </View>
+      );
+    }
     return (
       <View className="flex-1 items-center justify-center bg-black p-6">
         <Text className="text-base text-white">No active playback source.</Text>
@@ -1333,7 +1474,7 @@ function Player({
           {pauseScreen && !asking ? (
             <PauseScreen
               info={session.info}
-              provider={activeSource.provider}
+              provider=""
               onPress={() => {
                 setPauseScreen(false);
                 setControls(true);
@@ -1435,8 +1576,8 @@ function Player({
                 <Pressable accessibilityRole="button" onPress={close} className="rounded-full bg-white/15 px-5 py-2.5">
                   <Text className="font-t3-medium text-sm text-white">Cancel</Text>
                 </Pressable>
-                <Pressable accessibilityRole="button" onPress={() => void torrent.enable()} className="rounded-full bg-white px-5 py-2.5">
-                  <Text className="font-t3-medium text-sm text-black">Enable P2P</Text>
+                <Pressable accessibilityRole="button" onPress={() => void torrent.enable()} className="rounded-full bg-primary px-5 py-2.5">
+                  <Text className="font-t3-medium text-sm text-primary-foreground">Enable P2P</Text>
                 </Pressable>
               </View>
             </View>

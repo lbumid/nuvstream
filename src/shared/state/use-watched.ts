@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Alert } from 'react-native';
 import { create } from 'zustand';
+
+import { showAlert } from '@/shared/ui/alert-dialog';
 
 import { isTitleWatched, setTitleWatched } from '@/shared/services/library/watch-progress.repository';
 import type { MediaType } from '@/shared/services/metadata/catalog.types';
@@ -42,7 +43,7 @@ export function useWatched(
   const toggle = () =>
     void (async () => {
       if (!watched || title.mediaType !== 'tv' || !(await isSimklSyncing())) return apply();
-      Alert.alert(
+      showAlert(
         'Remove from Simkl?',
         `This removes ${title.title} from your Simkl account, with every watched episode and your rating, including ones from other apps. It cannot be undone.`,
         [

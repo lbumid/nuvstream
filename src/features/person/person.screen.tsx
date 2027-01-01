@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BackButton } from '@/shared/ui/back-button';
+import { CollapsibleHeader, HEADER_CONTENT_HEIGHT } from '@/shared/ui/collapsible-header';
 import { UserXIcon } from '@/shared/ui/icons';
 import { routes } from '@/shared/navigation/routes';
 import { usePersonProfile } from '@/shared/services/metadata/hooks';
@@ -17,6 +18,12 @@ import { PersonShelves } from './person-shelves';
 export function PersonScreen({ personId }: { personId: number }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.value = event.contentOffset.y;
+    },
+  });
   const { person, credits, externalIds, isLoading, isError } = usePersonProfile(personId);
 
   if (isError) {
@@ -36,20 +43,25 @@ export function PersonScreen({ personId }: { personId: number }) {
   const titles = filmography(credits, 'all', 'popularity').length;
 
   return (
-    <View className="flex-1 bg-screen" style={{ paddingTop: insets.top }}>
-      <View className="flex-row items-center gap-3 px-4 py-2">
-        <BackButton />
-        <Text numberOfLines={1} className="flex-1 font-t3-bold text-xl text-foreground">
-          {person.name}
-        </Text>
-      </View>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}>
-        <PersonHero person={person} externalIds={externalIds} creditsCount={titles} />
+    <View className="flex-1 bg-screen">
+      <Animated.ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 + insets.bottom }}
+        scrollEventThrottle={16}
+        onScroll={onScroll}
+      >
+        <PersonHero
+          person={person}
+          externalIds={externalIds}
+          creditsCount={titles}
+          topPadding={insets.top + HEADER_CONTENT_HEIGHT + 8}
+        />
         <PersonShelves credits={credits} />
         <View className="mt-7">
           <Button label="See all titles and photos" variant="secondary" onPress={() => router.push(routes.personAll(personId))} />
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
+      <CollapsibleHeader title={person.name} scrollY={scrollY} collapseStart={32} collapseEnd={120} />
     </View>
   );
 }

@@ -33,3 +33,13 @@ export function getTmdbApiKey(store: PluginStore): string | null {
 export function setTmdbApiKey(store: PluginStore, apiKey: string): void {
   store.setSetting('tmdb_api_key', apiKey.trim());
 }
+
+export function getOmdbApiKey(store: PluginStore): string | null {
+  // The key(s) saved in Settings win over the one built into the app from .env.local.
+  const key = store.getSetting('omdb_api_key')?.trim() || process.env.EXPO_PUBLIC_OMDB_API_KEY?.trim();
+  return key ? key : null;
+}
+
+export function setOmdbApiKey(store: PluginStore, apiKey: string): void {
+  store.setSetting('omdb_api_key', apiKey.trim());
+}

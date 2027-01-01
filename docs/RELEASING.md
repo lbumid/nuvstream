@@ -33,9 +33,10 @@ keytool -genkeypair -storetype PKCS12 -keystore nuvstream-release.p12 -alias nuv
 base64 -w0 nuvstream-release.p12 | gh secret set SIGNING_KEYSTORE_BASE64 --env release -R lbumid/nuvstream
 gh secret set SIGNING_KEYSTORE_PASSWORD --env release -R lbumid/nuvstream
 gh secret set EXPO_PUBLIC_TMDB_API_KEY -R lbumid/nuvstream
+gh secret set EXPO_PUBLIC_OMDB_API_KEY -R lbumid/nuvstream
 ```
 
-The TMDB key is inside every APK, so anyone can read it.
+The TMDB and OMDb keys are inside every APK, so anyone can read them.
 
 ## Development builds
 

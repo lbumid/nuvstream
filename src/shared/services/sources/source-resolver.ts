@@ -7,6 +7,7 @@ import { parseAddonStreams } from '../addons/streams.ts';
 import { resourceUrl } from '../addons/url.ts';
 import type { CatalogPlugin, InstalledPlugin } from '../plugins/types.ts';
 import { type Provider, pluginProviders, providerNamed } from '../providers/providers.ts';
+import { isBotVerificationError } from '../providers/bot-verification.ts';
 import type { ResolvedTmdbRef } from '../metadata/types.ts';
 import {
   normalizeCloudstreamLinks,
@@ -21,8 +22,17 @@ import type {
   MediaRef,
   ProviderState,
   SourceEvent,
+  SourceOrigin,
   StreamSource,
 } from './types.ts';
+
+export type ProviderErrorTarget = {
+  pluginId: string;
+  providerId: string;
+  provider: string;
+  origin: SourceOrigin;
+  engineName?: string | null;
+};
 
 export type SourceResolverRuntime = {
   runNuvio(
@@ -45,6 +55,8 @@ export type SourceResolverRuntime = {
   allows?(provider: Provider): boolean;
   loadAddon?(url: string): Promise<unknown>;
   getImdbId?(tmdbId: number, mediaType: 'movie' | 'tv'): Promise<string | null>;
+  /** Called with the raw error whenever a provider fails (e.g., to auto-disable bot-gated providers). */
+  onProviderError?(target: ProviderErrorTarget, error: unknown): void;
 };
 
 export type ResolveOptions = {
@@ -186,8 +198,16 @@ export async function resolveSources(
     // Other errors may name the address, so their text is not passed on.
     const err: unknown = failed.reason;
     const timedOut = err instanceof Error && err.name === 'TimeoutError';
+    const requiresVerification = isBotVerificationError(err);
     const error = timedOut ? 'Timed out' : err instanceof AddonError ? err.message : 'The add-on failed.';
-    emitProvider({ ...state, status: timedOut ? 'timeout' : 'failed', count: 0, error });
+    options.runtime.onProviderError?.(state, err);
+    emitProvider({
+      ...state,
+      status: timedOut ? 'timeout' : 'failed',
+      count: 0,
+      error,
+      ...(requiresVerification ? { requiresVerification: true } : {}),
+    });
   };
 
   const streamRequest = (addon: Addon, type: string, id: string) => async () =>
@@ -246,13 +266,20 @@ export async function resolveSources(
       });
     } catch (err) {
       const message = redactSecrets(err instanceof Error ? err.message : String(err), knownSecrets);
+      const requiresVerification = isBotVerificationError(err);
+      const providerName = ref.provider || target.name;
+      options.runtime.onProviderError?.(
+        { ...ids, provider: providerName, origin: 'cloudstream', engineName: target.engineName },
+        err,
+      );
       emitProvider({
         ...ids,
-        provider: ref.provider || target.name,
+        provider: providerName,
         origin: 'cloudstream',
         status: isTimeoutError(err) ? 'timeout' : 'failed',
         count: 0,
         error: message,
+        ...(requiresVerification ? { requiresVerification: true } : {}),
       });
     }
     return { sources: allSources, providers: providerStates };
@@ -334,7 +361,15 @@ export async function resolveSources(
         } catch (err) {
           if (options.signal?.aborted) return;
           const error = redactSecrets(err instanceof Error ? err.message : String(err), knownSecrets);
-          emitProvider({ ...state, status: isTimeoutError(err) ? 'timeout' : 'failed', count: 0, error });
+          const requiresVerification = isBotVerificationError(err);
+          options.runtime.onProviderError?.({ ...state, engineName: provider.engineName }, err);
+          emitProvider({
+            ...state,
+            status: isTimeoutError(err) ? 'timeout' : 'failed',
+            count: 0,
+            error,
+            ...(requiresVerification ? { requiresVerification: true } : {}),
+          });
         }
       }
     };
@@ -412,14 +447,20 @@ export async function resolveSources(
       } catch (err) {
         if (options.signal?.aborted) return;
         const message = redactSecrets(err instanceof Error ? err.message : String(err), knownSecrets);
-        emitProvider({
+        const requiresVerification = isBotVerificationError(err);
+        const targetInfo = {
           pluginId: plugin.id,
           providerId: plugin.id,
           provider: plugin.name,
-          origin: 'nuvio',
+          origin: 'nuvio' as const,
+        };
+        options.runtime.onProviderError?.(targetInfo, err);
+        emitProvider({
+          ...targetInfo,
           status: isTimeoutError(err) ? 'timeout' : 'failed',
           count: 0,
           error: message,
+          ...(requiresVerification ? { requiresVerification: true } : {}),
         });
       }
     }),
