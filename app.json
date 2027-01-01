@@ -26,6 +26,11 @@
         },
         {
           "action": "VIEW",
+          "data": [{ "scheme": "stremio" }],
+          "category": ["BROWSABLE", "DEFAULT"]
+        },
+        {
+          "action": "VIEW",
           "data": [{ "scheme": "https", "host": "cs.repo" }],
           "category": ["BROWSABLE", "DEFAULT"]
         }

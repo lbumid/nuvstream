@@ -8,7 +8,7 @@ export type RepositoryLink =
 
 // CloudStream puts these in front of a repository address to make it open the app.
 const WRAPPER = /^(?:cloudstreamrepo:(?:\/\/)?|(?:https?:\/\/)?cs\.repo\/?\?)/i;
-const OPENS_APP = /^\s*(?:cloudstreamrepo:|https?:\/\/cs\.repo(?![^/?#]))/i;
+const OPENS_APP = /^\s*(?:cloudstreamrepo:|stremio:|https?:\/\/cs\.repo(?![^/?#]))/i;
 const GITHUB_PROJECT = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?(?:[?#].*)?$/i;
 const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 const SHORT_CODE = /^!?[a-z0-9_-][a-z0-9!_-]*$/i;

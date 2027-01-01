@@ -152,7 +152,7 @@ export function SourceSheet({ picker }: { picker: ReturnType<typeof useSourcePic
           {!searching && sources.length === 0 ? (
             <Text className="font-t3-regular py-4 text-center text-foreground-muted">
               {providers.length === 0
-                ? 'No extensions are enabled. Add one in the Extensions tab.'
+                ? 'No extensions or add-ons are enabled. Add one in the Extensions tab.'
                 : 'No sources found. Try another provider.'}
             </Text>
           ) : null}

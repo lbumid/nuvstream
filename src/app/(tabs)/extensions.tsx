@@ -3,6 +3,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import type { Addon } from '@/shared/services/addons/store';
+import { addonHost } from '@/shared/services/addons/url';
 import { Screen } from '@/shared/ui/screen';
 import { ThemedSwitch } from '@/shared/ui/themed-switch';
 import { Button, Chip, EmptyState, Input, Notice, SegmentedControl } from '@/shared/ui/controls';
@@ -25,7 +27,8 @@ const SHOWN = ['All', 'Nuvio', 'CloudStream', 'Enabled', 'Disabled', 'Failed tes
 type Row =
   | { kind: 'installed'; plugin: InstalledPlugin }
   | { kind: 'available'; plugin: CatalogPlugin }
-  | { kind: 'repository'; repo: RepositoryRecord };
+  | { kind: 'repository'; repo: RepositoryRecord }
+  | { kind: 'addon'; addon: Addon };
 
 const originName = (origin: string) => (origin === 'nuvio' ? 'Nuvio' : 'CloudStream');
 
@@ -101,7 +104,10 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
       ? providers.map((plugin) => ({ kind: 'installed', plugin }))
       : tab === 'available'
         ? installable.map((plugin) => ({ kind: 'available', plugin }))
-        : pm.repositories.map((repo) => ({ kind: 'repository', repo }));
+        : [
+            ...pm.repositories.map((repo): Row => ({ kind: 'repository', repo })),
+            ...pm.addons.map((addon): Row => ({ kind: 'addon', addon })),
+          ];
 
   /** Plugins are third-party code, so the first install from a repository asks first. */
   const confirmInstall = (plugins: CatalogPlugin[], install: () => void) => {
@@ -136,6 +142,34 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
     ]);
 
   const renderRow = (row: Row) => {
+    if (row.kind === 'addon') {
+      const { addon } = row;
+      return (
+        <View className="flex-row items-center gap-3 rounded-2xl border border-border p-3">
+          <View className="flex-1">
+            <Text className="text-base font-t3-bold text-foreground">{addon.name}</Text>
+            <Text className="font-t3-regular text-xs text-foreground-muted" numberOfLines={2}>
+              {`Add-on · ${addonHost(addon.manifestUrl)}`}
+            </Text>
+            {addon.lastError ? <Notice text={addon.lastError} /> : null}
+          </View>
+          <Button
+            label="Remove"
+            variant="plain"
+            disabled={pm.busy}
+            onPress={() =>
+              confirmRemove('Remove add-on', `Remove "${addon.name}"?`, () => void pm.removeAddon(addon.manifestUrl))
+            }
+          />
+          <ThemedSwitch
+            value={addon.enabled}
+            accessibilityLabel={`Enable ${addon.name}`}
+            onValueChange={(value) => void pm.setAddonEnabled(addon.manifestUrl, value)}
+          />
+        </View>
+      );
+    }
+
     if (row.kind === 'repository') {
       const { repo } = row;
       const plugins = pm.catalog.filter((p) => p.repositoryUrl === repo.url);
@@ -258,7 +292,7 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
               options={[
                 ['installed', `Installed ${pm.installed.length}`],
                 ['available', `Browse ${pm.catalog.filter((p) => !installedIds.has(p.id)).length}`],
-                ['repositories', `Repos ${pm.repositories.length}`],
+                ['repositories', `Repos ${pm.repositories.length + pm.addons.length}`],
               ]}
               value={tab}
               onChange={(next) => {
@@ -275,9 +309,9 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
                     value={repoUrl}
                     onChangeText={setRepoUrl}
                     multiline
-                    placeholder="Repository link, or several"
+                    placeholder="Repository or add-on link, or several"
                     keyboardType="url"
-                    accessibilityLabel="Repository links"
+                    accessibilityLabel="Repository and add-on links"
                     className="max-h-32 flex-1"
                   />
                   <Button label="Add" disabled={pm.busy} onPress={() => void addRepositories()} />
@@ -341,19 +375,21 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
           </View>
         }
         keyboardShouldPersistTaps="handled"
-        keyExtractor={(row) => (row.kind === 'repository' ? row.repo.url : row.plugin.id)}
+        keyExtractor={(row) =>
+          row.kind === 'repository' ? row.repo.url : row.kind === 'addon' ? row.addon.id : row.plugin.id
+        }
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 + (back ? insets.bottom : 0), gap: 10 }}
         renderItem={({ item }) => renderRow(item)}
         ListEmptyComponent={
           <EmptyState
             title={
-              pm.loading ? 'Loading…' : tab === 'repositories' ? 'No repositories' : tab === 'available' ? 'Nothing to install' : 'Nothing installed'
+              pm.loading ? 'Loading…' : tab === 'repositories' ? 'No repositories or add-ons' : tab === 'available' ? 'Nothing to install' : 'Nothing installed'
             }
             detail={
               pm.loading
                 ? undefined
                 : tab === 'repositories'
-                  ? 'Paste CloudStream repository or Nuvio manifest links above.'
+                  ? 'Paste CloudStream repository, Nuvio manifest or add-on links above.'
                   : tab === 'available'
                     ? 'Add a repository, or everything from your repositories is installed.'
                     : 'Install extensions from Browse.'

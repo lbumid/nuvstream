@@ -11,9 +11,12 @@ export type SubtitleTrack = {
   addon?: string;
 };
 
+/** Where a source came from. Add-ons are not plugins, so `Origin` leaves them out. */
+export type SourceOrigin = Origin | 'addon';
+
 export type StreamSource = {
   id: string;
-  origin: Origin;
+  origin: SourceOrigin;
   pluginId: string;
   provider: string;
   title?: string;
@@ -61,7 +64,7 @@ export type ProviderStatus =
 export type ProviderState = {
   pluginId: string;
   provider: string;
-  origin: Origin;
+  origin: SourceOrigin;
   status: ProviderStatus;
   count: number;
   error?: string;
@@ -72,7 +75,7 @@ export type SourceEvent =
   | { kind: 'source'; source: StreamSource };
 
 export type SourceFilter = {
-  origin?: Origin;
+  origin?: SourceOrigin;
   minQuality?: number;
   types?: StreamType[];
 };

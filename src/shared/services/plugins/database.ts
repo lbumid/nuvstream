@@ -178,6 +178,21 @@ export const MIGRATIONS: readonly SqlMigration[] = [
     version: 8,
     statements: ['ALTER TABLE repositories ADD COLUMN skipped TEXT'],
   },
+  {
+    version: 9,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS addons (
+        url TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        logo TEXT,
+        manifest TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL,
+        last_error TEXT,
+        added_at INTEGER NOT NULL
+      )`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
@@ -284,7 +299,8 @@ function mapInstalled(row: typeof installedPlugins.$inferSelect): InstalledPlugi
 }
 
 export class PluginStore {
-  private readonly db: PluginDrizzleDb;
+  /** For repositories of other tables, such as add-ons. */
+  readonly db: PluginDrizzleDb;
   private txDepth = 0;
 
   constructor(db: PluginDrizzleDb) {

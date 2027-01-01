@@ -95,7 +95,20 @@ export const downloads = sqliteTable('downloads', {
   updatedAt: integer('updated_at').notNull(),
 });
 
+export const addons = sqliteTable('addons', {
+  /** The manifest address. It can hold keys. */
+  url: text('url').primaryKey(),
+  name: text('name').notNull(),
+  logo: text('logo'),
+  manifest: text('manifest'),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  sortOrder: integer('sort_order').notNull(),
+  lastError: text('last_error'),
+  addedAt: integer('added_at').notNull(),
+});
+
 export const schema = {
+  addons,
   repositories,
   catalogPlugins,
   installedPlugins,

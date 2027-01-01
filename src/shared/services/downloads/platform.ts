@@ -276,9 +276,13 @@ export async function saveToPhone(record: DownloadRecord): Promise<string> {
 async function refreshSource(record: DownloadRecord): Promise<StreamSource | null> {
   if (!record.mediaRef) return null;
   const plugins = (await getPluginManager()).listInstalledPlugins().filter((p) => p.id === record.pluginId);
+  const runtime = await createSourceResolverRuntime();
+  const listAddons = runtime.listAddons!;
+  // A plugin's download is not refreshed from an add-on that happens to share its name.
+  runtime.listAddons = record.origin === 'addon' ? listAddons : () => [];
   const { sources } = await resolveSources(record.mediaRef, {
     plugins,
-    runtime: await createSourceResolverRuntime(),
+    runtime,
     onEvent: () => undefined,
   });
   return pickRefreshedSource(record, sources);

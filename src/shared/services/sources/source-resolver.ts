@@ -1,4 +1,9 @@
 import { redactSecrets } from '../../utils/redact.ts';
+import { AddonError } from '../addons/load.ts';
+import { addonOffers, addonVideoId } from '../addons/manifest.ts';
+import type { Addon } from '../addons/store.ts';
+import { parseAddonStreams } from '../addons/streams.ts';
+import { resourceUrl } from '../addons/url.ts';
 import type { CatalogPlugin, InstalledPlugin } from '../plugins/types.ts';
 import type { ResolvedTmdbRef } from '../metadata/types.ts';
 import {
@@ -32,6 +37,9 @@ export type SourceResolverRuntime = {
   loadCloudstream?(plugin: InstalledPlugin, url: string): Promise<CloudstreamLoadResponse>;
   getCatalogMetadata?(pluginId: string): CatalogPlugin | null;
   resolveImdbId?(imdbId: string): Promise<ResolvedTmdbRef | null>;
+  listAddons?(): Addon[];
+  loadAddon?(url: string): Promise<unknown>;
+  getImdbId?(tmdbId: number, mediaType: 'movie' | 'tv'): Promise<string | null>;
 };
 
 export type ResolveOptions = {
@@ -118,7 +126,7 @@ function supportsMediaType(
 }
 
 /**
- * Resolves streams from enabled plugins in parallel, emitting provider status and
+ * Resolves streams from enabled plugins and add-ons in parallel, emitting provider status and
  * deduplicated `StreamSource` events as each provider finishes (SR-1..SR-6, DS-4, NF-2, SEC-5).
  */
 export async function resolveSources(
@@ -196,6 +204,7 @@ export async function resolveSources(
   // TMDB ref: resolve IMDb ID to TMDB ID first if needed (SR-6).
   let tmdbId = String(ref.id).trim();
   let mediaType: 'movie' | 'tv' = ref.type;
+  let imdbId = /^tt\d+$/i.test(tmdbId) ? tmdbId : null;
   if (/^tt\d+$/i.test(tmdbId)) {
     if (!options.runtime.resolveImdbId) {
       throw new Error(`Cannot resolve IMDb ID ${tmdbId}: no TMDB client configured`);
@@ -267,6 +276,41 @@ export async function resolveSources(
   };
   const cloudstreamDone = searchAll();
 
+  // Add-ons know titles by IMDb id, some by TMDB id.
+  const askAddons = async () => {
+    const { listAddons, loadAddon, getImdbId } = options.runtime;
+    const addons = (listAddons?.() ?? []).flatMap((a) =>
+      a.enabled && a.manifest && addonOffers(a.manifest, 'stream') ? [{ ...a, manifest: a.manifest }] : [],
+    );
+    if (!loadAddon || addons.length === 0) return;
+    if (!imdbId && getImdbId) {
+      // Without it the add-ons that take TMDB ids are still asked.
+      imdbId = await withTimeout(getImdbId(Number(tmdbId), mediaType), timeoutMs, 'IMDb id', options.signal).catch(() => null);
+    }
+    const video = { mediaType, imdbId, tmdbId, season: ref.season, episode: ref.episode };
+    await Promise.all(
+      addons.map(async (addon) => {
+        const target = addonVideoId(addon.manifest, 'stream', video);
+        if (!target || options.signal?.aborted) return;
+        const state = { pluginId: addon.id, provider: addon.name, origin: 'addon' as const };
+        emitProvider({ ...state, status: 'searching', count: 0 });
+        try {
+          const url = resourceUrl(addon.manifestUrl, 'stream', target.type, target.id);
+          const response = await withTimeout(loadAddon(url), timeoutMs, addon.name, options.signal);
+          const count = emitSources(parseAddonStreams(addon, response));
+          emitProvider({ ...state, status: count > 0 ? 'found' : 'empty', count });
+        } catch (err) {
+          if (options.signal?.aborted) return;
+          // Other errors may name the address, so their text is not passed on.
+          const timedOut = err instanceof Error && err.name === 'TimeoutError';
+          const error = timedOut ? 'Timed out' : err instanceof AddonError ? err.message : 'The add-on failed.';
+          emitProvider({ ...state, status: timedOut ? 'timeout' : 'failed', count: 0, error });
+        }
+      }),
+    );
+  };
+  const addonsDone = askAddons();
+
   // Emit initial waiting status immediately (NF-1).
   for (const plugin of targets) {
     emitProvider({
@@ -326,7 +370,7 @@ export async function resolveSources(
       }
     }),
   );
-  await cloudstreamDone;
+  await Promise.all([cloudstreamDone, addonsDone]);
 
   return { sources: allSources, providers: providerStates };
 }

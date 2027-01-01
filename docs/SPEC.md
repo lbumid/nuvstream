@@ -59,6 +59,7 @@ Code under `nuvstream/` in the module must not import Android classes, so it can
 
 ### Plugin manager
 - **PM-1** Add repositories by link: a URL with or without scheme or file name, a GitHub page, a `cloudstreamrepo://` or `cs.repo` link, or a CloudStream short code; several at once. Detect the format from its content: `pluginLists` means CloudStream, `scrapers` means Nuvio. Broken entries and plugin lists are skipped and shown; the repository fails only when nothing is usable. `cloudstreamrepo://` and `https://cs.repo` links open the app with the link filled in.
+- **PM-1a** The same box adds Stremio-style add-ons, recognised by their manifest (`id`, `resources`, `types`). `stremio://` links open the app like repository links. Each add-on has a switch and Remove, and is shown by name and host only.
 - **PM-2** Refresh and remove repositories. A refresh that skipped anything keeps the saved entries it did not see. Removing one also removes its plugins after confirmation.
 - **PM-3** Install, uninstall, enable and disable each plugin separately.
 - **PM-4** Detect updates using the rules in section 6.
@@ -86,6 +87,8 @@ Code under `nuvstream/` in the module must not import Android classes, so it can
 - **SR-5** Filter by origin, quality and type. Remove duplicates with the same URL and headers.
 - **SR-6** Convert IMDb IDs to TMDB IDs. Pass `series` instead of `tv` for episodes when the Nuvio manifest declares it.
 - **SR-7** Match TMDB titles to CloudStream items using section 7.
+- **SR-8** Ask each enabled add-on whose `stream` resource covers the type and id: the IMDb id (`tt…` or `tt…:season:episode`), or `tmdb:` when the add-on names it. Direct, HLS, DASH and torrent results become sources with origin `addon`; website, YouTube and Usenet results are left out. One add-on failing never hides the others.
+- **SR-9** Add-on subtitles come from the same saved add-ons, including those saved before add-ons had their own table.
 
 ### Playback
 - **PL-1** Play MP4, HLS and DASH with source headers.
@@ -110,7 +113,8 @@ Code under `nuvstream/` in the module must not import Android classes, so it can
 ## 5. Data model
 
 ```ts
-type Origin = "cloudstream" | "nuvio";
+type Origin = "cloudstream" | "nuvio";   // plugins
+type SourceOrigin = Origin | "addon";       // sources and downloads
 
 interface InstalledPlugin {
   id: string;                 // origin + hash of repository URL + internal name
@@ -132,8 +136,8 @@ type MediaRef =
 
 interface StreamSource {
   id: string;
-  origin: Origin;
-  pluginId: string;
+  origin: SourceOrigin;
+  pluginId: string;           // for add-ons, a hash of the manifest address
   provider: string;
   url: string;
   type: "file" | "hls" | "dash" | "torrent" | "unknown";
@@ -208,7 +212,8 @@ TMDB calls are made by the TypeScript app. Errors carry `code`, `message` and `r
 - **SEC-3** Nuvio `fetch` blocks private, loopback and link-local addresses, including after redirects and DNS lookup.
 - **SEC-4** The app requests only the Android permissions its features need.
 - **SEC-5** Logs remove tokens, cookies, authorization headers and URL queries.
-- **SEC-6** No analytics. Requests go only to TMDB, repositories, plugins' own sites and stream hosts.
+- **SEC-6** No analytics. Requests go only to TMDB, repositories, plugins' own sites, add-ons and stream hosts.
+- **SEC-7** An add-on's address can hold account keys. Screens show only its host, and errors and reports never contain the address.
 
 **Remaining risk:** CloudStream extensions are compiled code that runs with every permission the app has, including its data. A hung or crashing extension also affects the app itself. Users must be told this before installing.
 

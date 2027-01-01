@@ -1,5 +1,4 @@
-import type { Origin } from '../plugins/types.ts';
-import type { MediaRef, StreamSource, StreamType, SubtitleTrack } from '../sources/types.ts';
+import type { MediaRef, SourceOrigin, StreamSource, StreamType, SubtitleTrack } from '../sources/types.ts';
 
 export type DownloadStatus =
   | 'queued'
@@ -28,7 +27,7 @@ export type DownloadMeta = {
 export type DownloadRecord = {
   id: string;
   title: string;
-  origin: Origin;
+  origin: SourceOrigin;
   pluginId: string;
   provider: string;
   url: string;

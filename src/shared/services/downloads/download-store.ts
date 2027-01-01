@@ -2,8 +2,7 @@ import { desc, eq } from 'drizzle-orm';
 
 import type { PluginDrizzleDb } from '../plugins/database.ts';
 import { downloads } from '../plugins/schema.ts';
-import type { Origin } from '../plugins/types.ts';
-import type { MediaRef, StreamType, SubtitleTrack } from '../sources/types.ts';
+import type { MediaRef, StreamType, SubtitleTrack, SourceOrigin } from '../sources/types.ts';
 import type { DownloadMeta, DownloadRecord, DownloadStatus } from './types.ts';
 
 function decodeJson<T>(raw: string | null, fallback: T): T {
@@ -29,7 +28,7 @@ function mapRow(row: typeof downloads.$inferSelect): DownloadRecord {
   return {
     id: row.id,
     title: row.title,
-    origin: row.origin as Origin,
+    origin: row.origin as SourceOrigin,
     pluginId: row.pluginId,
     provider: row.provider,
     url: row.url,

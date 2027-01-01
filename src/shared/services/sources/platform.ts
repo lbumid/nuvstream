@@ -1,5 +1,7 @@
 import engine from '@engine';
 
+import { fetchAddonJson, fillAddonManifests } from '@/shared/services/addons/load';
+import { listAddons } from '@/shared/services/addons/store';
 import { recordErrorReport } from '@/shared/services/errorReports/platform';
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import type { InstalledPlugin } from '@/shared/services/plugins/types';
@@ -90,6 +92,8 @@ export async function createSourceResolverRuntime(): Promise<SourceResolverRunti
   const tmdbKey = getTmdbApiKey(manager.store);
   const tmdbClient = tmdbKey ? new TmdbClient({ apiKey: tmdbKey }) : null;
   const secrets = tmdbKey ? [tmdbKey] : [];
+  // For add-ons moved from the subtitle settings. Ready by the next search at the latest.
+  void fillAddonManifests(manager.store).catch(() => undefined);
 
   return {
     async runNuvio(plugin, tmdbId, mediaType, season, episode, settingsJson) {
@@ -121,6 +125,9 @@ export async function createSourceResolverRuntime(): Promise<SourceResolverRunti
       return manager.store.getCatalogPlugin(pluginId);
     },
     resolveImdbId: tmdbClient ? (imdbId) => tmdbClient.findByImdbId(imdbId) : undefined,
+    listAddons: () => listAddons(manager.store),
+    loadAddon: (url) => fetchAddonJson(url),
+    getImdbId: tmdbClient ? async (id, type) => (await tmdbClient.getDetails(id, type)).imdbId : undefined,
   };
 }
 
