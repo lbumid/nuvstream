@@ -9,7 +9,7 @@ import { listAddons } from '@/shared/services/addons/store';
 import { normalizeCloudstreamType } from '@/shared/services/matching/matcher';
 import { adultAllowed, getContentPreferences, languageAllowed } from '@/shared/services/plugins/content-preferences';
 import { getPluginManager } from '@/shared/services/plugins/platform';
-import { listProviders } from '@/shared/services/providers/providers';
+import { isAnimeOnly, listProviders } from '@/shared/services/providers/providers';
 import { SearchCoordinator, type SearchGroup } from '@/shared/services/search/search-coordinator';
 import { cloudstreamSearch } from '@/shared/services/sources/platform';
 import { PosterCard } from '@/shared/ui/poster-card';
@@ -37,6 +37,8 @@ export function useExtensionSearch(query: string, filter: 'all' | 'movie' | 'tv'
           .filter(
             (provider) =>
               provider.enabled &&
+              // Movie and series searches leave out anime-only providers.
+              (filter === 'all' || !isAnimeOnly(provider)) &&
               adultAllowed(provider.types, preferences) &&
               languageAllowed(provider.language, preferences),
           )
@@ -79,7 +81,7 @@ export function useExtensionSearch(query: string, filter: 'all' | 'movie' | 'tv'
       clearTimeout(timer);
       search.cancel();
     };
-  }, [query]);
+  }, [query, filter]);
 
   return groups
     .map((group) => ({
