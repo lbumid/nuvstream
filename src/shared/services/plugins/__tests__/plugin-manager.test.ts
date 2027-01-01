@@ -499,6 +499,13 @@ describe('Phase 1 PluginManager integration (with ky + Drizzle + real SQLite)', 
         assert.equal(current.version, '1');
         assert.equal(fs.readFileSync(current.activePath, 'utf8'), v1);
         assert.match(current.lastError ?? '', /ClassNotFoundException/);
+
+        h.setTestLoad(async () => {
+          throw new Error(
+            'Call rejected.\n→ Caused by: java.lang.NoClassDefFoundError: Class not found: com.lagradost.cloudstream3.ui.home.HomeViewModel',
+          );
+        });
+        await assert.rejects(() => h.manager.updatePlugin(id), /: It needs the CloudStream app itself\.$/);
       });
     } finally {
       h.close();

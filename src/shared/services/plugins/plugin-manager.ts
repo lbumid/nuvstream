@@ -76,6 +76,15 @@ function listFailure(err: unknown): string {
   return shortenLinks(err instanceof Error ? err.message : String(err));
 }
 
+/** Some extensions change CloudStream's own screens, so they ask for classes only that app has. */
+function describeLoadError(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  if (message.includes('registered no CloudStream providers')) return 'It has no sources of its own, so it only helps the CloudStream app.';
+  return /(NoClassDefFound|ClassNotFound)[^\n]*com[./]lagradost/.test(message)
+    ? 'It needs the CloudStream app itself.'
+    : message;
+}
+
 /**
  * Pure TypeScript plugin manager covering PM-1..PM-13, SEC-1, SEC-2 and crash-safe installs.
  */
@@ -719,7 +728,7 @@ export class PluginManager {
           `Loading ${catalog.name}`,
         )) || null;
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = describeLoadError(err);
         if (existing) {
           this.store.upsertInstalledPlugin({
             ...existing,
