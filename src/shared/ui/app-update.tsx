@@ -1,7 +1,7 @@
 import { BottomSheet, BottomSheetScrollView } from '@expo/ui/community/bottom-sheet';
 import { usePathname } from 'expo-router';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, LayoutAnimation, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, LayoutAnimation, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAllDownloads } from '@/shared/services/downloads/use-downloads';
@@ -20,6 +20,7 @@ import {
   useUpdater,
 } from '@/shared/services/updates/updater';
 import { useAppTheme, useColors } from '@/shared/theme/index';
+import { Pressable } from '@/shared/ui/pressable';
 
 import { Button, Notice, SegmentedControl } from './controls';
 import { DownloadIcon, InfoIcon, XIcon } from './icons';

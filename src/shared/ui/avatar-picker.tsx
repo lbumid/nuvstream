@@ -1,11 +1,12 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { CHARACTER_AVATARS, getCharacterAvatar } from '@/shared/services/profiles/avatars';
 import { useColors } from '@/shared/theme/index';
 import { AVATAR_IMAGES } from '@/shared/ui/avatar-images';
+import { Pressable } from '@/shared/ui/pressable';
 
 type AvatarPickerProps = {
   /** The stored ID, which may be an old or unknown one. */

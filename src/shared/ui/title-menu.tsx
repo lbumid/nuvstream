@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { type ComponentRef, useEffect, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { create } from 'zustand';
@@ -18,6 +18,7 @@ import { useWatched } from '@/shared/state/use-watched';
 import { useColors } from '@/shared/theme/index';
 import { AddToListSheet } from '@/features/details/add-to-list.sheet';
 import { BookmarkIcon, EyeIcon, EyeOffIcon, type Icon, PlusIcon } from '@/shared/ui/icons';
+import { Pressable } from '@/shared/ui/pressable';
 
 export type MenuTitle = {
   titleId: number;

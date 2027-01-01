@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
-import { Pressable } from 'react-native';
 
 import { DEFAULT_AVATAR_ID } from '@/shared/services/profiles/avatars';
 import { useProfiles } from '@/shared/services/profiles/use-profiles';
 import { ProfileAvatar } from '@/shared/ui/profile-avatar';
+import { Pressable } from '@/shared/ui/pressable';
 
 /** Just the active profile's round avatar, like CloudStream's header button. */
 export function ProfileHeaderButton() {

@@ -1,6 +1,7 @@
-import { Pressable, Text, TextInput, type TextInputProps, View } from 'react-native';
+import { Text, TextInput, type TextInputProps, View } from 'react-native';
 
 import { useColors } from '@/shared/theme/index';
+import { Pressable } from '@/shared/ui/pressable';
 
 import { SearchIcon, XIcon } from './icons';
 

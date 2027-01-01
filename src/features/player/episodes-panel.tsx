@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Image, ScrollView, Text, View } from 'react-native';
 
 import { findSources, listEpisodes } from '@/shared/services/player/episodes';
 import { type EpisodeItem, episodeLine, type SeriesContext } from '@/shared/services/player/series';
 import type { StreamSource } from '@/shared/services/sources/types';
 
 import { ArrowLeftIcon, XIcon } from '@/shared/ui/icons';
+import { Pressable } from '@/shared/ui/pressable';
 import { IconButton } from './parts';
 
 /** Seasons and episodes of the show, then the sources of the one picked. */

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 
 import { getDownloadManager, requestDownloadNotifications } from '@/shared/services/downloads/platform';
 import { buildDownloadQualityOptions, type DownloadQualityOption } from '@/shared/services/downloads/quality-options';
@@ -8,6 +8,7 @@ import type { SourceCacheSnapshot } from '@/shared/services/sources/source-cache
 import { useColors } from '@/shared/theme/index';
 import { DownloadIcon } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
+import { Pressable } from '@/shared/ui/pressable';
 
 import { DownloadButton } from './download-button';
 import type { PlayTarget } from './use-source-picker';

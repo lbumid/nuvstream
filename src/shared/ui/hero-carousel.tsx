@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
@@ -23,6 +23,7 @@ import { genreName, titleOf, yearOf } from '@/shared/services/metadata/metadata.
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { STAR, useColors } from '@/shared/theme/index';
 import { StarIcon } from '@/shared/ui/icons';
+import { Pressable } from '@/shared/ui/pressable';
 
 // Exact constants from NuvioMobile's HomeHeroSection.kt.
 const HERO_BACKGROUND_PARALLAX = 0.055;

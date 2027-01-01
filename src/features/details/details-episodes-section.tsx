@@ -1,7 +1,7 @@
 import { LegendList } from '@legendapp/list/react-native';
 import { Image } from 'expo-image';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 
 import { CheckIcon, FilmIcon, PlayIcon } from '@/shared/ui/icons';
 import { findDownload } from '@/shared/services/downloads/library';
@@ -13,6 +13,7 @@ import { OptionPickerDialog } from '@/shared/ui/dialogs';
 import { SectionHeader } from '@/shared/ui/section-header';
 import { EpisodeRowSkeleton } from '@/shared/ui/skeleton/page-skeletons';
 import { useColors } from '@/shared/theme/index';
+import { Pressable } from '@/shared/ui/pressable';
 
 import { DownloadButton } from './download-button';
 import { useEpisodeDownloadPicker } from './use-episode-download-picker';

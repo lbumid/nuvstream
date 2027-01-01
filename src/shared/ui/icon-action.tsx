@@ -1,18 +1,14 @@
-import { Pressable } from 'react-native';
 
-import { haptic } from '@/shared/ui/haptics';
 import { useColors } from '@/shared/theme/index';
 import { type Icon } from '@/shared/ui/icons';
+import { Pressable } from '@/shared/ui/pressable';
 
 /** A round icon button inside a settings row. */
 export function IconAction(props: { icon: Icon; label: string; disabled?: boolean; onPress: () => void }) {
   const colors = useColors();
   return (
     <Pressable
-      onPress={() => {
-        haptic('tick');
-        props.onPress();
-      }}
+      onPress={() => props.onPress()}
       disabled={props.disabled}
       accessibilityRole="button"
       accessibilityLabel={props.label}

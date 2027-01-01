@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddonCatalogScreen } from '@/features/home/addon-catalog.screen';
@@ -29,6 +29,7 @@ import { ArrowUpDownIcon } from '@/shared/ui/icons';
 import { Screen } from '@/shared/ui/screen';
 import { PosterGridSkeleton } from '@/shared/ui/skeleton/poster-skeletons';
 import { SwipeableListItem } from '@/shared/ui/swipeable-list-item';
+import { Pressable } from '@/shared/ui/pressable';
 
 /** "See all" of a Home row (`movie` or `tv`) or of an add-on's catalog (`addon`), a genre from Search (`genre`), or a saved list (`list`). */
 export default function CatalogRoute() {

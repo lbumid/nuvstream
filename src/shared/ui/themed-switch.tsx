@@ -1,7 +1,8 @@
 import { Switch } from '@expo/ui/jetpack-compose';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { useColors } from '@/shared/theme/index';
+import { Pressable } from '@/shared/ui/pressable';
 
 import { NativeHost } from './native-host';
 

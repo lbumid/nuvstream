@@ -1,6 +1,7 @@
-import { Pressable, Text } from 'react-native';
+import { Text } from 'react-native';
 
 import type { PlayerPreferences } from '@/shared/services/player/preferences';
+import { Pressable } from '@/shared/ui/pressable';
 
 import { PanelChip, PanelFrame, PanelRow, PanelStepper } from './parts';
 

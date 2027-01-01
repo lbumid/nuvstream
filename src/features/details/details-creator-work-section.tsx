@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { routes } from '@/shared/navigation/routes';
 import { usePersonCredits } from '@/shared/services/metadata/hooks';
@@ -8,6 +8,7 @@ import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { PosterCard } from '@/shared/ui/poster-card';
 import { menuTitle } from '@/shared/ui/title-menu';
 import { PosterRow } from '@/shared/ui/poster-row';
+import { Pressable } from '@/shared/ui/pressable';
 
 /** Shows a director's or writer's other notable work directly on a title's details page. */
 export function DetailsCreatorWorkSection({

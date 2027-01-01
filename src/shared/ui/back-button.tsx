@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
-import { Pressable } from 'react-native';
 
 import { ChevronLeftIcon } from '@/shared/ui/icons';
+import { Pressable } from '@/shared/ui/pressable';
 
 /** The round back button used on the details page. Floats over imagery, so it stays dark translucent. */
 export function BackButton({ onPress = () => router.back() }: { onPress?: () => void }) {

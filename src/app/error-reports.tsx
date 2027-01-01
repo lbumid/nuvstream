@@ -1,7 +1,7 @@
 import * as Linking from 'expo-linking';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showAlert } from '@/shared/ui/alert-dialog';
@@ -19,6 +19,7 @@ import {
   useErrorReports,
 } from '@/shared/services/errorReports/platform';
 import type { ErrorCategory, ErrorReport } from '@/shared/services/errorReports/types';
+import { Pressable } from '@/shared/ui/pressable';
 
 const CATEGORY_FILTERS: [ErrorCategory | 'all', string][] = [
   ['all', 'All'],

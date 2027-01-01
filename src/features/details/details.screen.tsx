@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Share, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -12,7 +12,6 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { haptic } from '@/shared/ui/haptics';
 import { scheduledReminderIds, scheduleReleaseReminder, cancelReleaseReminder, reminderIdFor } from '@/shared/services/reminders/release-reminder';
 import { toast } from '@/shared/ui/toast';
 import {
@@ -46,6 +45,7 @@ import { useColors } from '@/shared/theme/index';
 import { BackButton } from '@/shared/ui/back-button';
 import { Button, Notice } from '@/shared/ui/controls';
 import { DetailsSkeleton } from '@/shared/ui/skeleton/page-skeletons';
+import { Pressable } from '@/shared/ui/pressable';
 
 import { AddToListSheet } from './add-to-list.sheet';
 import { DetailsActionsSection } from './details-actions-section';
@@ -411,10 +411,7 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
           pinned={
             notReleased ? (
               <Pressable
-                onPress={() => {
-                  haptic();
-                  void toggleReminder();
-                }}
+                onPress={() => void toggleReminder()}
                 disabled={releaseDay === ''}
                 accessibilityRole="button"
                 accessibilityLabel={reminded ? 'Remove release reminder' : 'Remind me when it is out'}

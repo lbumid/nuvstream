@@ -1,6 +1,6 @@
 import { BottomSheet, BottomSheetScrollView } from '@expo/ui/community/bottom-sheet';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 
 import type { StreamSource } from '@/shared/services/sources/types';
 import { recordErrorReport, sendBatchToAiAgent } from '@/shared/services/errorReports/platform';
@@ -8,6 +8,7 @@ import { useColors } from '@/shared/theme/index';
 import { Button, Chip } from '@/shared/ui/controls';
 import { PlayIcon } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
+import { Pressable } from '@/shared/ui/pressable';
 
 import type { useSourcePicker } from './use-source-picker';
 

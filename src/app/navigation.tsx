@@ -1,5 +1,5 @@
 // The navigation tabs page of the T3 Code mobile app (MIT; see src/shared/theme/T3CODE-LICENSE).
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { ArrowDownIcon, ArrowUpIcon, CheckIcon, EyeIcon, EyeOffIcon } from '@/shared/ui/icons';
 import { ListSection, SettingsPage } from '@/shared/ui/list';
@@ -8,6 +8,7 @@ import { Screen } from '@/shared/ui/screen';
 import { Button } from '@/shared/ui/controls';
 import { IconAction } from '@/shared/ui/icon-action';
 import { DEFAULT_HIDDEN_TABS, HIDEABLE_TABS, NAV_STYLES, type TabName, TABS, useAppTheme, useColors } from '@/shared/theme/index';
+import { Pressable } from '@/shared/ui/pressable';
 
 const LABELS: Record<TabName, string> = {
   index: 'Home',

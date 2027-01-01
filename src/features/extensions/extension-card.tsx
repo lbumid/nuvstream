@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
 import { type ReactNode, useState } from 'react';
-import { PixelRatio, Pressable, Text, View } from 'react-native';
+import { PixelRatio, Text, View } from 'react-native';
 
 import type { Card } from '@/shared/services/providers/card';
 import type { testSummary } from '@/shared/services/providers/test-store';
+import { Pressable } from '@/shared/ui/pressable';
 
 const ICON = 44;
 /** The icon's width in device pixels, for hosts that serve several sizes. */

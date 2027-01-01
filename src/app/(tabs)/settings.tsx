@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import {
   ArrowUpDownIcon,
@@ -33,6 +33,7 @@ import { describeConnectedServices, refreshSyncState, useSyncState } from '@/sha
 import { getTorrentSettings } from '@/shared/services/torrent/settings';
 import { currentVersion } from '@/shared/services/updates/updater';
 import { THEMES, useAppTheme } from '@/shared/theme/index';
+import { Pressable } from '@/shared/ui/pressable';
 
 export default function SettingsScreen() {
   const theme = useAppTheme();

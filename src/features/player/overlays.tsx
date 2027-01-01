@@ -1,11 +1,12 @@
 // The pieces NuvioMobile lays over the video while it plays.
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, Image, PanResponder, Pressable, Text, View } from 'react-native';
+import { Animated, Easing, Image, PanResponder, Text, View } from 'react-native';
 
 import type { ParentalWarning } from '@/shared/services/player/parental-guide';
 import { useColors } from '@/shared/theme/index';
 
 import { type Icon, PlayIcon, SkipForwardIcon, XIcon } from '@/shared/ui/icons';
+import { Pressable } from '@/shared/ui/pressable';
 
 const ROW_HEIGHT = 18;
 

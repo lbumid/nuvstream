@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { routes } from '@/shared/navigation/routes';
@@ -15,6 +15,7 @@ import { Button, Notice, SegmentedControl } from '@/shared/ui/controls';
 import { FilterSortBar, type ViewMode, ViewModeToggle } from '@/shared/ui/filter-sort-bar';
 import { Screen } from '@/shared/ui/screen';
 import { PosterGridSkeleton } from '@/shared/ui/skeleton/poster-skeletons';
+import { Pressable } from '@/shared/ui/pressable';
 
 const TYPE_OPTIONS: [MediaType, string][] = [
   ['movie', 'Movies'],

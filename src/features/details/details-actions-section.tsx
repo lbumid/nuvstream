@@ -1,10 +1,11 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { haptic } from '@/shared/ui/haptics';
 import { useColors } from '@/shared/theme/index';
 import { type Icon, MoreHorizontalIcon, PlayIcon } from '@/shared/ui/icons';
+import { Pressable } from '@/shared/ui/pressable';
 
 const BUTTON_SIZE = 52;
 const ACTION_GAP = 12;
@@ -57,10 +58,7 @@ function ExpandingAction({
       accessibilityElementsHidden={!expanded}
     >
       <Pressable
-        onPress={() => {
-          haptic();
-          action.onPress();
-        }}
+        onPress={() => action.onPress()}
         onLongPress={
           action.onLongPress &&
           (() => {
@@ -142,10 +140,7 @@ export function DetailsActionsSection({
             <ExpandingAction key={action.key} action={action} progress={progress} expanded={expanded} />
           ))}
           <Pressable
-            onPress={() => {
-              haptic('tick');
-              setExpanded((value) => !value);
-            }}
+            onPress={() => setExpanded((value) => !value)}
             accessibilityRole="button"
             accessibilityLabel={expanded ? 'Hide actions' : 'More actions'}
             accessibilityState={{ expanded }}
