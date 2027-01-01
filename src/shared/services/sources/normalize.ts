@@ -197,6 +197,12 @@ export function normalizeNuvioStreams(
   return out;
 }
 
+/** CloudStream's code for an unknown quality, which is not a height. The link's name may still tell it. */
+const UNKNOWN_QUALITY = 400;
+
+const cloudstreamQuality = (link: CloudstreamLinksResponse['links'][number]) =>
+  parseQualityHeight(link.quality === UNKNOWN_QUALITY ? link.name : link.quality);
+
 /** Normalizes CloudStream `loadLinks()` output into valid `StreamSource` items (SR-3, DL-5). */
 export function normalizeCloudstreamLinks(
   pluginId: string,
@@ -216,7 +222,7 @@ export function normalizeCloudstreamLinks(
         providerId,
         provider: link.source?.trim() || response.provider,
         title: link.name || undefined,
-        quality: parseQualityHeight(link.quality),
+        quality: cloudstreamQuality(link),
         subtitles: sharedSubs,
         ...torrentFields(torrent),
       });
@@ -237,7 +243,7 @@ export function normalizeCloudstreamLinks(
       title: link.name || undefined,
       url,
       type,
-      quality: parseQualityHeight(link.quality),
+      quality: cloudstreamQuality(link),
       headers,
       subtitles: sharedSubs,
       drm,

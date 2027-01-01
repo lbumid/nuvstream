@@ -203,6 +203,20 @@ describe('Phase 2 source resolver, settings, TMDB & redaction', () => {
     assert.equal(onlyHd[0]!.origin, 'nuvio');
   });
 
+  it("reads CloudStream's unknown quality from the link's name, not as 400p", () => {
+    const link = { source: 'CS', quality: 400, type: 'VIDEO', headers: {} };
+    const sources = normalizeCloudstreamLinks('c1', {
+      provider: 'CS',
+      hasDownloadSupport: true,
+      links: [
+        { ...link, name: 'Live', url: 'https://cdn.example/a.mp4' },
+        { ...link, name: 'Film 1080p', url: 'https://cdn.example/b.mp4' },
+      ],
+      subtitles: [],
+    });
+    assert.deepEqual(sources.map((s) => s.quality), [undefined, 1080]);
+  });
+
   it('gives every source a User-Agent for playback, keeping the one it supplies', () => {
     const own = { 'user-agent': 'Source/1.0' };
     const streams = [{ url: 'https://cdn.example/a.mp4' }, { url: 'https://cdn.example/b.mp4', headers: own }];
