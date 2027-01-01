@@ -293,7 +293,7 @@ class EngineModule : Module() {
           val api = loadApi(pathOrUri, provider)
           val links = CopyOnWriteArrayList<ExtractorLink>()
           val subtitles = CopyOnWriteArrayList<SubtitleFile>()
-          api.loadLinks(data, false, subtitles::add, links::add)
+          collectLinks(api, data, links, subtitles)
 
           val linkArray = JSONArray()
           for (link in links) {
@@ -479,6 +479,27 @@ class EngineModule : Module() {
     }
     if (results.isNotEmpty() && results.all { it.isFailure }) results.first().getOrThrow()
     results.flatMap { it.getOrDefault(emptyList()) }
+  }
+
+  /**
+   * Some extensions ask dozens of sites, and a few of those are always slow or broken.
+   * What was found by then is kept, so it only fails when there is nothing at all.
+   */
+  private suspend fun collectLinks(
+    api: MainAPI,
+    data: String,
+    links: MutableList<ExtractorLink>,
+    subtitles: MutableList<SubtitleFile>,
+  ) {
+    try {
+      withTimeout(COLLECT_LINKS_TIMEOUT_MS) { api.loadLinks(data, false, { subtitles.add(it) }, { links.add(it) }) }
+    } catch (e: TimeoutCancellationException) {
+      if (links.isEmpty()) throw e
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Throwable) {
+      if (links.isEmpty()) throw e
+    }
   }
 
   private fun describeProviders(apis: List<MainAPI>): String = JSONArray(
@@ -708,6 +729,9 @@ class EngineModule : Module() {
     const val BROWSE_TIMEOUT_MS = 30_000L
     const val HOME_SECTION_TIMEOUT_MS = 25_000L
     const val LOAD_LINKS_TIMEOUT_MS = 60_000L
+
+    /** Below the limit above and the app's own, so that links found in time still arrive. */
+    const val COLLECT_LINKS_TIMEOUT_MS = 45_000L
     val crashHandlerInstalled = AtomicBoolean(false)
   }
 }
