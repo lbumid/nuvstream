@@ -73,6 +73,9 @@ export const tmdb = {
       include_image_language: 'en,null',
     }),
 
+  /** The title alone, for when only its poster is needed. */
+  getSummary: (id: number, type: MediaType) => request<{ poster_path?: string | null }>(`/${type}/${id}`),
+
   getImages: (id: number, type: MediaType) =>
     request<{ logos?: CatalogLogo[] }>(`/${type}/${id}/images`, { include_image_language: 'en,null' }),
 

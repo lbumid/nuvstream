@@ -5,6 +5,7 @@ import { DMSans_400Regular, DMSans_500Medium, DMSans_700Bold, useFonts } from '@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { queryClient } from '@/shared/query/client';
@@ -39,6 +40,11 @@ export default function RootLayout() {
       .catch(() => undefined);
     startUpdater().catch(() => undefined);
     maybeAutoSyncPlayback().catch(() => undefined);
+    // Again on return to the app, which the sync itself holds to once in 15 minutes.
+    const foreground = AppState.addEventListener('change', (state) => {
+      if (state === 'active') maybeAutoSyncPlayback().catch(() => undefined);
+    });
+    return () => foreground.remove();
   }, []);
 
   if (!fontsLoaded && !fontError) return null;
