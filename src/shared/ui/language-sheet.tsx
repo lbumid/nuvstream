@@ -1,14 +1,13 @@
-import { BottomSheet, type BottomSheetMethods } from '@expo/ui/community/bottom-sheet';
-import { useRef } from 'react';
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { useColors } from '@/shared/theme/index';
+import { AppDialog, DialogActionButton } from '@/shared/ui/dialogs';
 import { CheckIcon } from '@/shared/ui/icons';
 
 /**
- * Bottom sheet for picking languages. The first row, `emptyLabel`, stands for nothing ticked.
- * Without `multiple`, picking a row closes the sheet.
+ * Centered modal for picking languages, styled after the app's themed option dialog.
+ * The first row, `emptyLabel`, stands for nothing ticked.
+ * Without `multiple`, picking a row closes the modal.
  */
 export function LanguageSheet({
   title,
@@ -28,49 +27,66 @@ export function LanguageSheet({
   onClose: () => void;
 }) {
   const colors = useColors();
-  const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const sheet = useRef<BottomSheetMethods>(null);
 
-  const dismiss = () => sheet.current?.close();
   /** The empty value is the first row: nothing ticked. */
   const isChecked = (value: string) => (value === '' ? selected.length === 0 : selected.includes(value));
   const pick = (value: string) => {
     if (value === '') onChange([]);
     else if (!multiple) onChange([value]);
     else onChange(selected.includes(value) ? selected.filter((v) => v !== value) : [...selected, value]);
-    if (!multiple) dismiss();
+    if (!multiple) onClose();
   };
 
   return (
-    <BottomSheet ref={sheet} enablePanDownToClose onClose={onClose} backgroundStyle={{ backgroundColor: colors.card }}>
-      <View className="px-4" style={{ paddingBottom: insets.bottom + 16 }}>
-        <Text className="px-2 pb-2 font-t3-bold text-xl text-foreground">{title}</Text>
-        <ScrollView nestedScrollEnabled style={{ maxHeight: height * 0.55 }}>
-          {[['', emptyLabel] as const, ...options].map(([value, label]) => (
+    <AppDialog
+      visible
+      title={title}
+      onClose={onClose}
+      footer={
+        <DialogActionButton
+          action={{ label: multiple ? 'Done' : 'Close', tone: 'primary', onPress: onClose }}
+        />
+      }
+    >
+      <ScrollView bounces={false} style={{ maxHeight: height * 0.55, flexShrink: 1 }}>
+        {[['', emptyLabel] as const, ...options].map(([value, label], index) => {
+          const checked = isChecked(value);
+          return (
             <Pressable
               key={value}
               onPress={() => pick(value)}
               accessibilityRole={multiple ? 'checkbox' : 'radio'}
-              accessibilityState={{ checked: isChecked(value) }}
+              accessibilityState={{ checked }}
               android_ripple={{ color: colors.subtleStrong }}
-              className="min-h-14 flex-row items-center gap-3 px-2 py-3"
+              style={{
+                minHeight: 50,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: 20,
+                paddingVertical: 14,
+                borderTopWidth: index > 0 ? StyleSheet.hairlineWidth : 0,
+                borderTopColor: colors.border,
+              }}
+              className="active:bg-grouped-card"
             >
-              <Text className="flex-1 font-t3-regular text-base text-foreground">{label}</Text>
-              <View className="size-5">{isChecked(value) ? <CheckIcon size={20} color={colors.primary} /> : null}</View>
+              <Text
+                numberOfLines={1}
+                className={`text-center font-t3-bold text-sm ${checked ? 'text-primary-text' : 'text-foreground'}`}
+                style={multiple ? { flex: 1, textAlign: 'left' } : undefined}
+              >
+                {label}
+              </Text>
+              {multiple ? (
+                <View style={{ width: 20, alignItems: 'center' }}>
+                  {checked ? <CheckIcon size={18} color={colors.primary} /> : null}
+                </View>
+              ) : null}
             </Pressable>
-          ))}
-        </ScrollView>
-        {multiple ? (
-          <Pressable
-            onPress={dismiss}
-            accessibilityRole="button"
-            className="mt-2 h-[52px] items-center justify-center rounded-2xl bg-primary active:opacity-80"
-          >
-            <Text className="font-t3-bold text-base text-primary-foreground">Done</Text>
-          </Pressable>
-        ) : null}
-      </View>
-    </BottomSheet>
+          );
+        })}
+      </ScrollView>
+    </AppDialog>
   );
 }

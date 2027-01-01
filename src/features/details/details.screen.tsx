@@ -32,7 +32,11 @@ import { useCertification, useCollection, useOmdbRatings, useSeason, useTitleDet
 import { titleOf, yearOf } from '@/shared/services/metadata/metadata.utils';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { resolvePlayLabel } from '@/shared/services/player/play-label';
+import { openDirectPlayer } from '@/shared/services/player/direct-play';
+import { getPreferences } from '@/shared/services/player/preferences';
 import type { SeriesContext } from '@/shared/services/player/series';
+import { getPluginManager } from '@/shared/services/plugins/platform';
+import { prefetchSources, usePrefetchSources } from '@/shared/services/sources/use-source-cache';
 import { useTrailerPlayback } from '@/shared/services/youtube/use-trailer-playback';
 import { useDataSaver } from '@/shared/state/data-saver';
 import { useLayoutStore } from '@/shared/state/use-layout-store';
@@ -55,7 +59,7 @@ import { DetailsProductionSection } from './details-production-section';
 import { DetailsRecommendationsSection } from './details-recommendations-section';
 import { DetailsSynopsisSection } from './details-synopsis-section';
 import { DetailsTrailerSection, type TrailerItem, TrailerPopupSheet } from './details-trailer-section';
-import { DownloadButton } from './download-button';
+import { DownloadQualityRow } from './download-quality-row';
 import { SourceSheet } from './source-sheet';
 import { useSeasonDownload } from './use-season-download';
 import { type PlayTarget, useSourcePicker } from './use-source-picker';
@@ -285,6 +289,7 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
   const notReleased = type === 'movie'
     ? (details.release_date ?? '') > today || ['Planned', 'In Production', 'Post Production', 'Rumored'].includes(details.status ?? '')
     : (details.first_air_date ?? '') > today || ['Planned', 'In Production', 'Pending'].includes(details.status ?? '');
+  const cachedSources = usePrefetchSources(notReleased ? null : (playTarget?.ref ?? null));
   // A release day in the future is the only date a reminder can be set for.
   const releaseDay = (type === 'movie' ? details.release_date : details.first_air_date) ?? '';
   const reminderKey = `tmdb:${type}:${titleId}`;
@@ -320,9 +325,18 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
         progress: playProgress,
         available: playTarget !== null || (type === 'tv' && seasonQuery.isLoading),
       });
-  const play = () => {
-    if (playTarget) void picker.open(playTarget);
+  const openToPlay = async (target: PlayTarget) => {
+    const { store } = await getPluginManager();
+    if (getPreferences(store).showProviderPicker) return picker.open(target);
+    return openDirectPlayer(target);
   };
+  const play = () => {
+    if (playTarget) void openToPlay(playTarget);
+  };
+  const downloadLabel =
+    type === 'tv' && playTarget?.meta.season && playTarget?.meta.episode
+      ? `Download S${playTarget.meta.season} E${playTarget.meta.episode}`
+      : 'Download';
 
   const backdrops = details.images?.backdrops ?? [];
   const posters = details.images?.posters ?? [];
@@ -387,6 +401,8 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
           showHeaderButtons={false}
           trailer={mainTrailer && trailerAutoplay ? { playback: background, muted, toggleMute: () => setMuted((v) => !v) } : undefined}
           onShare={() => void Share.share({ title, message: `Watch "${title}" on Nuvstream!` })}
+          onOpenGallery={backdrops.length + posters.length > 0 ? () => setArtworks('backdrops') : undefined}
+          onOpenTrailer={mainTrailer ? () => setActiveTrailer(mainTrailer) : undefined}
         />
         <DetailsActionsSection
           onPlay={play}
@@ -404,13 +420,15 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
                 accessibilityLabel={reminded ? 'Remove release reminder' : 'Remind me when it is out'}
                 accessibilityState={{ selected: reminded, disabled: releaseDay === '' }}
                 className={`h-[52px] w-[52px] items-center justify-center rounded-full active:opacity-75 ${
-                  reminded ? 'bg-foreground' : 'bg-grouped-card'
+                  reminded ? 'bg-primary' : 'bg-grouped-card'
                 } ${releaseDay === '' ? 'opacity-50' : ''}`}
               >
-                <BellIcon size={22} color={reminded ? colors.screen : colors.foreground} fill={reminded ? colors.screen : 'none'} />
+                <BellIcon
+                  size={22}
+                  color={reminded ? colors.primaryForeground : colors.foreground}
+                  fill={reminded ? colors.primaryForeground : 'none'}
+                />
               </Pressable>
-            ) : type === 'movie' && findDownload(downloads, movieTarget.ref) ? (
-              <DownloadButton record={findDownload(downloads, movieTarget.ref)} onPlay={playDownload} />
             ) : null
           }
           secondaryActions={[
@@ -429,6 +447,16 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
             { key: 'list', label: 'Add to list', icon: PlusIcon, onPress: () => setAddingToList(true) },
           ]}
         />
+        {!notReleased && playTarget ? (
+          <DownloadQualityRow
+            target={playTarget}
+            label={downloadLabel}
+            record={findDownload(downloads, playTarget.ref)}
+            onPlayDownload={playDownload}
+            sourcesState={cachedSources}
+            onRetry={() => void prefetchSources(playTarget.ref, { force: true })}
+          />
+        ) : null}
         <DetailsSynopsisSection
           overview={details.overview}
           directors={directors}
@@ -445,12 +473,13 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
             episodes={episodes}
             loading={seasonQuery.isLoading}
             progress={progress}
-            onOpen={(target) => void picker.open(target)}
+            onOpen={(target) => void openToPlay(target)}
             download={{
               progress: seasonDownload.progress,
               label: 'Download season',
               onPress: () => seasonDownload.confirm(aired),
               onStop: seasonDownload.stop,
+              qualityPicker: seasonDownload.qualityPicker,
             }}
           />
         ) : null}
@@ -542,14 +571,6 @@ function DetailsContent({ type, details }: { type: MediaType; details: CatalogDe
                 <ImagesIcon size={19} color="#ffffff" />
               </Pressable>
             ) : null}
-            <Pressable
-              onPress={() => setAddingToList(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Add to list"
-              className="h-10 w-10 items-center justify-center rounded-full bg-black/45 active:opacity-80"
-            >
-              <PlusIcon size={20} color="#ffffff" />
-            </Pressable>
           </View>
         </View>
       </View>

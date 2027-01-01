@@ -5,6 +5,7 @@ import { View } from 'react-native';
 
 import { LANGUAGE_NAMES } from '@/shared/services/player/languages';
 import { ENGINES, NIGHT_MODES, type PlayerPreferences } from '@/shared/services/player/preferences';
+import { QUALITY_OPTIONS } from '@/shared/services/player/stream-selector';
 import { usePreferences } from '@/shared/services/player/use-preferences';
 import { Choices, Input } from '@/shared/ui/controls';
 import { LanguageSheet } from '@/shared/ui/language-sheet';
@@ -88,7 +89,18 @@ export default function PlayerSettingsScreen() {
           </View>
         </ListSection>
         <ListSection title="Playback" footer="Automatic plays with ExoPlayer, and with MPV what that cannot. MPV has no picture-in-picture.">
+          {toggle(
+            'showProviderPicker',
+            'Show provider picker on play',
+            'Choose a source from the provider list before opening the player.',
+          )}
           <View className="gap-4 p-4">
+            <Choices
+              label="Preferred stream quality"
+              options={QUALITY_OPTIONS}
+              value={preferences.preferredQuality}
+              onChange={(preferredQuality) => update({ preferredQuality })}
+            />
             <Choices label="Player engine" options={ENGINES} value={preferences.engine} onChange={(engine) => update({ engine })} />
             <Choices label="Load ahead" options={BUFFERS} value={preferences.bufferSeconds} onChange={(bufferSeconds) => update({ bufferSeconds })} />
             <Choices label="Keep watched video on the phone" options={CACHES} value={preferences.cacheMb} onChange={setCache} />

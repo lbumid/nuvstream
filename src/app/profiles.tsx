@@ -1,7 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import {
-  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -11,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { showAlert } from '@/shared/ui/alert-dialog';
 import { haptic } from '@/shared/ui/haptics';
 import { CHARACTER_AVATARS, DEFAULT_AVATAR_ID, getCharacterAvatar } from '@/shared/services/profiles/avatars';
 import { MAX_PROFILE_NAME_LENGTH, MAX_PROFILES } from '@/shared/services/profiles/profile-store';
@@ -391,7 +391,7 @@ export default function ProfilesScreen() {
 
   const handleDelete = () => {
     if (!editingProfile) return;
-    Alert.alert('Delete profile', `Remove "${editingProfile.name}" from this device?`, [
+    showAlert('Delete profile', `Remove "${editingProfile.name}" from this device?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',

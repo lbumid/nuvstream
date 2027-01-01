@@ -1,8 +1,10 @@
 import * as Linking from 'expo-linking';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { showAlert } from '@/shared/ui/alert-dialog';
 
 import { Screen } from '@/shared/ui/screen';
 import { Button, Chip, EmptyState, Input, Notice } from '@/shared/ui/controls';
@@ -159,7 +161,7 @@ export default function ErrorReportsScreen() {
   };
 
   const handleClear = () => {
-    Alert.alert('Clear error reports', 'Delete all saved error reports?', [
+    showAlert('Clear error reports', 'Delete all saved error reports?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Clear all',

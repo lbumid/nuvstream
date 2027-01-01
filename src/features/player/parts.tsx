@@ -54,9 +54,9 @@ export function PanelChip(props: { label: string; accessibilityLabel?: string; s
       accessibilityLabel={props.accessibilityLabel}
       accessibilityState={{ selected: props.selected }}
       onPress={props.onPress}
-      className={`rounded-full px-4 py-2 ${props.selected ? 'bg-white' : 'bg-white/15'}`}
+      className={`rounded-full px-4 py-2 ${props.selected ? 'bg-primary' : 'bg-white/15'}`}
     >
-      <Text className={`font-t3-medium text-xs ${props.selected ? 'text-black' : 'text-white'}`}>{props.label}</Text>
+      <Text className={`font-t3-medium text-xs ${props.selected ? 'text-primary-foreground' : 'text-white'}`}>{props.label}</Text>
     </Pressable>
   );
 }

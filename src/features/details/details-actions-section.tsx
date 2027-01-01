@@ -15,6 +15,7 @@ export type DetailSecondaryAction = {
   label: string;
   icon: Icon;
   active?: boolean;
+  filled?: boolean;
   onPress: () => void;
   onLongPress?: () => void;
 };
@@ -72,13 +73,14 @@ function ExpandingAction({
         accessibilityState={{ selected: action.active }}
         style={{ width: BUTTON_SIZE, height: BUTTON_SIZE }}
         className={`items-center justify-center rounded-full active:opacity-75 ${
-          action.active ? 'bg-foreground' : 'bg-grouped-card'
+          action.active ? 'bg-primary' : 'bg-grouped-card'
         }`}
       >
         <ActionIcon
           size={22}
-          color={action.active ? colors.screen : colors.foreground}
-          fill={action.active ? colors.screen : 'none'}
+          color={action.active ? colors.primaryForeground : colors.foreground}
+          fill={action.active && action.filled ? colors.primaryForeground : 'none'}
+          strokeWidth={action.active ? 2.4 : 2}
         />
       </Pressable>
     </Animated.View>
@@ -116,17 +118,17 @@ export function DetailsActionsSection({
         accessibilityState={{ disabled: playDisabled }}
         style={{ height: BUTTON_SIZE }}
         className={`flex-1 flex-row items-center justify-center gap-2 rounded-full px-4 active:opacity-80 ${
-          playDisabled ? 'bg-grouped-card opacity-60' : 'bg-foreground'
+          playDisabled ? 'bg-grouped-card opacity-60' : 'bg-primary'
         }`}
       >
         <PlayIcon
           size={18}
-          color={playDisabled ? colors.muted : colors.screen}
-          fill={playDisabled ? colors.muted : colors.screen}
+          color={playDisabled ? colors.muted : colors.primaryForeground}
+          fill={playDisabled ? colors.muted : colors.primaryForeground}
         />
         <Text
           numberOfLines={1}
-          className={`font-t3-bold text-sm ${playDisabled ? 'text-foreground-muted' : 'text-screen'}`}
+          className={`font-t3-bold text-sm ${playDisabled ? 'text-foreground-muted' : 'text-primary-foreground'}`}
         >
           {playLabel}
         </Text>
@@ -149,11 +151,11 @@ export function DetailsActionsSection({
             accessibilityState={{ expanded }}
             style={{ width: BUTTON_SIZE, height: BUTTON_SIZE, marginLeft: ACTION_GAP }}
             className={`items-center justify-center rounded-full active:opacity-75 ${
-              expanded ? 'bg-foreground' : 'bg-grouped-card'
+              expanded ? 'bg-primary' : 'bg-grouped-card'
             }`}
           >
             <Animated.View style={moreIconStyle}>
-              <MoreHorizontalIcon size={24} color={expanded ? colors.screen : colors.foreground} />
+              <MoreHorizontalIcon size={24} color={expanded ? colors.primaryForeground : colors.foreground} />
             </Animated.View>
           </Pressable>
         </>

@@ -1,15 +1,18 @@
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+
+import Svg, { Circle, Defs, Line, Pattern } from 'react-native-svg';
 
 import { useColors } from '@/shared/theme/index';
 import { type Icon } from '@/shared/ui/icons';
@@ -27,14 +30,25 @@ function actionTextColor(tone: DialogAction['tone'] = 'default') {
   return 'text-foreground';
 }
 
-function ActionButton({ action, flex = false }: { action: DialogAction; flex?: boolean }) {
+export function DialogActionButton({ action, flex = false }: { action: DialogAction; flex?: boolean }) {
   return (
     <Pressable
       onPress={action.onPress}
       disabled={action.disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled: action.disabled }}
-      className={`items-center justify-center px-4 py-3.5 active:bg-grouped-card ${flex ? 'flex-1' : 'w-full'} ${action.disabled ? 'opacity-40' : ''}`}
+      style={[
+        flex ? { flex: 1, flexBasis: 0 } : { width: '100%' },
+        {
+          minHeight: 50,
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+          alignItems: 'center',
+          justifyContent: 'center',
+          opacity: action.disabled ? 0.4 : 1,
+        },
+      ]}
+      className="active:bg-grouped-card"
     >
       <Text className={`font-t3-bold text-xs uppercase tracking-wider ${actionTextColor(action.tone)}`}>
         {action.label}
@@ -59,21 +73,48 @@ export function AppDialog({
   footer?: ReactNode;
   children: ReactNode;
 }) {
+  const colors = useColors();
   const card = (
     <Pressable
       onPress={(e) => e.stopPropagation()}
-      className="w-full overflow-hidden rounded-[22px] border border-border bg-card"
-      style={{ maxWidth: 360, maxHeight: '82%' }}
+      className="overflow-hidden rounded-[22px] bg-card"
+      style={{
+        width: '100%',
+        maxWidth: 360,
+        maxHeight: '82%',
+        backgroundColor: colors.card,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: colors.border,
+      }}
     >
       {title ? (
-        <View className="items-center border-b border-border px-5 py-3.5">
+        <View
+          style={{
+            flexShrink: 0,
+            alignItems: 'center',
+            paddingHorizontal: 20,
+            paddingVertical: 14,
+            borderBottomWidth: StyleSheet.hairlineWidth,
+            borderBottomColor: colors.border,
+          }}
+        >
           <Text numberOfLines={1} className="text-center font-t3-medium text-sm text-foreground-muted">
             {title}
           </Text>
         </View>
       ) : null}
       {children}
-      {footer ? <View className="border-t border-border">{footer}</View> : null}
+      {footer ? (
+        <View
+          style={{
+            flexShrink: 0,
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: colors.border,
+          }}
+        >
+          {footer}
+        </View>
+      ) : null}
     </Pressable>
   );
 
@@ -94,7 +135,7 @@ export function AppDialog({
         {avoidKeyboard ? (
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            className="w-full items-center"
+            style={{ width: '100%', alignItems: 'center' }}
           >
             {card}
           </KeyboardAvoidingView>
@@ -133,15 +174,20 @@ export function OptionPickerDialog<T extends string = string>({
   closeLabel?: string;
   onClose: () => void;
 }) {
+  const colors = useColors();
   return (
     <AppDialog
       visible={visible}
       title={title}
       onClose={onClose}
-      footer={<ActionButton action={{ label: closeLabel, tone: 'primary', onPress: onClose }} />}
+      footer={<DialogActionButton action={{ label: closeLabel, tone: 'primary', onPress: onClose }} />}
     >
-      {message ? <Text className="pb-3 text-center font-t3-regular text-sm leading-5 text-foreground-muted">{message}</Text> : null}
-      <ScrollView bounces={false}>
+      {message ? (
+        <Text className="px-5 py-3 text-center font-t3-regular text-sm leading-5 text-foreground-muted">
+          {message}
+        </Text>
+      ) : null}
+      <ScrollView bounces={false} style={{ flexShrink: 1 }}>
         {options.map((option, index) => {
           const isSelected = selected !== undefined && option.value === selected;
           const color =
@@ -160,7 +206,16 @@ export function OptionPickerDialog<T extends string = string>({
               }}
               accessibilityRole="button"
               accessibilityState={selected !== undefined ? { selected: isSelected } : undefined}
-              className={`items-center px-5 py-3.5 active:bg-grouped-card ${index > 0 ? 'border-t border-border' : ''}`}
+              style={{
+                minHeight: 50,
+                justifyContent: 'center',
+                alignItems: 'center',
+                paddingHorizontal: 20,
+                paddingVertical: 14,
+                borderTopWidth: index > 0 ? StyleSheet.hairlineWidth : 0,
+                borderTopColor: colors.border,
+              }}
+              className="active:bg-grouped-card"
             >
               <Text className={`text-center font-t3-bold text-sm ${color}`}>{option.label}</Text>
             </Pressable>
@@ -213,21 +268,36 @@ export function PromptDialog({
       avoidKeyboard
       onClose={onClose}
       footer={
-        <View className="flex-row">
-          <ActionButton action={{ label: cancelLabel, onPress: onClose }} flex />
-          <View className="w-px bg-border" />
-          <ActionButton
+        <View style={{ flexDirection: 'row', alignItems: 'stretch', minHeight: 50 }}>
+          <DialogActionButton action={{ label: cancelLabel, onPress: onClose }} flex />
+          <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.border }} />
+          <DialogActionButton
             action={{ label: confirmLabel, tone: 'primary', disabled: !trimmed, onPress: submit }}
             flex
           />
         </View>
       }
     >
-      <View className="px-4 pb-5 pt-6">
+      <View style={{ paddingHorizontal: 16, paddingBottom: 20, paddingTop: 24 }}>
         <View
-          className={`rounded-xl border px-3.5 pb-3 pt-4 ${focused ? 'border-primary' : 'border-input-border'}`}
+          style={{
+            borderRadius: 12,
+            borderWidth: 1.5,
+            borderColor: focused ? colors.primary : colors.inputBorder,
+            paddingHorizontal: 14,
+            paddingBottom: 12,
+            paddingTop: 16,
+          }}
         >
-          <View className="absolute -top-2.5 left-3 bg-card px-1.5">
+          <View
+            style={{
+              position: 'absolute',
+              top: -10,
+              left: 12,
+              backgroundColor: colors.card,
+              paddingHorizontal: 6,
+            }}
+          >
             <Text className={`font-t3-medium text-xs ${focused ? 'text-primary-text' : 'text-foreground-muted'}`}>
               {label}
             </Text>
@@ -243,7 +313,8 @@ export function PromptDialog({
             onSubmitEditing={submit}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            className="min-h-[28px] font-t3-medium text-base text-foreground"
+            style={{ minHeight: 28, color: colors.foreground }}
+            className="font-t3-medium text-base text-foreground"
             selectionColor={colors.primary}
           />
         </View>
@@ -289,15 +360,15 @@ export function ListManagerDialog({
         <View>
           {primaryAction ? (
             <>
-              <ActionButton action={primaryAction} />
-              <View className="h-px bg-border" />
+              <DialogActionButton action={primaryAction} />
+              <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border }} />
             </>
           ) : null}
-          <ActionButton action={{ label: closeLabel, onPress: onClose }} />
+          <DialogActionButton action={{ label: closeLabel, onPress: onClose }} />
         </View>
       }
     >
-      <ScrollView style={{ maxHeight: 360 }} bounces={false}>
+      <ScrollView style={{ maxHeight: 360, flexShrink: 1 }} bounces={false}>
         {rows.length === 0 ? (
           <Text className="px-5 py-10 text-center font-t3-regular text-sm text-foreground-muted">{emptyText}</Text>
         ) : (
@@ -308,7 +379,11 @@ export function ListManagerDialog({
                 key={row.id}
                 onPress={row.onPress}
                 disabled={!row.onPress}
-                className={`flex-row items-center gap-3 px-4 py-3.5 ${row.onPress ? 'active:bg-grouped-card' : ''} ${index > 0 ? 'border-t border-border' : ''}`}
+                style={{
+                  borderTopWidth: index > 0 ? StyleSheet.hairlineWidth : 0,
+                  borderTopColor: colors.border,
+                }}
+                className={`flex-row items-center gap-3 px-4 py-3.5 ${row.onPress ? 'active:bg-grouped-card' : ''}`}
               >
                 {RowIcon ? <RowIcon size={18} color={colors.muted} /> : null}
                 <View className="flex-1 items-start gap-1">
@@ -345,7 +420,36 @@ export function ListManagerDialog({
   );
 }
 
-/** Centered informational / confirmation dialog with tinted circular icon badge, readable body copy, and uppercase footer actions. */
+const BADGE_SIZE = 88;
+
+function StripedIconBadge({ icon: BadgeIcon, color }: { icon: Icon; color: string }) {
+  const colors = useColors();
+  const patternId = `stripe_${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  return (
+    <View
+      style={{
+        width: BADGE_SIZE,
+        height: BADGE_SIZE,
+        borderRadius: BADGE_SIZE / 2,
+        overflow: 'hidden',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Svg width={BADGE_SIZE} height={BADGE_SIZE} style={StyleSheet.absoluteFill}>
+        <Defs>
+          <Pattern id={patternId} width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <Line x1="0" y1="0" x2="0" y2="10" stroke={colors.foreground} strokeWidth="3.5" strokeOpacity="0.065" />
+          </Pattern>
+        </Defs>
+        <Circle cx={BADGE_SIZE / 2} cy={BADGE_SIZE / 2} r={BADGE_SIZE / 2} fill={`url(#${patternId})`} />
+      </Svg>
+      <BadgeIcon size={38} color={color} strokeWidth={2.2} />
+    </View>
+  );
+}
+
+/** Centered informational / confirmation dialog with striped circular icon badge, readable body copy, and uppercase footer actions. */
 export function InfoDialog({
   visible,
   title,
@@ -374,31 +478,31 @@ export function InfoDialog({
       onClose={onClose}
       footer={
         cancelAction ? (
-          <View className="flex-row">
-            <ActionButton action={cancelAction} flex />
-            <View className="w-px bg-border" />
-            <ActionButton action={confirmAction} flex />
+          <View style={{ flexDirection: 'row', alignItems: 'stretch', minHeight: 50 }}>
+            <DialogActionButton action={cancelAction} flex />
+            <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: colors.border }} />
+            <DialogActionButton action={confirmAction} flex />
           </View>
         ) : (
-          <ActionButton action={confirmAction} />
+          <DialogActionButton action={confirmAction} />
         )
       }
     >
-      <ScrollView bounces={false} contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 22, paddingVertical: 24, gap: 16 }}>
-        {BadgeIcon ? (
-          <View
-            className="h-20 w-20 items-center justify-center rounded-full border border-border bg-grouped-card"
-          >
-            <BadgeIcon size={34} color={tint} />
+      <ScrollView
+        bounces={false}
+        style={{ flexShrink: 1 }}
+        contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 22, paddingVertical: 26, gap: 18 }}
+      >
+        {BadgeIcon ? <StripedIconBadge icon={BadgeIcon} color={tint} /> : null}
+        {paragraphs.length > 0 ? (
+          <View className="gap-3">
+            {paragraphs.map((text, index) => (
+              <Text key={index} className="text-center font-t3-medium text-sm leading-5 text-foreground">
+                {text}
+              </Text>
+            ))}
           </View>
         ) : null}
-        <View className="gap-3">
-          {paragraphs.map((text, index) => (
-            <Text key={index} className="text-center font-t3-regular text-sm leading-5 text-foreground">
-              {text}
-            </Text>
-          ))}
-        </View>
       </ScrollView>
     </AppDialog>
   );

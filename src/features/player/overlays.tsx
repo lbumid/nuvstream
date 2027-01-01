@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { Animated, Easing, Image, PanResponder, Pressable, Text, View } from 'react-native';
 
 import type { ParentalWarning } from '@/shared/services/player/parental-guide';
+import { useColors } from '@/shared/theme/index';
 
 import { type Icon, PlayIcon, SkipForwardIcon, XIcon } from '@/shared/ui/icons';
 
@@ -32,7 +33,7 @@ export function ParentalGuide({ warnings, onDone }: { warnings: ParentalWarning[
   return (
     <View pointerEvents="none" className="absolute left-8 top-6 flex-row gap-2.5">
       <Animated.View
-        className="w-[3px] rounded-full bg-white"
+        className="w-[3px] rounded-full bg-primary"
         style={{ height: warnings.length * ROW_HEIGHT, transform: [{ scaleY: line }], transformOrigin: 'top' }}
       />
       <View>
@@ -75,6 +76,7 @@ const AUTO_HIDE_MS = 10_000;
 
 /** "Skip Intro" and friends. It hides itself after ten seconds unless the controls are up. */
 export function SkipButton(props: { label: string; bottom: number; left: number; countdown: boolean; onSkip(): void; onDismiss(): void }) {
+  const colors = useColors();
   const progress = useRef(new Animated.Value(0)).current;
   const swipe = useSwipeAway(props.onDismiss);
   const dismiss = useRef(props.onDismiss);
@@ -93,14 +95,14 @@ export function SkipButton(props: { label: string; bottom: number; left: number;
       {...swipe.handlers}
       style={[{ position: 'absolute', bottom: props.bottom, left: props.left }, swipe.style]}
     >
-      <Pressable accessibilityRole="button" onPress={props.onSkip} className="overflow-hidden rounded-2xl bg-white">
+      <Pressable accessibilityRole="button" onPress={props.onSkip} className="overflow-hidden rounded-2xl bg-primary">
         <View className="flex-row items-center gap-2 px-4 py-3">
-          <SkipForwardIcon size={20} color="#000000" />
-          <Text className="font-t3-medium text-sm text-black">{props.label}</Text>
+          <SkipForwardIcon size={20} color={colors.primaryForeground} />
+          <Text className="font-t3-medium text-sm text-primary-foreground">{props.label}</Text>
         </View>
-        <View className="h-[3px] bg-black/10">
+        <View className="h-[3px] bg-black/15">
           {props.countdown ? (
-            <Animated.View className="h-full bg-black/80" style={{ transform: [{ scaleX: progress }], transformOrigin: 'left' }} />
+            <Animated.View className="h-full bg-black/50" style={{ transform: [{ scaleX: progress }], transformOrigin: 'left' }} />
           ) : null}
         </View>
       </Pressable>

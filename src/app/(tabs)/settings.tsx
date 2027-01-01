@@ -153,7 +153,12 @@ export default function SettingsScreen() {
             description={describeConnectedServices(syncState)}
             onPress={() => router.push('/watch-sync')}
           />
-          <ListRow icon={KeyRoundIcon} label="TMDB API key" onPress={() => router.push('/tmdb')} />
+          <ListRow
+            icon={KeyRoundIcon}
+            label="API keys"
+            description="TMDB & OMDb"
+            onPress={() => router.push('/tmdb')}
+          />
           <ListRow icon={DownloadIcon} label="Import from CloudStream" onPress={() => router.push('/import-cloudstream')} />
         </ListSection>
 

@@ -28,7 +28,7 @@ function CollectionCover({ list, seed }: { list: ListWithItems; seed: number }) 
   );
 }
 
-/** Favorites and custom lists shown as a single horizontal row of named collections. Empty lists are left out. */
+/** Watch Later, Favorites and custom lists shown as a single horizontal row of named collections. Empty lists are left out. */
 export function SavedListsSection() {
   const { lists, load } = useListsStore();
   useFocusEffect(useCallback(() => void load(), [load]));

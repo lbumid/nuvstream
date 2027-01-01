@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, FlatList, ScrollView, Text, View } from 'react-native';
+import { FlatList, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ExtensionCard, iconPixels } from '@/features/extensions/extension-card';
@@ -8,7 +8,8 @@ import { RepositoryRow } from '@/features/extensions/repository-row';
 import type { Addon } from '@/shared/services/addons/store';
 import { addonCard, installableCard, installedCard } from '@/shared/services/providers/card';
 import { ActionMenu } from '@/shared/ui/action-menu';
-import { Trash2Icon } from '@/shared/ui/icons';
+import { showAlert } from '@/shared/ui/alert-dialog';
+import { ShieldPlusIcon, Trash2Icon } from '@/shared/ui/icons';
 import { Screen } from '@/shared/ui/screen';
 import { ThemedSwitch } from '@/shared/ui/themed-switch';
 import { Button, Chip, EmptyState, Input, Notice, SegmentedControl } from '@/shared/ui/controls';
@@ -156,10 +157,15 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
       (r) => !r.consentAccepted && plugins.some((p) => p.repositoryUrl === r.url),
     );
     if (unaccepted.length === 0) return install();
-    Alert.alert('Third-party code warning', codeWarning(unaccepted), [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Install', onPress: install },
-    ]);
+    showAlert(
+      'Third-party code warning',
+      codeWarning(unaccepted),
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Install', onPress: install },
+      ],
+      { icon: ShieldPlusIcon },
+    );
   };
 
   const addRepositories = async () => {
@@ -170,14 +176,19 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
     setRepoUrl(failed.join('\n'));
     if (!found.length) return;
     const label = `Install all (${found.length})`;
-    Alert.alert(`${label}?`, codeWarning(added), [
-      { text: 'Cancel', style: 'cancel' },
-      { text: label, onPress: () => void pm.installAll(found.map((p) => p.id)) },
-    ]);
+    showAlert(
+      `${label}?`,
+      codeWarning(added),
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: label, onPress: () => void pm.installAll(found.map((p) => p.id)) },
+      ],
+      { icon: ShieldPlusIcon },
+    );
   };
 
   const confirmRemove = (title: string, message: string, remove: () => void) =>
-    Alert.alert(title, message, [
+    showAlert(title, message, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Remove', style: 'destructive', onPress: remove },
     ]);

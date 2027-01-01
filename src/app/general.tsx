@@ -21,6 +21,7 @@ import {
 import { languageName } from '@/shared/services/player/languages';
 import { splitLanguages } from '@/shared/services/plugins/languages';
 import { getPluginManager } from '@/shared/services/plugins/platform';
+import { invalidateSourceCache } from '@/shared/services/sources/use-source-cache';
 import { useColors } from '@/shared/theme/index';
 import { LanguageSheet } from '@/shared/ui/language-sheet';
 import { ListRow, ListSection, ListToggleRow, SettingsPage } from '@/shared/ui/list';
@@ -82,8 +83,10 @@ export default function GeneralScreen() {
     }, []),
   );
 
-  const changeContent = async (change: Partial<ContentPreferences>) =>
+  const changeContent = async (change: Partial<ContentPreferences>) => {
     setContent(saveContentPreferences((await getPluginManager()).store, change));
+    invalidateSourceCache();
+  };
 
   const changeDownloads = async (change: Partial<DownloadPreferences>) => {
     setDownloads(saveDownloadPreferences((await getPluginManager()).store, change));
@@ -119,6 +122,12 @@ export default function GeneralScreen() {
             description="Offer and search 18+ extensions."
             value={content.nsfw}
             onValueChange={(nsfw) => void changeContent({ nsfw })}
+          />
+          <ListToggleRow
+            label="Auto-disable verification providers"
+            description="Skip and disable providers that ask for robot or Cloudflare verification."
+            value={content.autoDisableBotVerification}
+            onValueChange={(autoDisableBotVerification) => void changeContent({ autoDisableBotVerification })}
           />
         </ListSection>
 

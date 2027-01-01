@@ -8,10 +8,8 @@ import { createPlaybackSession, type PlayerInfo } from '@/shared/services/player
 import { getResumePosition } from '@/shared/services/player/resume-store';
 import { setPendingPlaybackSession } from '@/shared/services/player/session-bridge';
 import { getPluginManager } from '@/shared/services/plugins/platform';
-import { createSourceResolverRuntime } from '@/shared/services/sources/platform';
-import { getTmdbApiKey } from '@/shared/services/sources/plugin-settings';
-import { resolveSources } from '@/shared/services/sources/source-resolver';
 import type { MediaRef, ProviderState, StreamSource } from '@/shared/services/sources/types';
+import { prefetchSources, sourceCache } from '@/shared/services/sources/use-source-cache';
 
 /** The movie or episode whose sources are wanted. */
 export type PlayTarget = {
@@ -21,45 +19,46 @@ export type PlayTarget = {
   info: PlayerInfo;
 };
 
-/** Finds the streams of one movie or episode, then plays or downloads the one picked. */
+/** Finds the streams of one movie or episode (reusing the prefetch cache), then plays or downloads the one picked. */
 export function useSourcePicker() {
   const [target, setTarget] = useState<PlayTarget | null>(null);
   const [providers, setProviders] = useState<ProviderState[]>([]);
   const [sources, setSources] = useState<StreamSource[]>([]);
   const [searching, setSearching] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
+  const unsubscribeRef = useRef<(() => void) | null>(null);
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => () => unsubscribeRef.current?.(), []);
 
   const open = useCallback(async (next: PlayTarget) => {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
+    unsubscribeRef.current?.();
     setTarget(next);
-    setProviders([]);
-    setSources([]);
-    setSearching(true);
-    try {
-      const manager = await getPluginManager();
-      const apiKey = getTmdbApiKey(manager.store);
-      await resolveSources(next.ref, {
-        plugins: manager.listInstalledPlugins(),
-        runtime: await createSourceResolverRuntime(),
-        signal: controller.signal,
-        knownSecrets: apiKey ? [apiKey] : [],
-        onEvent(event) {
-          if (controller.signal.aborted) return;
-          if (event.kind === 'source') return setSources((prev) => [...prev, event.source]);
-          setProviders((prev) => [...prev.filter((p) => p.providerId !== event.state.providerId), event.state]);
-        },
-      });
-    } finally {
-      if (abortRef.current === controller) setSearching(false);
+    const sync = () => {
+      if (unsubscribeRef.current !== unsubscribe) return;
+      const snap = sourceCache.peek(next.ref);
+      if (!snap) return;
+      setProviders(snap.providers);
+      setSources(snap.sources);
+      setSearching(snap.status === 'idle' || snap.status === 'fetching');
+    };
+    const unsubscribe = sourceCache.subscribe(next.ref, sync);
+    unsubscribeRef.current = unsubscribe;
+    const existing = sourceCache.get(next.ref);
+    if (existing) {
+      setProviders(existing.providers);
+      setSources(existing.sources);
+      setSearching(existing.status === 'idle' || existing.status === 'fetching');
+    } else {
+      setProviders([]);
+      setSources([]);
+      setSearching(true);
     }
+    await prefetchSources(next.ref);
+    sync();
   }, []);
 
   const close = useCallback(() => {
-    abortRef.current?.abort();
+    unsubscribeRef.current?.();
+    unsubscribeRef.current = null;
     setSearching(false);
     setTarget(null);
   }, []);

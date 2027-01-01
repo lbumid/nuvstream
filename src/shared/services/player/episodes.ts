@@ -7,10 +7,13 @@ import { resolveSources } from '@/shared/services/sources/source-resolver';
 import type { MediaRef, StreamSource } from '@/shared/services/sources/types';
 import { TmdbClient } from '@/shared/services/metadata/tmdb-client';
 import { episodeAfter, rankSources } from './next-episode';
+import { hasPreferredMatch, rankSourcesForPlay } from './stream-selector';
 import { addonEpisodes, type EpisodeItem, type SeriesContext } from './series';
 
 /** How long to wait for the provider in use once another one has answered. */
 const SAME_PROVIDER_WAIT_MS = 8000;
+const BEST_SETTLE_MS = 2500;
+const PREFERRED_SETTLE_MS = 1200;
 
 export async function listEpisodes(series: SeriesContext, season: number): Promise<EpisodeItem[]> {
   if (series.kind === 'addon') return addonEpisodes(series);
@@ -75,10 +78,17 @@ export async function findSources(ref: MediaRef, signal: AbortSignal, onSource: 
 
 /**
  * Sources to start an episode with, best first. Stops as soon as the provider in use has
- * answered, or a while after another one has. Empty when nothing was found.
+ * answered, or a short settle window after another one has. Empty when nothing was found.
  */
-export async function findSourcesToPlay(ref: MediaRef, provider: string, signal: AbortSignal): Promise<StreamSource[]> {
+export async function findSourcesToPlay(
+  ref: MediaRef,
+  provider: string,
+  signal: AbortSignal,
+  preferredQuality = 'auto',
+): Promise<StreamSource[]> {
   const found: StreamSource[] = [];
+  const latencies: Record<string, number> = {};
+  const startedAt = Date.now();
   const search = new AbortController();
   let finish = () => {};
   const enough = new Promise<void>((resolve) => {
@@ -86,15 +96,26 @@ export async function findSourcesToPlay(ref: MediaRef, provider: string, signal:
   });
   signal.addEventListener('abort', finish);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let preferredTimer: ReturnType<typeof setTimeout> | undefined;
   const all = findSources(ref, search.signal, (source) => {
     found.push(source);
+    const key = source.providerId ?? source.pluginId;
+    if (!(key in latencies)) latencies[key] = Date.now() - startedAt;
     // The rest of that provider's sources arrive right behind the first.
-    if (source.provider === provider) setTimeout(finish, 500);
-    timer ??= setTimeout(finish, SAME_PROVIDER_WAIT_MS);
+    if (provider && source.provider === provider) setTimeout(finish, 500);
+    if (!provider && source.type !== 'torrent') {
+      if (hasPreferredMatch(found, preferredQuality)) {
+        preferredTimer ??= setTimeout(finish, PREFERRED_SETTLE_MS);
+      }
+      timer ??= setTimeout(finish, BEST_SETTLE_MS);
+    } else {
+      timer ??= setTimeout(finish, SAME_PROVIDER_WAIT_MS);
+    }
   }).catch(() => undefined);
   await Promise.race([all, enough]);
   clearTimeout(timer);
+  clearTimeout(preferredTimer);
   signal.removeEventListener('abort', finish);
   search.abort();
-  return rankSources(found, provider);
+  return provider ? rankSources(found, provider) : rankSourcesForPlay(found, preferredQuality, latencies);
 }

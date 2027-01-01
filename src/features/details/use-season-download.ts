@@ -1,26 +1,39 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
 
 import { findDownload } from '@/shared/services/downloads/library';
 import { getDownloadManager, requestDownloadNotifications } from '@/shared/services/downloads/platform';
-import { findDownloadSource } from '@/shared/services/downloads/season-download';
+import { findDownloadSource, pickDownloadSource } from '@/shared/services/downloads/season-download';
 import { useDownloads } from '@/shared/services/downloads/use-downloads';
+import { getPreferences } from '@/shared/services/player/preferences';
+import { parsePreferredQuality } from '@/shared/services/player/stream-selector';
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import { createSourceResolverRuntime } from '@/shared/services/sources/platform';
 import { getTmdbApiKey } from '@/shared/services/sources/plugin-settings';
 import { resolveSources } from '@/shared/services/sources/source-resolver';
+import { sourceCache } from '@/shared/services/sources/use-source-cache';
+import { showAlert } from '@/shared/ui/alert-dialog';
+import { DownloadIcon } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
 
 import type { PlayTarget } from './use-source-picker';
 
-/** Queues every listed episode that is not downloaded yet, choosing a source for each. */
+export const SEASON_QUALITY_OPTIONS = [
+  { value: '2160', label: 'Up to 4K' },
+  { value: '1080', label: 'Up to 1080p' },
+  { value: '720', label: 'Up to 720p' },
+  { value: '480', label: 'Up to 480p' },
+] as const;
+
+/** Queues every listed episode that is not downloaded yet, choosing a source for each up to the picked quality. */
 export function useSeasonDownload() {
   const downloads = useDownloads();
   const [progress, setProgress] = useState<string | null>(null);
+  const [pending, setPending] = useState<PlayTarget[] | null>(null);
+  const [defaultQuality, setDefaultQuality] = useState<string>('1080');
   const abortRef = useRef<AbortController | null>(null);
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  const run = async (episodes: PlayTarget[]) => {
+  const run = async (episodes: PlayTarget[], maxHeight: number) => {
     const controller = new AbortController();
     abortRef.current = controller;
     const { signal } = controller;
@@ -40,17 +53,24 @@ export function useSeasonDownload() {
         if (signal.aborted) break;
         setProgress(`Finding sources ${index + 1} of ${episodes.length}…`);
         try {
-          const source = await findDownloadSource(
-            (onSource, stop) =>
-              resolveSources(item.ref, {
-                plugins,
-                runtime,
-                signal: stop,
-                knownSecrets: apiKey ? [apiKey] : [],
-                onEvent: (event) => event.kind === 'source' && onSource(event.source),
-              }),
-            { provider, signal },
-          );
+          const cached = sourceCache.get(item.ref);
+          const fromCache =
+            cached && cached.status === 'done'
+              ? pickDownloadSource(cached.sources, provider, maxHeight)
+              : null;
+          const source =
+            fromCache ??
+            (await findDownloadSource(
+              (onSource, stop) =>
+                resolveSources(item.ref, {
+                  plugins,
+                  runtime,
+                  signal: stop,
+                  knownSecrets: apiKey ? [apiKey] : [],
+                  onEvent: (event) => event.kind === 'source' && onSource(event.source),
+                }),
+              { provider, signal, maxHeight },
+            ));
           if (signal.aborted) break;
           if (!source) throw new Error('No source');
           await downloader.enqueue(item.heading, source, item.ref, item.meta);
@@ -65,22 +85,47 @@ export function useSeasonDownload() {
       setProgress(null);
     }
     if (!signal.aborted && missed.length > 0) {
-      Alert.alert('Download season', `Queued ${queued}. Nothing downloadable for episode ${missed.join(', ')}.`);
+      showAlert('Download season', `Queued ${queued}. Nothing downloadable for episode ${missed.join(', ')}.`, undefined, {
+        icon: DownloadIcon,
+      });
     }
   };
 
   const confirm = (episodes: PlayTarget[]) => {
     const missing = episodes.filter((e) => !findDownload(downloads, e.ref));
-    if (missing.length === 0) return Alert.alert('Download season', 'These episodes are already in your downloads.');
-    Alert.alert(
-      'Download season',
-      `Queue ${missing.length} episodes? A source is chosen for each, up to 1080p. This can use several GB.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Download', onPress: () => void run(missing) },
-      ],
-    );
+    if (missing.length === 0) {
+      showAlert('Download season', 'These episodes are already in your downloads.', undefined, {
+        icon: DownloadIcon,
+      });
+      return;
+    }
+    void getPluginManager().then((manager) => {
+      const pref = parsePreferredQuality(getPreferences(manager.store).preferredQuality);
+      setDefaultQuality(pref ? String(pref) : '1080');
+      setPending(missing);
+    });
   };
 
-  return { progress, confirm, stop: () => abortRef.current?.abort() };
+  const startWithQuality = (value: string) => {
+    if (!pending) return;
+    const episodes = pending;
+    setPending(null);
+    const maxHeight = Number(value) || 1080;
+    void run(episodes, maxHeight);
+  };
+
+  return {
+    progress,
+    confirm,
+    stop: () => abortRef.current?.abort(),
+    qualityPicker: pending
+      ? {
+          count: pending.length,
+          selected: defaultQuality,
+          options: SEASON_QUALITY_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
+          onSelect: startWithQuality,
+          onClose: () => setPending(null),
+        }
+      : null,
+  };
 }

@@ -4,7 +4,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { routes } from '@/shared/navigation/routes';
-import { FAVORITES_ID } from '@/shared/services/library/lists.repository';
+import { FAVORITES_ID, WATCH_LATER_ID } from '@/shared/services/library/lists.repository';
 import { type ListWithItems, useListsStore } from '@/shared/state/use-lists-store';
 import { useColors } from '@/shared/theme/index';
 import { PromptDialog } from '@/shared/ui/dialogs';
@@ -23,7 +23,11 @@ const SORT_LABELS: Record<ListSort, string> = {
 const SORT_ORDER: ListSort[] = ['created', 'name', 'items'];
 
 function subtitleFor(list: ListWithItems): string {
-  if (list.items.length === 0) return list.id === FAVORITES_ID ? 'Titles you bookmark' : 'Empty list · tap to open';
+  if (list.items.length === 0) {
+    if (list.id === WATCH_LATER_ID) return 'Titles saved to watch later';
+    if (list.id === FAVORITES_ID) return 'Titles you favorite';
+    return 'Empty list · tap to open';
+  }
   return list.items
     .slice(0, 2)
     .map((item) => item.title)
@@ -85,7 +89,7 @@ export function ListsScreen({ back = true, embedded = false }: { back?: boolean;
         >
           {sorted.map((list, index) => {
             const count = list.items.length;
-            const isDefault = list.id === FAVORITES_ID;
+            const badge = list.id === WATCH_LATER_ID ? 'DEFAULT' : list.id === FAVORITES_ID ? 'FAVORITES' : 'CUSTOM';
             return (
               <Pressable
                 key={list.id}
@@ -105,7 +109,7 @@ export function ListsScreen({ back = true, embedded = false }: { back?: boolean;
                   <View className="mt-1 flex-row flex-wrap items-center gap-1.5">
                     <View className="rounded-md bg-grouped-card px-2 py-0.5">
                       <Text className="font-t3-bold text-[10px] tracking-wide text-foreground-muted">
-                        {isDefault ? 'FAVORITES' : 'CUSTOM'}
+                        {badge}
                       </Text>
                     </View>
                     <View className="rounded-md bg-update px-2 py-0.5">

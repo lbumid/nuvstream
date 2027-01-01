@@ -6,7 +6,18 @@ import { describe, it } from 'node:test';
 
 import { openTestDrizzleDb } from '../../plugins/__tests__/helpers.ts';
 import { migrateDatabase } from '../../plugins/database.ts';
-import { FAVORITES_ID, addListItem, createList, getListItems, getLists, removeListItem } from '../lists.repository.ts';
+import {
+  FAVORITES_ID,
+  WATCH_LATER_ID,
+  addListItem,
+  createList,
+  formatListMeta,
+  formatListTimestamp,
+  getListItems,
+  getListLastAddedAt,
+  getLists,
+  removeListItem,
+} from '../lists.repository.ts';
 import {
   type WatchProgress,
   listContinueWatching,
@@ -69,15 +80,40 @@ describe('watch progress', () => {
 });
 
 describe('lists', () => {
-  it('always has favorites, and adds and removes titles once', () =>
+  it('has Watch Later as default list and Favorites as a separate list', () =>
     withDb((db) => {
       createList(db, 'Weekend', 10);
-      assert.deepEqual(getLists(db).map((l) => l.name), ['Favorites', 'Weekend']);
+      assert.deepEqual(
+        getLists(db).map((l) => [l.id, l.name]),
+        [
+          [WATCH_LATER_ID, 'Watch Later'],
+          [FAVORITES_ID, 'Favorites'],
+          ['list-10', 'Weekend'],
+        ],
+      );
       const item = { titleId: 7, mediaType: 'movie' as const, title: 'Seven', posterPath: null };
-      addListItem(db, FAVORITES_ID, item);
-      addListItem(db, FAVORITES_ID, item);
-      assert.equal(getListItems(db, FAVORITES_ID).length, 1);
-      removeListItem(db, FAVORITES_ID, item);
+      addListItem(db, WATCH_LATER_ID, item);
+      addListItem(db, WATCH_LATER_ID, item);
+      assert.equal(getListItems(db, WATCH_LATER_ID).length, 1);
       assert.deepEqual(getListItems(db, FAVORITES_ID), []);
+      removeListItem(db, WATCH_LATER_ID, item);
+      assert.deepEqual(getListItems(db, WATCH_LATER_ID), []);
+    }));
+
+  it('returns last added timestamp and formats movie/series counts with timestamp', () =>
+    withDb((db) => {
+      const now = Date.UTC(2027, 0, 10, 12, 0, 0);
+      assert.equal(getListLastAddedAt(db, WATCH_LATER_ID), null);
+      addListItem(db, WATCH_LATER_ID, { titleId: 1, mediaType: 'movie', title: 'A', posterPath: null }, now - 3 * 3_600_000);
+      addListItem(db, WATCH_LATER_ID, { titleId: 2, mediaType: 'tv', title: 'B', posterPath: null }, now - 2 * 3_600_000);
+      addListItem(db, WATCH_LATER_ID, { titleId: 3, mediaType: 'movie', title: 'C', posterPath: null }, now - 1 * 3_600_000);
+      const last = getListLastAddedAt(db, WATCH_LATER_ID);
+      assert.equal(last, now - 3_600_000);
+      assert.equal(formatListMeta(getListItems(db, WATCH_LATER_ID), last, now), '2 movies | 1 series | 1h ago');
+      assert.equal(formatListMeta([], null, now), '0 movies | 0 series');
+      assert.equal(formatListTimestamp(now - 30_000, now), 'Just now');
+      assert.equal(formatListTimestamp(now - 5 * 60_000, now), '5m ago');
+      assert.equal(formatListTimestamp(now - 2 * 86_400_000, now), '2d ago');
+      assert.equal(formatListTimestamp(Date.UTC(2027, 0, 1, 12, 0, 0), now), 'Jan 1');
     }));
 });

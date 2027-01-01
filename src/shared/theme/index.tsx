@@ -16,6 +16,7 @@ export const THEMES: [ThemeId, string][] = [
 ];
 
 export const ACCENT_PRESETS: string[] = [
+  '#FFFFFF',
   '#00E5FF',
   '#7297FF',
   '#B388FF',
@@ -194,10 +195,13 @@ function darkenHex(hex: string, factor: number): string {
 
 function buildThemeVariables(id: ThemeId, accent: string): Record<string, string> {
   const p = THEME_PALETTES[id];
-  const lum = relativeLuminance(accent);
+  const rawLum = relativeLuminance(accent);
+  // Pure white accent stays crisp on dark/AMOLED/custom; on light surfaces use dark ink so controls stay visible.
+  const effectiveAccent = p.appearance === 'light' && rawLum > 0.85 ? p.foreground : accent;
+  const lum = relativeLuminance(effectiveAccent);
   const primaryForeground = lum > 0.45 ? '#071014' : '#ffffff';
-  const primaryText = p.appearance === 'light' && lum > 0.42 ? darkenHex(accent, 0.56) : accent;
-  const [r, g, b] = rgbOf(accent);
+  const primaryText = p.appearance === 'light' && lum > 0.42 ? darkenHex(effectiveAccent, 0.56) : effectiveAccent;
+  const [r, g, b] = rgbOf(effectiveAccent);
   const updateBg = `rgba(${r}, ${g}, ${b}, ${p.appearance === 'light' ? '0.14' : '0.18'})`;
 
   return {
@@ -209,11 +213,11 @@ function buildThemeVariables(id: ThemeId, accent: string): Record<string, string
     '--color-border': p.border,
     '--color-subtle': p.subtle,
     '--color-subtle-strong': p.subtleStrong,
-    '--color-primary': accent,
+    '--color-primary': effectiveAccent,
     '--color-primary-foreground': primaryForeground,
     '--color-primary-text': primaryText,
     '--color-secondary': p.secondary,
-    '--color-switch-active-track': accent,
+    '--color-switch-active-track': effectiveAccent,
     '--color-switch-active-thumb': primaryForeground,
     '--color-switch-inactive-track': p.switchInactiveTrack,
     '--color-switch-inactive-thumb': p.switchInactiveThumb,

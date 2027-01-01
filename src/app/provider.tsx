@@ -1,8 +1,9 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { showAlert } from '@/shared/ui/alert-dialog';
 import { CheckIcon, XIcon } from '@/shared/ui/icons';
 import { Screen } from '@/shared/ui/screen';
 import { ThemedSwitch } from '@/shared/ui/themed-switch';
@@ -65,7 +66,7 @@ export default function ProviderScreen() {
   };
 
   const remove = () =>
-    Alert.alert('Remove provider', `Remove ${plugin.name}?`, [
+    showAlert('Remove provider', `Remove ${plugin.name}?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove',

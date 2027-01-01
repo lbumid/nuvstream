@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BackButton } from '@/shared/ui/back-button';
+import { CollapsibleHeader, HEADER_CONTENT_HEIGHT } from '@/shared/ui/collapsible-header';
 import { usePersonProfile } from '@/shared/services/metadata/hooks';
 import { type FilmDept, type FilmSort, filmography } from '@/shared/services/metadata/metadata.utils';
 import { CatalogList } from '@/shared/ui/catalog-list';
@@ -16,18 +18,19 @@ import { PhotoGallery } from './photo-gallery';
 /** Everything behind "See all": a person's photos and full filmography. */
 export function PersonAllScreen({ personId }: { personId: number }) {
   const insets = useSafeAreaInsets();
+  const scrollY = useSharedValue(0);
   const { person, credits, images, isLoading, isError, retry } = usePersonProfile(personId);
   const [dept, setDept] = useState<FilmDept>('all');
   const [sort, setSort] = useState<FilmSort>('popularity');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
 
-  const back = <BackButton />;
-
   // A background refetch can fail while the page already has the person, so keep showing it.
   if (isError && !person) {
     return (
       <View className="flex-1 bg-screen" style={{ paddingTop: insets.top }}>
-        <View className="flex-row px-4 py-2">{back}</View>
+        <View className="flex-row px-4 py-2">
+          <BackButton />
+        </View>
         <View className="flex-1 items-center justify-center pb-14">
           <EmptyState title="Could not load this artist" detail="Check your connection and try again." />
           <Button label="Try again" onPress={retry} />
@@ -40,20 +43,17 @@ export function PersonAllScreen({ personId }: { personId: number }) {
   const items = filmography(credits, dept, sort);
 
   return (
-    <View className="flex-1 bg-screen" style={{ paddingTop: insets.top }}>
-      <View className="flex-row items-center gap-3 px-4 py-2">
-        {back}
-        <Text numberOfLines={1} className="flex-1 font-t3-bold text-xl text-foreground">
-          {person.name}
-        </Text>
-      </View>
+    <View className="flex-1 bg-screen">
       <CatalogList
         items={items}
         mediaType="movie"
         viewMode={viewMode}
         bottomInset={insets.bottom}
+        onScroll={(event) => {
+          scrollY.value = event.nativeEvent.contentOffset.y;
+        }}
         header={
-          <View className="mb-3">
+          <View className="mb-3" style={{ paddingTop: insets.top + HEADER_CONTENT_HEIGHT }}>
             <PhotoGallery images={images} />
             <FilmographyControls
               credits={credits}
@@ -70,6 +70,7 @@ export function PersonAllScreen({ personId }: { personId: number }) {
           </View>
         }
       />
+      <CollapsibleHeader title={person.name} scrollY={scrollY} collapseStart={16} collapseEnd={88} />
     </View>
   );
 }
