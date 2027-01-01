@@ -59,9 +59,10 @@ Code under `nuvstream/` in the module must not import Android classes, so it can
 
 ### Plugin manager
 - **PM-1** Add repositories by link: a URL with or without scheme or file name, a GitHub page, a `cloudstreamrepo://` or `cs.repo` link, or a CloudStream short code; several at once. Detect the format from its content: `pluginLists` means CloudStream, `scrapers` means Nuvio. Broken entries and plugin lists are skipped and shown; the repository fails only when nothing is usable. `cloudstreamrepo://` and `https://cs.repo` links open the app with the link filled in.
-- **PM-1a** The same box adds Stremio-style add-ons, recognised by their manifest (`id`, `resources`, `types`). `stremio://` links open the app like repository links. Each add-on has a switch and Remove, and is shown by name and host only.
+- **PM-1a** The same box adds Stremio-style add-ons, recognised by their manifest (`id`, `resources`, `types`). `stremio://` links open the app like repository links. Each add-on has a switch and Remove, and is shown by name and host only. Add-ons are listed under Installed; tapping one offers Remove.
 - **PM-2** Refresh and remove repositories. A refresh that skipped anything keeps the saved entries it did not see. Removing one also removes its plugins after confirmation.
 - **PM-3** Install, uninstall, enable and disable each plugin separately.
+- **PM-3b** Installed plugins and extensions, installable entries and add-ons share one card: icon (first letter when there is none), name, kind, repository or host, language, version, what it offers, test result and last error. An extension with several providers shows how many are on, and its page lists them, each with a switch.
 - **PM-3a** An extension can register several providers. Each is searched, browsed, tested and switched on or off by itself; the extension's switch turns off all of them. Switches survive updates and rollback. A provider's id is the plugin id, plus `#` and its name when the extension has more than one.
 - **PM-4** Detect updates using the rules in section 6.
 - **PM-5** Update one or all. Automatic updates are optional and off by default.

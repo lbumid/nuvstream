@@ -1,12 +1,12 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CheckIcon, XIcon } from '@/shared/ui/icons';
 import { Screen } from '@/shared/ui/screen';
 import { ThemedSwitch } from '@/shared/ui/themed-switch';
-import { Button, Chip, EmptyState, Notice } from '@/shared/ui/controls';
+import { Button, EmptyState, Notice } from '@/shared/ui/controls';
 import { toast } from '@/shared/ui/toast';
 import { recordErrorReport, sendReportToAiAgent } from '@/shared/services/errorReports/platform';
 import { createPlaybackSession } from '@/shared/services/player/playback-session';
@@ -139,9 +139,33 @@ export default function ProviderScreen() {
       ) : null}
 
       {providers.length > 1 ? (
-        <View className="flex-row flex-wrap gap-2">
+        <View className="gap-2">
+          <Text className="font-t3-medium text-sm text-foreground-muted">
+            {`${providers.length} providers · tap one to browse or test it`}
+          </Text>
           {providers.map((p) => (
-            <Chip key={p.id} label={p.name} selected={p.id === target.id} onPress={() => setPicked(p.id)} />
+            <View
+              key={p.id}
+              className={`flex-row items-center gap-3 rounded-2xl border p-3 ${p.id === target.id ? 'border-primary' : 'border-border'}`}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: p.id === target.id }}
+                onPress={() => setPicked(p.id)}
+                className="flex-1 active:opacity-60"
+              >
+                <Text className="font-t3-bold text-base text-foreground">{p.name}</Text>
+                <Text className="font-t3-regular text-xs text-foreground-muted" numberOfLines={1}>
+                  {[p.language, p.types.join(', ')].filter(Boolean).join(' · ')}
+                </Text>
+              </Pressable>
+              <ThemedSwitch
+                value={!plugin.disabledProviders?.includes(p.name)}
+                disabled={!plugin.enabled}
+                accessibilityLabel={`Enable ${p.name}`}
+                onValueChange={(value) => void pm.setProviderEnabled(plugin.id, p.name, value)}
+              />
+            </View>
           ))}
         </View>
       ) : null}

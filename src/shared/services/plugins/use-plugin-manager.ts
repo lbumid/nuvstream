@@ -152,18 +152,20 @@ export function usePluginManager() {
         }
         if (errors.length) setError(errors.join('\n'));
         const addonCount = count(addons, 'add-on', 'add-ons');
-        if (!added.size) return addons ? `Added ${addonCount}.` : undefined;
+        const where = `${addons === 1 ? 'The add-on is' : 'The add-ons are'} under Installed.`;
+        if (!added.size) return addons ? `Added ${addonCount}. ${where}` : undefined;
 
         const catalog = [...added.keys()].flatMap((url) => manager.listCatalogPlugins(url));
         const installed = new Set(manager.listInstalledPlugins().map((p) => p.id));
         installable = catalog.filter((p) => !installed.has(p.id) && !p.unsupportedReason && !p.authorDisabled);
         const skipped = [...added.values()].reduce((sum, repo) => sum + repo.skipped.length, 0);
-        return `Added ${count(added.size, 'repository', 'repositories')}: ${count(catalog.length, 'extension', 'extensions')}${skipped ? `, skipped ${skipped}` : ''}${addons ? `, ${addonCount}` : ''}.`;
+        return `Added ${count(added.size, 'repository', 'repositories')}: ${count(catalog.length, 'extension', 'extensions')}${skipped ? `, skipped ${skipped}` : ''}${addons ? `, ${addonCount}. ${where}` : '.'}`;
       });
       return { added: [...added.values()], failed, installable };
     },
-    setAddonEnabled: async (manifestUrl: string, enabled: boolean) => {
-      updateAddon((await getPluginManager()).store, manifestUrl, { enabled });
+    setAddonsEnabled: async (manifestUrls: string[], enabled: boolean) => {
+      const { store } = await getPluginManager();
+      for (const url of manifestUrls) updateAddon(store, url, { enabled });
       await reload();
     },
     removeAddon: (manifestUrl: string) =>
