@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
 import type { CatalogPersonCredit } from '@/shared/services/metadata/catalog.types';
 import { type FilmDept, type FilmSort, filmography } from '@/shared/services/metadata/metadata.utils';
@@ -6,6 +6,7 @@ import { useColors } from '@/shared/theme/index';
 import { ViewModeToggle, type ViewMode } from '@/shared/ui/filter-sort-bar';
 import { ArrowUpDownIcon } from '@/shared/ui/icons';
 import { SectionHeader } from '@/shared/ui/section-header';
+import { Pressable } from '@/shared/ui/pressable';
 
 const DEPARTMENTS: [FilmDept, string][] = [
   ['all', 'All Works'],

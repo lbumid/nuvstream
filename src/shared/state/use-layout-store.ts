@@ -33,6 +33,8 @@ export type Layout = {
   trailerAutoplay: boolean;
   /** On mobile data: no trailers over backdrops, and smaller images. */
   dataSaver: boolean;
+  /** Short vibrations on taps, switches and slider steps. */
+  hapticFeedback: boolean;
 };
 
 export const DEFAULT_LAYOUT: Layout = {
@@ -45,6 +47,7 @@ export const DEFAULT_LAYOUT: Layout = {
   hideLabels: false,
   trailerAutoplay: true,
   dataSaver: true,
+  hapticFeedback: true,
 };
 
 const KEY = 'layout';
@@ -74,6 +77,7 @@ function loadLayout(): Layout {
     hideLabels: flag(stored.hideLabels, DEFAULT_LAYOUT.hideLabels),
     trailerAutoplay: flag(stored.trailerAutoplay, DEFAULT_LAYOUT.trailerAutoplay),
     dataSaver: flag(stored.dataSaver, DEFAULT_LAYOUT.dataSaver),
+    hapticFeedback: flag(stored.hapticFeedback, DEFAULT_LAYOUT.hapticFeedback),
   };
 }
 

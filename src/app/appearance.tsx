@@ -2,7 +2,7 @@ import { Slider } from '@expo/ui/jetpack-compose';
 import { fillMaxWidth } from '@expo/ui/jetpack-compose/modifiers';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import {
   ACCENT_PRESETS,
@@ -15,10 +15,12 @@ import {
 } from '@/shared/theme/index';
 import { type FontId, MAX_TEXT_SIZE, MIN_TEXT_SIZE } from '@/shared/theme/typography';
 import { PromptDialog } from '@/shared/ui/dialogs';
+import { haptic } from '@/shared/ui/haptics';
 import { CheckIcon, LayersIcon, PaletteIcon } from '@/shared/ui/icons';
 import { ListRow, ListSection, SettingsPage } from '@/shared/ui/list';
 import { NativeHost } from '@/shared/ui/native-host';
 import { Screen } from '@/shared/ui/screen';
+import { Pressable } from '@/shared/ui/pressable';
 
 const FONTS: [FontId, string, string][] = [
   ['dm-sans', 'DM Sans', ''],
@@ -166,6 +168,7 @@ function TextSection() {
               inactiveTrackColor: colors.subtleStrong,
             }}
             onValueChange={(value) => {
+              if (Math.round(value) !== Math.round(draft.current ?? theme.textSize)) haptic('tick');
               draft.current = value;
             }}
             onValueChangeFinished={() => {

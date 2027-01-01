@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+
+import { Pressable } from '@/shared/ui/pressable';
 
 export type DetailsTab = { key: string; title: string; content: ReactNode };
 

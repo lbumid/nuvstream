@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import {
   type ContinueStyle,
@@ -15,6 +15,7 @@ import { ArrowDownIcon, ArrowUpIcon, EyeIcon, EyeOffIcon } from '@/shared/ui/ico
 import { ListSection, ListToggleRow, SettingsPage } from '@/shared/ui/list';
 import { PosterCard } from '@/shared/ui/poster-card';
 import { Screen } from '@/shared/ui/screen';
+import { Pressable } from '@/shared/ui/pressable';
 
 const SECTION_LABELS: Record<HomeSectionId, string> = {
   continueWatching: 'Continue Watching',

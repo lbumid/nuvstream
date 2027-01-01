@@ -1,11 +1,12 @@
 import { Image } from 'expo-image';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import type { CatalogPersonImage } from '@/shared/services/metadata/catalog.types';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { PosterRow } from '@/shared/ui/poster-row';
 import { SectionHeader } from '@/shared/ui/section-header';
+import { Pressable } from '@/shared/ui/pressable';
 
 import { ImageViewer } from './image-viewer';
 

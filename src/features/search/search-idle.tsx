@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { Pressable, ScrollView, type ScrollViewProps, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, type ScrollViewProps, StyleSheet, Text, View } from 'react-native';
 
 import { routes } from '@/shared/navigation/routes';
 import { BROWSE_GENRES } from '@/shared/services/metadata/genres';
@@ -12,6 +12,7 @@ import { useColors } from '@/shared/theme/index';
 import { XIcon } from '@/shared/ui/icons';
 
 import { HomeRowSection } from '@/features/home/home-row-section';
+import { Pressable } from '@/shared/ui/pressable';
 
 const COLUMNS = 4;
 

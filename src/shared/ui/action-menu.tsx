@@ -1,8 +1,9 @@
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Modal, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { type Icon } from '@/shared/ui/icons';
 import { useColors } from '@/shared/theme/index';
+import { Pressable } from '@/shared/ui/pressable';
 
 export type MenuItem = { label: string; icon: Icon; onPress: () => void };
 

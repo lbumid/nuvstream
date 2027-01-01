@@ -22,7 +22,9 @@ import { languageName } from '@/shared/services/player/languages';
 import { splitLanguages } from '@/shared/services/plugins/languages';
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import { invalidateSourceCache } from '@/shared/services/sources/use-source-cache';
+import { setLayout, useLayoutStore } from '@/shared/state/use-layout-store';
 import { useColors } from '@/shared/theme/index';
+import { haptic } from '@/shared/ui/haptics';
 import { LanguageSheet } from '@/shared/ui/language-sheet';
 import { ListRow, ListSection, ListToggleRow, SettingsPage } from '@/shared/ui/list';
 import { NativeHost } from '@/shared/ui/native-host';
@@ -51,8 +53,11 @@ function CountSlider({ label, value, onChange }: { label: string; value: number;
           modifiers={[fillMaxWidth()]}
           colors={{ thumbColor: colors.primary, activeTrackColor: colors.primary, inactiveTrackColor: colors.subtleStrong }}
           onValueChange={(next) => {
-            latest.current = Math.round(next);
-            setDragged(latest.current);
+            const rounded = Math.round(next);
+            // A tick on each whole step, not on every pixel of the drag.
+            if (rounded !== shown) haptic('tick');
+            latest.current = rounded;
+            setDragged(rounded);
           }}
           onValueChangeFinished={() => {
             if (latest.current !== null) onChange(latest.current);
@@ -71,6 +76,7 @@ export default function GeneralScreen() {
   /** The languages the added repositories offer. */
   const [offered, setOffered] = useState<string[]>([]);
   const [picking, setPicking] = useState(false);
+  const hapticFeedback = useLayoutStore((s) => s.hapticFeedback);
 
   useFocusEffect(
     useCallback(() => {
@@ -105,6 +111,15 @@ export default function GeneralScreen() {
   return (
     <Screen title="General">
       <SettingsPage>
+        <ListSection title="Feedback" footer="Short vibrations on taps, switches and slider steps.">
+          <ListToggleRow
+            label="Haptic feedback"
+            description="Vibrate when you press, toggle or slide."
+            value={hapticFeedback}
+            onValueChange={(next) => setLayout({ hapticFeedback: next })}
+          />
+        </ListSection>
+
         <ListSection
           title="Language"
           footer={

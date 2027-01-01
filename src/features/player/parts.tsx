@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
 import { CheckIcon, type Icon, XIcon } from '@/shared/ui/icons';
+import { Pressable } from '@/shared/ui/pressable';
 
 export function IconButton(props: { icon: Icon; label: string; size?: number; onPress(): void; children?: ReactNode }) {
   return (

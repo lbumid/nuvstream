@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, Image, Pressable, Text, View } from 'react-native';
+import { FlatList, Image, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showAlert } from '@/shared/ui/alert-dialog';
@@ -17,6 +17,7 @@ import { getDownloadManager, getStorageStats } from '@/shared/services/downloads
 import { overallProgress } from '@/shared/services/downloads/progress';
 import { useDownloads } from '@/shared/services/downloads/use-downloads';
 import { useColors } from '@/shared/theme/index';
+import { Pressable } from '@/shared/ui/pressable';
 
 const APP_STORAGE_COLOR = '#00b894';
 const FREE_STORAGE_COLOR = '#71717a';

@@ -1,11 +1,12 @@
 // Nuvio's navigation bar styles (github.com/NuvioMedia/NuvioMobile, core/ui/NavigationBar.kt).
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { useEffect, useState } from 'react';
-import { Keyboard, Pressable, Text, View } from 'react-native';
+import { Keyboard, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { type NavStyle, type TabName, useAppTheme, useColors, useTypography } from '@/shared/theme/index';
+import { Pressable } from '@/shared/ui/pressable';
 
 import { HouseIcon, type Icon, LibraryIcon, PuzzleIcon, SearchIcon, SettingsIcon } from './icons';
 import { useNavBarStore } from './nav-bar-state';

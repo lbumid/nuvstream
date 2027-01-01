@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
 import { groupByLanguage, numberRepeats } from '@/shared/services/player/languages';
 
 import { CheckIcon } from '@/shared/ui/icons';
+import { Pressable } from '@/shared/ui/pressable';
 
 export type SourceRow = { index: number; label: string; detail: string; failed: boolean };
 export type SubtitleRow = { key: string; language: string; detail: string };

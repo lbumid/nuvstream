@@ -1,6 +1,6 @@
 import { BottomSheet, BottomSheetScrollView } from '@expo/ui/community/bottom-sheet';
 import { useCallback } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
 import {
   activeFilterCount,
@@ -20,6 +20,7 @@ import {
   SlidersHorizontalIcon,
   XIcon,
 } from '@/shared/ui/icons';
+import { Pressable } from '@/shared/ui/pressable';
 
 export type ViewMode = 'grid' | 'mosaic';
 

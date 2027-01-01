@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Text } from 'react-native';
+import { Text } from 'react-native';
 
 import { haptic } from '@/shared/ui/haptics';
 import { routes } from '@/shared/navigation/routes';
@@ -25,6 +25,7 @@ import {
 } from '@/shared/ui/icons';
 import { ProgressRing } from '@/shared/ui/download-progress';
 import { toast } from '@/shared/ui/toast';
+import { Pressable } from '@/shared/ui/pressable';
 
 type Props = {
   record: DownloadRecord | null;
@@ -114,10 +115,7 @@ export function DownloadButton({ record, onPlay, onPick, wide }: Props) {
   return (
     <>
       <Pressable
-        onPress={() => {
-          haptic();
-          press();
-        }}
+        onPress={() => press()}
         onLongPress={
           record
             ? () => {

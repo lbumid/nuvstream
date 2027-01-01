@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Image, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { PlayerInfo } from '@/shared/services/player/playback-session';
 
 import { XIcon } from '@/shared/ui/icons';
+import { Pressable } from '@/shared/ui/pressable';
 import { IconButton } from './parts';
 
 /** The title as its logo, or in words when there is none or it cannot be loaded. */

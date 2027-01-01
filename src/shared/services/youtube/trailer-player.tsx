@@ -1,7 +1,7 @@
 import { useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import {
   FastForward,
   Maximize2,
@@ -13,6 +13,8 @@ import {
 } from "lucide-react-native";
 
 import type { TrailerStream } from "./types";
+
+import { Pressable } from "@/shared/ui/pressable";
 
 interface TrailerPlayerProps {
   stream: TrailerStream;

@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import type { CatalogItem, MediaType } from '@/shared/services/metadata/catalog.types';
 import { genreName, titleOf, yearOf } from '@/shared/services/metadata/metadata.utils';
@@ -9,6 +9,7 @@ import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { STAR } from '@/shared/theme/index';
 import { StarIcon } from '@/shared/ui/icons';
 import { menuTitle, openTitleMenu, type ViewRef } from '@/shared/ui/title-menu';
+import { Pressable } from '@/shared/ui/pressable';
 
 export type MosaicVariant = 'wide' | 'tall' | 'compact';
 
