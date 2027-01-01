@@ -23,12 +23,16 @@ export function Skeleton({
   const animated = useAnimatedStyle(() => ({ opacity: opacity.get() }));
 
   return (
-    <Animated.View
+    // className goes on the outer view so flex and margin classes take part in the parent's layout.
+    <View
       accessibilityRole="progressbar"
       accessibilityLabel="Loading content"
-      style={[{ width, height }, animated]}
+      style={{ width, height }}
+      className={`overflow-hidden ${className}`}
     >
-      <View className={`h-full w-full bg-grouped-card ${className}`} />
-    </Animated.View>
+      <Animated.View style={[{ flex: 1 }, animated]}>
+        <View className="flex-1 bg-grouped-card" />
+      </Animated.View>
+    </View>
   );
 }

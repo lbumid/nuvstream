@@ -1,4 +1,7 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { View } from 'react-native';
+
+import { useColors } from '@/shared/theme/index';
 
 import { PosterRowSkeleton } from './poster-skeletons';
 import { Skeleton } from './skeleton';
@@ -22,28 +25,55 @@ export function HeroSkeleton({ height }: { height: number }) {
   );
 }
 
+/** The details page's logo or title box. Fixed, so the skeleton can match it whatever the logo's shape. */
+export const DETAILS_TITLE_HEIGHT = 90;
+
 /** Matches DetailsScreen block for block: backdrop, title and meta overlapping its bottom edge, the action row, then synopsis. */
 export function DetailsSkeleton({ backdropHeight }: { backdropHeight: number }) {
+  const colors = useColors();
   return (
     <View className="flex-1 bg-screen">
-      <Skeleton width="100%" height={backdropHeight} className="rounded-none" />
-      {/* Same margins as the page: title and meta in the overlap, then the action row and synopsis, each on its own. */}
+      <View>
+        <Skeleton width="100%" height={backdropHeight} className="rounded-none" />
+        {/* The page's fade, so the title does not sit across a hard edge. */}
+        <LinearGradient
+          pointerEvents="none"
+          colors={[`${colors.screen}00`, `${colors.screen}66`, `${colors.screen}d9`, colors.screen]}
+          locations={[0, 0.35, 0.75, 1]}
+          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 200 }}
+        />
+      </View>
+      {/* Same margins and heights as the page, so nothing moves when it loads. */}
       <View className="-mt-8 px-4">
-        <View className="mb-2 items-center">
-          <Skeleton width="60%" height={34} className="rounded-lg" />
+        <View className="mb-2 items-center justify-end" style={{ height: DETAILS_TITLE_HEIGHT }}>
+          <Skeleton width="60%" height={56} className="rounded-lg" />
         </View>
-        <View className="mt-3 items-center">
-          <Skeleton width="40%" height={14} />
+        <View className="mt-3 h-5 items-center justify-center">
+          <Skeleton width="50%" height={14} />
         </View>
       </View>
       <View className="mt-4 w-full max-w-[420px] flex-row items-center self-center px-4" style={{ height: 52 }}>
         <Skeleton width="auto" height={52} className="flex-1 rounded-full" />
         <Skeleton width={52} height={52} className="ml-3 rounded-full" />
       </View>
-      <View className="mt-3 gap-1.5 px-4">
-        <Skeleton width="100%" height={14} />
-        <Skeleton width="95%" height={14} />
-        <Skeleton width="60%" height={14} />
+      {/* Director and writer. */}
+      <View className="mt-4 gap-1.5 px-4">
+        {['45%', '35%'].map((width) => (
+          <View key={width} className="h-4 justify-center">
+            <Skeleton width={width as `${number}%`} height={12} />
+          </View>
+        ))}
+      </View>
+      {/* Three lines of synopsis, then "Show more". */}
+      <View className="mt-3 px-4">
+        {['100%', '95%', '60%'].map((width) => (
+          <View key={width} className="h-5 justify-center">
+            <Skeleton width={width as `${number}%`} height={14} />
+          </View>
+        ))}
+        <View className="mt-1.5 h-5 justify-center">
+          <Skeleton width={70} height={12} />
+        </View>
       </View>
       <View className="mt-7">
         <PosterRowSkeleton />

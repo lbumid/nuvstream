@@ -9,6 +9,7 @@ import type { TrailerPlayback } from '@/shared/services/youtube/use-trailer-play
 import { TrailerPlayer } from '@/shared/services/youtube/trailer-player';
 import { heroHeightFor } from '@/shared/ui/hero-carousel';
 import { STAR, useColors } from '@/shared/theme/index';
+import { DETAILS_TITLE_HEIGHT } from '@/shared/ui/skeleton/page-skeletons';
 
 export function useBackdropHeight() {
   return heroHeightFor(useWindowDimensions().height);
@@ -113,18 +114,22 @@ export function DetailsHeroSection(props: Props) {
 
       <View className="-mt-8 px-4">
         {logo ? (
-          <View className="mb-2 items-center">
+          <View className="mb-2 items-center justify-end" style={{ height: DETAILS_TITLE_HEIGHT }}>
             <Image
               source={logo.uri}
-              style={{ width: logoWidth, height: Math.min(logoWidth / logo.aspect, 90) }}
+              style={{ width: logoWidth, height: Math.min(logoWidth / logo.aspect, DETAILS_TITLE_HEIGHT) }}
               contentFit="contain"
               accessibilityLabel={title}
             />
           </View>
         ) : (
-          <Text className="text-center font-t3-bold text-[28px] text-foreground">{title}</Text>
+          <View className="mb-2 justify-end" style={{ height: DETAILS_TITLE_HEIGHT }}>
+            <Text numberOfLines={2} className="text-center font-t3-bold text-[28px] text-foreground">
+              {title}
+            </Text>
+          </View>
         )}
-        <View className="mt-3 flex-row flex-wrap items-center justify-center gap-x-3 gap-y-2">
+        <View className="mt-3 min-h-5 flex-row flex-wrap items-center justify-center gap-x-3 gap-y-2">
           {meta.filter(Boolean).map((value, i) => (
             <Text key={i} className="font-t3-medium text-[13px] text-foreground-muted">
               {value}
