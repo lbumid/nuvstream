@@ -96,7 +96,7 @@ describe('T1.1 repository parser', () => {
     assert.equal(parsed.record.origin, 'cloudstream');
     assert.deepEqual(parsed.record.pluginListUrls, ['https://example.test/plugins.json']);
 
-    const list = await parseCloudstreamPluginList(
+    const { catalog: list } = await parseCloudstreamPluginList(
       'https://example.test/repo.json',
       'https://example.test/plugins.json',
       new TextEncoder().encode(

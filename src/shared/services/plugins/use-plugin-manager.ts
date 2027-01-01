@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { recordErrorReport } from '@/shared/services/errorReports/platform';
 import { getPluginManager } from './platform';
+import { linkLabel, shortenLinks } from './repository-link';
 import type {
   CatalogPlugin,
   InstalledPlugin,
@@ -94,12 +95,37 @@ export function usePluginManager() {
       setMessage(null);
     },
     reload,
-    addRepository: (url: string) =>
-      runAction(async () => {
+    /** Adds the links one after another and says which could be added and what can now be installed. */
+    addRepositories: async (links: string[]) => {
+      const added = new Map<string, RepositoryRecord>();
+      const failed: string[] = [];
+      let installable: CatalogPlugin[] = [];
+      await runAction(async () => {
         const manager = await getPluginManager();
-        const repo = await manager.addRepository(url);
-        return `Added ${repo.name} (${repo.origin})`;
-      }),
+        const errors: string[] = [];
+        for (const link of links) {
+          try {
+            const repo = await manager.addRepository(link);
+            added.set(repo.url, repo);
+          } catch (err) {
+            const reason = shortenLinks(err instanceof Error ? err.message : String(err));
+            recordErrorReport({ category: 'plugin_error', error: new Error(reason), context: { operation: 'addRepository' } });
+            failed.push(link);
+            errors.push(`${linkLabel(link)}: ${reason}`);
+          }
+        }
+        if (errors.length) setError(errors.join('\n'));
+        if (!added.size) return;
+
+        const catalog = [...added.keys()].flatMap((url) => manager.listCatalogPlugins(url));
+        const installed = new Set(manager.listInstalledPlugins().map((p) => p.id));
+        installable = catalog.filter((p) => !installed.has(p.id) && !p.unsupportedReason && !p.authorDisabled);
+        const skipped = [...added.values()].reduce((sum, repo) => sum + repo.skipped.length, 0);
+        const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+        return `Added ${count(added.size, 'repository', 'repositories')}: ${count(catalog.length, 'extension', 'extensions')}${skipped ? `, skipped ${skipped}` : ''}.`;
+      });
+      return { added: [...added.values()], failed, installable };
+    },
     refreshRepository: (url: string) =>
       runAction(async () => {
         const manager = await getPluginManager();

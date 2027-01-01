@@ -9,6 +9,7 @@ export const repositories = sqliteTable('repositories', {
   lastRefreshedAt: integer('last_refreshed_at'),
   consentAccepted: integer('consent_accepted', { mode: 'boolean' }).notNull().default(false),
   lastError: text('last_error'),
+  skipped: text('skipped'),
 });
 
 export const catalogPlugins = sqliteTable(

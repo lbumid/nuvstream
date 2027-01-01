@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { Screen } from '@/shared/ui/screen';
 import { ThemedSwitch } from '@/shared/ui/themed-switch';
 import { Button, Chip, EmptyState, Input, Notice, SegmentedControl } from '@/shared/ui/controls';
 import { splitLanguages } from '@/shared/services/plugins/languages';
+import { splitLinks } from '@/shared/services/plugins/repository-link';
 import type { CatalogPlugin, InstalledPlugin, RepositoryRecord } from '@/shared/services/plugins/types';
 import { SHORT_DISCLAIMER } from '@/shared/services/legal/disclaimer';
 import { usePluginManager } from '@/shared/services/plugins/use-plugin-manager';
@@ -28,6 +29,10 @@ type Row =
 
 const originName = (origin: string) => (origin === 'nuvio' ? 'Nuvio' : 'CloudStream');
 
+/** Said before third-party code is installed for the first time. */
+const codeWarning = (repos: RepositoryRecord[]) =>
+  `Plugins from ${repos.map((r) => `"${r.name}"`).join(', ')} run inside the app and can read app data.\n\n${SHORT_DISCLAIMER}`;
+
 export default function ExtensionsTab() {
   return <ExtensionsScreen back={false} />;
 }
@@ -43,6 +48,15 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
   const [shown, setShown] = useState<(typeof SHOWN)[number]>('All');
   const tests = useProviderTests();
   const { reload } = pm;
+
+  // A repository link that opened the app is only filled in; adding it stays up to the user.
+  const { add, at } = useLocalSearchParams<{ add?: string; at?: string }>();
+  const [openedAt, setOpenedAt] = useState<string>();
+  if (add && at !== openedAt) {
+    setOpenedAt(at);
+    setTab('repositories');
+    setRepoUrl(add);
+  }
 
   useFocusEffect(
     useCallback(() => {
@@ -95,29 +109,24 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
       (r) => !r.consentAccepted && plugins.some((p) => p.repositoryUrl === r.url),
     );
     if (unaccepted.length === 0) return install();
-    Alert.alert(
-      'Third-party code warning',
-      `Plugins from ${unaccepted.map((r) => `"${r.name}"`).join(', ')} run inside the app and can read app data.\n\n${SHORT_DISCLAIMER}`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Install', onPress: install },
-      ],
-    );
+    Alert.alert('Third-party code warning', codeWarning(unaccepted), [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Install', onPress: install },
+    ]);
   };
 
-  const addRepository = () => {
-    const url = repoUrl
-      .trim()
-      // CloudStream shares repositories as cloudstreamrepo:// links.
-      .replace(/^cloudstreamrepo:\/\//i, 'https://')
-      // A GitHub project page stands for the manifest at its root.
-      .replace(
-        /^(?:https?:\/\/)?github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i,
-        'https://raw.githubusercontent.com/$1/$2/HEAD/manifest.json',
-      );
-    if (!url) return;
-    void pm.addRepository(url);
-    setRepoUrl('');
+  const addRepositories = async () => {
+    const links = splitLinks(repoUrl);
+    if (!links.length) return;
+    const { added, failed, installable: found } = await pm.addRepositories(links);
+    // Links that failed stay in the field, to be corrected.
+    setRepoUrl(failed.join('\n'));
+    if (!found.length) return;
+    const label = `Install all (${found.length})`;
+    Alert.alert(`${label}?`, codeWarning(added), [
+      { text: 'Cancel', style: 'cancel' },
+      { text: label, onPress: () => void pm.installAll(found.map((p) => p.id)) },
+    ]);
   };
 
   const confirmRemove = (title: string, message: string, remove: () => void) =>
@@ -139,6 +148,15 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
             {`${originName(repo.origin)} · ${count} plugins · ${repo.url}`}
           </Text>
           {repo.lastError ? <Notice text={repo.lastError} /> : null}
+          {repo.skipped.length > 0 ? (
+            <Text className="font-t3-regular text-xs text-foreground-muted">
+              {[
+                `Skipped ${repo.skipped.length}`,
+                ...repo.skipped.slice(0, 3).map((s) => `${s.name}: ${s.reason}`),
+                ...(repo.skipped.length > 3 ? ['…'] : []),
+              ].join('\n')}
+            </Text>
+          ) : null}
           <View className="flex-row flex-wrap gap-2">
             {missing.length > 0 ? (
               <Button
@@ -256,13 +274,13 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
                   <Input
                     value={repoUrl}
                     onChangeText={setRepoUrl}
-                    onSubmitEditing={addRepository}
-                    placeholder="Repository or manifest URL"
+                    multiline
+                    placeholder="Repository link, or several"
                     keyboardType="url"
-                    accessibilityLabel="Repository URL"
-                    className="flex-1"
+                    accessibilityLabel="Repository links"
+                    className="max-h-32 flex-1"
                   />
-                  <Button label="Add" disabled={pm.busy} onPress={addRepository} />
+                  <Button label="Add" disabled={pm.busy} onPress={() => void addRepositories()} />
                 </View>
                 <Text className="px-2 font-t3-regular text-xs text-foreground-muted">{SHORT_DISCLAIMER}</Text>
               </View>
@@ -335,7 +353,7 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
               pm.loading
                 ? undefined
                 : tab === 'repositories'
-                  ? 'Paste a CloudStream repository or Nuvio manifest URL above.'
+                  ? 'Paste CloudStream repository or Nuvio manifest links above.'
                   : tab === 'available'
                     ? 'Add a repository, or everything from your repositories is installed.'
                     : 'Install extensions from Browse.'

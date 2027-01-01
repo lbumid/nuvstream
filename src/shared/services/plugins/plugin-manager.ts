@@ -2,9 +2,11 @@ import { PluginStore } from './database.ts';
 import {
   MAX_MANIFEST_BYTES,
   type ParsedRepository,
+  assertUsable,
   parseCloudstreamPluginList,
   parseRepository,
 } from './repository-parser.ts';
+import { linkLabel, readLink, readShortCodeTarget, shortenLinks } from './repository-link.ts';
 import { SafeModeGuard } from './safe-mode.ts';
 import {
   type BatchUpdateResult,
@@ -57,6 +59,20 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
+}
+
+/** Whether the error means there is no repository at the address, so the next one is worth trying. */
+function holdsNoRepository(err: PluginManagerError): boolean {
+  if (err.code === 'HTTP_ERROR') return !err.retryable;
+  return err.code === 'INVALID_JSON' || err.code === 'UNKNOWN_REPOSITORY_FORMAT';
+}
+
+function listFailure(err: unknown): string {
+  if (err instanceof PluginManagerError) {
+    if (err.code === 'HTTP_ERROR') return err.message.split(' fetching ')[0]!;
+    if (err.code === 'NETWORK_ERROR') return 'Could not connect';
+  }
+  return shortenLinks(err instanceof Error ? err.message : String(err));
 }
 
 /**
@@ -149,47 +165,33 @@ export class PluginManager {
     return this.store.listInstalledPlugins(repositoryUrl ? normalizeUrl(repositoryUrl) : null);
   }
 
-  addRepository(url: string): Promise<RepositoryRecord> {
+  /** Takes any link form or short code. Adding a repository again refreshes it. */
+  addRepository(link: string): Promise<RepositoryRecord> {
     return this.runExclusive(async () => {
-      const normalized = normalizeUrl(url);
-      const existing = this.store.getRepository(normalized);
-      const parsed = await this.fetchAndParseRepository(normalized);
-      const record: RepositoryRecord = {
-        ...parsed.record,
-        lastRefreshedAt: this.clock(),
-        consentAccepted: existing?.consentAccepted ?? false,
-        lastError: null,
-      };
-      this.store.transaction(() => {
-        this.store.upsertRepository(record);
-        this.store.replaceCatalogForRepository(normalized, parsed.catalog);
-        this.syncInstalledStatuses(normalized, parsed.catalog);
-      });
-      return record;
+      const candidates = await this.repositoryAddresses(link);
+      const added = candidates.find((url) => this.store.getRepository(url));
+      const errors: PluginManagerError[] = [];
+      for (const url of added ? [added] : candidates) {
+        try {
+          return this.saveRepository(url, await this.fetchAndParseRepository(url));
+        } catch (err) {
+          if (!(err instanceof PluginManagerError) || !holdsNoRepository(err)) throw err;
+          errors.push(err);
+        }
+      }
+      // Something that was there but unreadable says more than a missing file.
+      throw errors.find((err) => err.code !== 'HTTP_ERROR') ?? errors[0];
     });
   }
 
   refreshRepository(url: string): Promise<RepositoryRecord> {
     return this.runExclusive(async () => {
       const normalized = normalizeUrl(url);
-      const existing = this.store.getRepository(normalized);
-      if (!existing) {
+      if (!this.store.getRepository(normalized)) {
         throw new PluginManagerError('REPOSITORY_NOT_FOUND', `Repository not found: ${normalized}`);
       }
       try {
-        const parsed = await this.fetchAndParseRepository(normalized);
-        const record: RepositoryRecord = {
-          ...parsed.record,
-          lastRefreshedAt: this.clock(),
-          consentAccepted: existing.consentAccepted,
-          lastError: null,
-        };
-        this.store.transaction(() => {
-          this.store.upsertRepository(record);
-          this.store.replaceCatalogForRepository(normalized, parsed.catalog);
-          this.syncInstalledStatuses(normalized, parsed.catalog);
-        });
-        return record;
+        return this.saveRepository(normalized, await this.fetchAndParseRepository(normalized));
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         this.store.setRepositoryError(normalized, message);
@@ -747,6 +749,33 @@ export class PluginManager {
     }
   }
 
+  private async repositoryAddresses(text: string): Promise<string[]> {
+    const link = readLink(text);
+    if (link.kind === 'addresses') return link.urls;
+    if (!this.http.resolveRedirect) {
+      throw new PluginManagerError('SHORT_CODE_NOT_FOUND', 'Short codes are not supported');
+    }
+    return readShortCodeTarget(link.url, await this.http.resolveRedirect(link.url));
+  }
+
+  private saveRepository(url: string, parsed: ParsedRepository): RepositoryRecord {
+    const record: RepositoryRecord = {
+      ...parsed.record,
+      lastRefreshedAt: this.clock(),
+      consentAccepted: this.store.getRepository(url)?.consentAccepted ?? false,
+      lastError: null,
+    };
+    this.store.transaction(() => {
+      // What was skipped may only be broken for now, so entries not seen this time are kept.
+      const seen = new Set(parsed.catalog.map((p) => p.id));
+      const kept = record.skipped.length ? this.store.listCatalogPlugins(url).filter((p) => !seen.has(p.id)) : [];
+      this.store.upsertRepository(record);
+      this.store.replaceCatalogForRepository(url, [...parsed.catalog, ...kept]);
+      this.syncInstalledStatuses(url, parsed.catalog);
+    });
+    return record;
+  }
+
   private async fetchAndParseRepository(url: string): Promise<ParsedRepository> {
     const raw = await this.http.fetchBytes(url, this.maxManifestBytes);
     const parsed = await parseRepository(url, raw, this.sha256, {
@@ -758,20 +787,27 @@ export class PluginManager {
     }
     const seen = new Set<string>();
     const catalog: CatalogPlugin[] = [];
+    const skipped = [...parsed.record.skipped];
     for (const listUrl of parsed.record.pluginListUrls) {
-      const listBytes = await this.http.fetchBytes(listUrl, this.maxManifestBytes);
-      const list = await parseCloudstreamPluginList(url, listUrl, listBytes, this.sha256, {
-        maxBytes: this.maxManifestBytes,
-        platformSupport: this.runtime,
-      });
-      for (const plugin of list) {
-        if (!seen.has(plugin.id)) {
-          seen.add(plugin.id);
-          catalog.push(plugin);
+      try {
+        const listBytes = await this.http.fetchBytes(listUrl, this.maxManifestBytes);
+        const list = await parseCloudstreamPluginList(url, listUrl, listBytes, this.sha256, {
+          maxBytes: this.maxManifestBytes,
+          platformSupport: this.runtime,
+        });
+        skipped.push(...list.skipped);
+        for (const plugin of list.catalog) {
+          if (!seen.has(plugin.id)) {
+            seen.add(plugin.id);
+            catalog.push(plugin);
+          }
         }
+      } catch (err) {
+        skipped.push({ name: linkLabel(listUrl), reason: listFailure(err) });
       }
     }
-    return { ...parsed, catalog };
+    assertUsable(catalog, skipped);
+    return { record: { ...parsed.record, skipped }, catalog };
   }
 
   private syncInstalledStatuses(repositoryUrl: string, catalog: CatalogPlugin[]): void {

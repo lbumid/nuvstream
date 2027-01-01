@@ -58,8 +58,8 @@ Code under `nuvstream/` in the module must not import Android classes, so it can
 ## 4. Functional requirements
 
 ### Plugin manager
-- **PM-1** Add a repository by URL. Detect the format from its content: `pluginLists` means CloudStream, `scrapers` means Nuvio.
-- **PM-2** Refresh and remove repositories. Removing one also removes its plugins after confirmation.
+- **PM-1** Add repositories by link: a URL with or without scheme or file name, a GitHub page, a `cloudstreamrepo://` or `cs.repo` link, or a CloudStream short code; several at once. Detect the format from its content: `pluginLists` means CloudStream, `scrapers` means Nuvio. Broken entries and plugin lists are skipped and shown; the repository fails only when nothing is usable. `cloudstreamrepo://` and `https://cs.repo` links open the app with the link filled in.
+- **PM-2** Refresh and remove repositories. A refresh that skipped anything keeps the saved entries it did not see. Removing one also removes its plugins after confirmation.
 - **PM-3** Install, uninstall, enable and disable each plugin separately.
 - **PM-4** Detect updates using the rules in section 6.
 - **PM-5** Update one or all. Automatic updates are optional and off by default.

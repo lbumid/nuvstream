@@ -174,6 +174,10 @@ export const MIGRATIONS: readonly SqlMigration[] = [
       )`,
     ],
   },
+  {
+    version: 8,
+    statements: ['ALTER TABLE repositories ADD COLUMN skipped TEXT'],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
@@ -209,6 +213,16 @@ function decodeStringList(raw: string | null | undefined): string[] {
   }
 }
 
+function decodeSkipped(raw: string | null): RepositoryRecord['skipped'] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 function mapRepo(row: typeof repositories.$inferSelect): RepositoryRecord {
   return {
     url: row.url,
@@ -219,6 +233,7 @@ function mapRepo(row: typeof repositories.$inferSelect): RepositoryRecord {
     lastRefreshedAt: row.lastRefreshedAt ?? null,
     consentAccepted: row.consentAccepted,
     lastError: row.lastError ?? null,
+    skipped: decodeSkipped(row.skipped),
   };
 }
 
@@ -318,6 +333,7 @@ export class PluginStore {
       lastRefreshedAt: repo.lastRefreshedAt,
       consentAccepted: repo.consentAccepted,
       lastError: repo.lastError,
+      skipped: JSON.stringify(repo.skipped),
     };
     this.db
       .insert(repositories)
@@ -332,6 +348,7 @@ export class PluginStore {
           lastRefreshedAt: values.lastRefreshedAt,
           consentAccepted: values.consentAccepted,
           lastError: values.lastError,
+          skipped: values.skipped,
         },
       })
       .run();

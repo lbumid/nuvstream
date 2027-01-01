@@ -40,7 +40,11 @@ export type RepositoryRecord = {
   lastRefreshedAt: number | null;
   consentAccepted: boolean;
   lastError: string | null;
+  /** Entries and plugin lists left out by the last fetch because they are broken. */
+  skipped: SkippedEntry[];
 };
+
+export type SkippedEntry = { name: string; reason: string };
 
 export type CatalogPlugin = {
   id: string;
@@ -164,6 +168,8 @@ export interface SafeModeBridge {
 
 export interface HttpFetcher {
   fetchBytes(url: string, maxBytes: number): Promise<Uint8Array>;
+  /** Where the address ends up after its redirects. Needed for short codes. */
+  resolveRedirect?(url: string): Promise<string>;
 }
 
 export type HashFn = (input: string | Uint8Array) => Promise<string>;

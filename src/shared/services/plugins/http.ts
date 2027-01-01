@@ -13,6 +13,24 @@ export function createKyHttpFetcher(options?: { timeoutMs?: number; retry?: numb
   });
 
   return {
+    async resolveRedirect(url: string): Promise<string> {
+      const normalized = normalizeUrl(url);
+      let response: Response;
+      try {
+        // React Native's fetch cannot stop at a redirect, so follow it and read where it ended.
+        response = await client.get(normalized);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        throw new PluginManagerError('NETWORK_ERROR', `Failed to fetch ${normalized}: ${message}`, true);
+      }
+      void response.body?.cancel().catch(() => undefined);
+      const failed = response.status >= 500 || response.status === 429;
+      if (failed && new URL(response.url).host === new URL(normalized).host) {
+        throw new PluginManagerError('HTTP_ERROR', `HTTP ${response.status} fetching ${normalized}`, true);
+      }
+      return response.url;
+    },
+
     async fetchBytes(url: string, maxBytes: number): Promise<Uint8Array> {
       const normalized = normalizeUrl(url);
       let response: Response;
