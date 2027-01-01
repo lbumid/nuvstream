@@ -17,6 +17,7 @@ import {
   RefreshCwIcon,
   RocketIcon,
   SendIcon,
+  SettingsIcon,
   ShieldPlusIcon,
 } from '@/shared/ui/icons';
 import { ListRow, ListSection, ListToggleRow, SettingsPage } from '@/shared/ui/list';
@@ -120,6 +121,12 @@ export default function SettingsScreen() {
         </ListSection>
 
         <ListSection>
+          <ListRow
+            icon={SettingsIcon}
+            label="General"
+            description="Languages, NSFW and downloads"
+            onPress={() => router.push('/general')}
+          />
           <ListRow
             icon={PaletteIcon}
             label="Appearance"

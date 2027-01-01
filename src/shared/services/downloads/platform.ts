@@ -16,6 +16,7 @@ import { resolveSources } from '@/shared/services/sources/source-resolver';
 import type { StreamSource, StreamType } from '@/shared/services/sources/types';
 import { DownloadManager } from './download-manager';
 import { DownloadStore } from './download-store';
+import { getDownloadPreferences } from './preferences';
 import { type ExportPlan, planDashExport, planHlsExport } from './export-plan';
 import { createNotificationTracker } from './notifications';
 import { createSpeedTracker } from './progress';
@@ -132,7 +133,7 @@ function createFileTask(
   };
 }
 
-function createExpoDownloadExecutor(): DownloadExecutor {
+function createExpoDownloadExecutor(connections: () => number): DownloadExecutor {
   const rootDir = new Directory(Paths.document, 'downloads');
   const tmpDir = new Directory(rootDir, 'part');
   const doneDir = new Directory(rootDir, 'files');
@@ -208,7 +209,7 @@ function createExpoDownloadExecutor(): DownloadExecutor {
     createTask(record, onProgress) {
       ensureDirs();
       return isSegmented(record.streamType)
-        ? createSegmentedTask(record, segmentedIo, onProgress)
+        ? createSegmentedTask(record, segmentedIo, onProgress, connections())
         : createFileTask(record, onProgress);
     },
   };
@@ -367,8 +368,8 @@ export async function getDownloadManager(): Promise<DownloadManager> {
     const reportedFailedIds = new Set<string>();
     singleton = new DownloadManager({
       store,
-      executor: createExpoDownloadExecutor(),
-      maxActive: 2,
+      executor: createExpoDownloadExecutor(() => getDownloadPreferences(settings).connections),
+      maxActive: () => getDownloadPreferences(settings).parallel,
       getViewer: () => getDownloadViewer(settings),
       refreshSource,
       findAlternative,

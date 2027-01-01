@@ -41,6 +41,8 @@ export type SourceResolverRuntime = {
   getCatalogMetadata?(pluginId: string): CatalogPlugin | null;
   resolveImdbId?(imdbId: string): Promise<ResolvedTmdbRef | null>;
   listAddons?(): Addon[];
+  /** False for a provider the user has chosen to leave out. */
+  allows?(provider: Provider): boolean;
   loadAddon?(url: string): Promise<unknown>;
   getImdbId?(tmdbId: number, mediaType: 'movie' | 'tv'): Promise<string | null>;
 };
@@ -215,7 +217,7 @@ export async function resolveSources(
   if (ref.kind === 'cloudstream') {
     const plugin = options.plugins.find((p) => p.id === ref.pluginId && p.enabled);
     const target = plugin && providerNamed(plugin, ref.provider);
-    if (!plugin || !target?.enabled) {
+    if (!plugin || !target?.enabled || options.runtime.allows?.(target) === false) {
       return { sources: [], providers: [] };
     }
     const ids = { pluginId: plugin.id, providerId: target.id };
@@ -273,7 +275,9 @@ export async function resolveSources(
   }
 
   const wanted = (plugin: InstalledPlugin) =>
-    pluginProviders(plugin).filter((p) => p.enabled && (options.only?.(p) ?? true));
+    pluginProviders(plugin).filter(
+      (p) => p.enabled && (options.runtime.allows?.(p) ?? true) && (options.only?.(p) ?? true),
+    );
 
   const targets = options.plugins.filter((plugin) => {
     if (plugin.origin !== 'nuvio' || wanted(plugin).length === 0) return false;

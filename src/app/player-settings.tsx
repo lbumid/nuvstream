@@ -7,6 +7,7 @@ import { LANGUAGE_NAMES } from '@/shared/services/player/languages';
 import { ENGINES, NIGHT_MODES, type PlayerPreferences } from '@/shared/services/player/preferences';
 import { usePreferences } from '@/shared/services/player/use-preferences';
 import { Choices, Input } from '@/shared/ui/controls';
+import { LanguageSheet } from '@/shared/ui/language-sheet';
 import { ListRow, ListSection, ListToggleRow, SettingsPage } from '@/shared/ui/list';
 import { Screen } from '@/shared/ui/screen';
 import { toast } from '@/shared/ui/toast';
@@ -15,7 +16,7 @@ const HOLD_SPEEDS = [1.5, 2, 2.5, 3];
 const CHANNELS = [[0, 'Automatic'], [2, 'Stereo'], [6, '5.1']] as const;
 const BUFFERS = [[10, '10 s'], [20, '20 s'], [60, '1 min'], [120, '2 min']] as const;
 const CACHES = [[0, 'Off'], [256, '256 MB'], [1024, '1 GB'], [2048, '2 GB']] as const;
-const LANGUAGES = [['', 'None'], ...LANGUAGE_NAMES.map((name) => [name, name] as const)] as const;
+const LANGUAGES = LANGUAGE_NAMES.map((name) => [name, name] as const);
 
 export default function PlayerSettingsScreen() {
   const [preferences, update] = usePreferences();
@@ -25,22 +26,7 @@ export default function PlayerSettingsScreen() {
     <ListToggleRow label={label} description={description} value={Boolean(preferences[key])} onValueChange={(value) => update({ [key]: value })} />
   );
   const language = (key: 'secondAudio' | 'secondSubtitle', label: string) => (
-    <>
-      <ListRow label={label} description={preferences[key] || 'None'} onPress={() => setPicking(picking === key ? null : key)} />
-      {picking === key ? (
-        <View className="p-4">
-          <Choices
-            label={label}
-            options={LANGUAGES}
-            value={preferences[key]}
-            onChange={(name) => {
-              update({ [key]: name });
-              setPicking(null);
-            }}
-          />
-        </View>
-      ) : null}
-    </>
+    <ListRow label={label} description={preferences[key] || 'None'} onPress={() => setPicking(key)} />
   );
   const setCache = (cacheMb: number) => {
     // The size can only change while no video is loaded.
@@ -109,6 +95,16 @@ export default function PlayerSettingsScreen() {
           </View>
         </ListSection>
       </SettingsPage>
+      {picking ? (
+        <LanguageSheet
+          title={picking === 'secondAudio' ? 'Second audio language' : 'Second subtitle language'}
+          emptyLabel="None"
+          options={LANGUAGES}
+          selected={preferences[picking] ? [preferences[picking]] : []}
+          onChange={([name]) => update({ [picking]: name ?? '' })}
+          onClose={() => setPicking(null)}
+        />
+      ) : null}
     </Screen>
   );
 }

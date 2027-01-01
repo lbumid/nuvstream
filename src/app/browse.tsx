@@ -8,6 +8,7 @@ import { PosterCard } from '@/shared/ui/poster-card';
 import { Screen } from '@/shared/ui/screen';
 import { Button, Input } from '@/shared/ui/controls';
 import { useColors } from '@/shared/theme/index';
+import { adultAllowed, getContentPreferences } from '@/shared/services/plugins/content-preferences';
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import type { InstalledPlugin } from '@/shared/services/plugins/types';
 import { type Provider, providerNamed } from '@/shared/services/providers/providers';
@@ -43,8 +44,13 @@ export default function BrowseScreen() {
     getPluginManager()
       .then((manager) => {
         const plugin = manager.listInstalledPlugins().find((p) => p.id === pluginId);
-        if (plugin) void loadHome(plugin, providerNamed(plugin, provider));
-        else setError('This extension is not installed.');
+        if (!plugin) return setError('This extension is not installed.');
+        const target = providerNamed(plugin, provider);
+        const types = [...target.types, ...(manager.store.getCatalogPlugin(plugin.id)?.tvTypes ?? [])];
+        if (!adultAllowed(types, getContentPreferences(manager.store))) {
+          return setError('This is an 18+ extension. Enable NSFW extensions in Settings, under General.');
+        }
+        void loadHome(plugin, target);
       })
       .catch((err) => setError(String(err)));
   }, [pluginId, provider, loadHome]);
