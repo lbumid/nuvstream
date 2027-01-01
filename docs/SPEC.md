@@ -62,6 +62,7 @@ Code under `nuvstream/` in the module must not import Android classes, so it can
 - **PM-1a** The same box adds Stremio-style add-ons, recognised by their manifest (`id`, `resources`, `types`). `stremio://` links open the app like repository links. Each add-on has a switch and Remove, and is shown by name and host only.
 - **PM-2** Refresh and remove repositories. A refresh that skipped anything keeps the saved entries it did not see. Removing one also removes its plugins after confirmation.
 - **PM-3** Install, uninstall, enable and disable each plugin separately.
+- **PM-3a** An extension can register several providers. Each is searched, browsed, tested and switched on or off by itself; the extension's switch turns off all of them. Switches survive updates and rollback. A provider's id is the plugin id, plus `#` and its name when the extension has more than one.
 - **PM-4** Detect updates using the rules in section 6.
 - **PM-5** Update one or all. Automatic updates are optional and off by default.
 - **PM-6** Reject a file whose SHA-256 does not match the repository's hash.
@@ -83,7 +84,7 @@ Code under `nuvstream/` in the module must not import Android classes, so it can
 
 ### Sources
 - **SR-1** For a TMDB title, call each enabled Nuvio plugin that supports its type.
-- **SR-2** For a CloudStream item, load links from that extension.
+- **SR-2** For a CloudStream item, load links from the provider it came from, or the extension's first when that is not saved.
 - **SR-3** Return both formats as `StreamSource` and stream them to the client as found.
 - **SR-4** Show each provider as waiting, searching, found, nothing found, failed or timed out.
 - **SR-5** Filter by origin, quality and type. Remove duplicates with the same URL and headers.
@@ -141,6 +142,7 @@ interface StreamSource {
   id: string;
   origin: SourceOrigin;
   pluginId: string;           // for add-ons, a hash of the manifest address
+  providerId?: string;        // see PM-3a
   provider: string;
   url: string;
   type: "file" | "hls" | "dash" | "torrent" | "unknown";

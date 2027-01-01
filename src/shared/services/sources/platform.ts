@@ -41,12 +41,13 @@ function captureProviderError(
 export async function cloudstreamHome(
   plugin: InstalledPlugin,
   page = 1,
+  provider: string | null = null,
 ): Promise<CloudstreamHomeResponse> {
   try {
-    const json = await engine.cloudstreamHome(plugin.activePath, page);
+    const json = await engine.cloudstreamHome(plugin.activePath, page, provider);
     return JSON.parse(json) as CloudstreamHomeResponse;
   } catch (err) {
-    captureProviderError(plugin, 'cloudstreamHome', err, { page });
+    captureProviderError(plugin, 'cloudstreamHome', err, { page, provider });
   }
 }
 
@@ -54,36 +55,39 @@ export async function cloudstreamSearch(
   plugin: InstalledPlugin,
   query: string,
   page = 1,
+  provider: string | null = null,
 ): Promise<CloudstreamSearchResponse> {
   try {
-    const json = await engine.cloudstreamSearch(plugin.activePath, query, page);
+    const json = await engine.cloudstreamSearch(plugin.activePath, query, page, provider);
     return JSON.parse(json) as CloudstreamSearchResponse;
   } catch (err) {
-    captureProviderError(plugin, 'cloudstreamSearch', err, { query, page });
+    captureProviderError(plugin, 'cloudstreamSearch', err, { query, page, provider });
   }
 }
 
 export async function cloudstreamLoad(
   plugin: InstalledPlugin,
   url: string,
+  provider: string | null = null,
 ): Promise<CloudstreamLoadResponse> {
   try {
-    const json = await engine.cloudstreamLoad(plugin.activePath, url);
+    const json = await engine.cloudstreamLoad(plugin.activePath, url, provider);
     return JSON.parse(json) as CloudstreamLoadResponse;
   } catch (err) {
-    captureProviderError(plugin, 'cloudstreamLoad', err, { url });
+    captureProviderError(plugin, 'cloudstreamLoad', err, { url, provider });
   }
 }
 
 export async function cloudstreamLoadLinks(
   plugin: InstalledPlugin,
   data: string,
+  provider: string | null = null,
 ): Promise<CloudstreamLinksResponse> {
   try {
-    const json = await engine.cloudstreamLoadLinks(plugin.activePath, data);
+    const json = await engine.cloudstreamLoadLinks(plugin.activePath, data, provider);
     return JSON.parse(json) as CloudstreamLinksResponse;
   } catch (err) {
-    captureProviderError(plugin, 'cloudstreamLoadLinks', err);
+    captureProviderError(plugin, 'cloudstreamLoadLinks', err, { provider });
   }
 }
 
@@ -113,10 +117,10 @@ export async function createSourceResolverRuntime(): Promise<SourceResolverRunti
         );
       }
     },
-    searchCloudstream: (plugin, query) => cloudstreamSearch(plugin, query),
-    loadCloudstream: (plugin, url) => cloudstreamLoad(plugin, url),
-    loadCloudstreamLinks(plugin, data) {
-      return cloudstreamLoadLinks(plugin, data);
+    searchCloudstream: (plugin, query, provider) => cloudstreamSearch(plugin, query, 1, provider),
+    loadCloudstream: (plugin, url, provider) => cloudstreamLoad(plugin, url, provider),
+    loadCloudstreamLinks(plugin, data, provider) {
+      return cloudstreamLoadLinks(plugin, data, provider);
     },
     getPluginSettings(pluginId) {
       return getPluginSettings(manager.store, pluginId);

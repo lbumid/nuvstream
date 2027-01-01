@@ -11,7 +11,6 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.lagradost.cloudstream3.CommonActivity
-import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.AnimeLoadResponse
 import com.lagradost.cloudstream3.AnimeSearchResponse
 import com.lagradost.cloudstream3.DubStatus
@@ -216,18 +215,29 @@ class EngineModule : Module() {
         withTimeout(TEST_TIMEOUT_MS) {
           val file = resolvePrivateFile(pathOrUri)
           check(file.exists()) { "Plugin file does not exist: ${file.name}" }
-          Cs3PluginLoader.evict(file)
-          val apis = Cs3PluginLoader.load(file, pluginContext())
-          check(apis.isNotEmpty()) { "Extension registered no CloudStream providers" }
-          apis.map { it.name }
+          Cs3PluginLoader.unload(file)
+          // A test leaves nothing registered, as the file may be a temporary one.
+          try {
+            describeProviders(loadApis(pathOrUri))
+          } finally {
+            Cs3PluginLoader.unload(file)
+          }
         }
       }
     }
 
-    AsyncFunction("cloudstreamHome") Coroutine { pathOrUri: String, page: Int ->
+    AsyncFunction("cloudstreamProviders") Coroutine { pathOrUri: String ->
+      withContext(Dispatchers.IO) { withTimeout(TEST_TIMEOUT_MS) { describeProviders(loadApis(pathOrUri)) } }
+    }
+
+    AsyncFunction("unloadCloudstream") Coroutine { pathOrUri: String ->
+      withContext(Dispatchers.IO) { Cs3PluginLoader.unload(resolvePrivateFile(pathOrUri)) }
+    }
+
+    AsyncFunction("cloudstreamHome") Coroutine { pathOrUri: String, page: Int, provider: String? ->
       withContext(Dispatchers.IO) {
         withTimeout(BROWSE_TIMEOUT_MS) {
-          val api = loadPrimaryApi(pathOrUri)
+          val api = loadApi(pathOrUri, provider)
           val sections = JSONArray()
           val pages = api.mainPage
           for (mp in pages) {
@@ -250,10 +260,10 @@ class EngineModule : Module() {
       }
     }
 
-    AsyncFunction("cloudstreamSearch") Coroutine { pathOrUri: String, query: String, page: Int ->
+    AsyncFunction("cloudstreamSearch") Coroutine { pathOrUri: String, query: String, page: Int, provider: String? ->
       withContext(Dispatchers.IO) {
         withTimeout(BROWSE_TIMEOUT_MS) {
-          val api = loadPrimaryApi(pathOrUri)
+          val api = loadApi(pathOrUri, provider)
           val items = api.search(query, page)?.items.orEmpty()
           JSONObject()
             .put("provider", api.name)
@@ -264,20 +274,20 @@ class EngineModule : Module() {
       }
     }
 
-    AsyncFunction("cloudstreamLoad") Coroutine { pathOrUri: String, url: String ->
+    AsyncFunction("cloudstreamLoad") Coroutine { pathOrUri: String, url: String, provider: String? ->
       withContext(Dispatchers.IO) {
         withTimeout(BROWSE_TIMEOUT_MS) {
-          val api = loadPrimaryApi(pathOrUri)
+          val api = loadApi(pathOrUri, provider)
           val response = api.load(url) ?: error("Provider returned no details")
           serializePage(api, response).toString()
         }
       }
     }
 
-    AsyncFunction("cloudstreamLoadLinks") Coroutine { pathOrUri: String, data: String ->
+    AsyncFunction("cloudstreamLoadLinks") Coroutine { pathOrUri: String, data: String, provider: String? ->
       withContext(Dispatchers.IO) {
         withTimeout(LOAD_LINKS_TIMEOUT_MS) {
-          val api = loadPrimaryApi(pathOrUri)
+          val api = loadApi(pathOrUri, provider)
           val links = CopyOnWriteArrayList<ExtractorLink>()
           val subtitles = CopyOnWriteArrayList<SubtitleFile>()
           api.loadLinks(data, false, subtitles::add, links::add)
@@ -303,7 +313,7 @@ class EngineModule : Module() {
             )
           }
 
-          rememberVideoInterceptors(links)
+          rememberVideoInterceptors(api, links)
 
           val subArray = JSONArray()
           for (sub in subtitles) {
@@ -428,18 +438,36 @@ class EngineModule : Module() {
     return appContext.reactContext?.applicationContext ?: throw Exceptions.ReactContextLost()
   }
 
-  private fun loadPrimaryApi(pathOrUri: String): MainAPI {
+  private fun loadApis(pathOrUri: String): List<MainAPI> {
     val file = resolvePrivateFile(pathOrUri)
     check(file.exists()) { "Plugin file does not exist: ${file.name}" }
-    return Cs3PluginLoader.load(file, pluginContext()).firstOrNull()
-      ?: error("Extension registered no CloudStream providers")
+    val apis = Cs3PluginLoader.load(file, pluginContext())
+    check(apis.isNotEmpty()) { "Extension registered no CloudStream providers" }
+    return apis
   }
 
+  /** The named provider of the extension, or its first when no name is given. */
+  private fun loadApi(pathOrUri: String, provider: String?): MainAPI {
+    val apis = loadApis(pathOrUri)
+    if (provider.isNullOrBlank()) return apis.first()
+    return apis.firstOrNull { it.name == provider } ?: error("Provider not found: $provider")
+  }
+
+  private fun describeProviders(apis: List<MainAPI>): String = JSONArray(
+    apis.distinctBy { it.name }.map { api ->
+      JSONObject()
+        .put("name", api.name)
+        .put("lang", api.lang)
+        .put("types", JSONArray(api.supportedTypes.map { it.name }))
+        .put("hasMainPage", api.hasMainPage)
+    },
+  ).toString()
+
   /** PL-5: lets the player use the extension's own interceptor for each link, as CloudStream does. */
-  private fun rememberVideoInterceptors(links: List<ExtractorLink>) {
+  private fun rememberVideoInterceptors(api: MainAPI, links: List<ExtractorLink>) {
     for (link in links) {
-      val api = APIHolder.allProviders.firstOrNull { it.name == link.source }
-      val interceptor = runCatching { api?.getVideoInterceptor(link) }.getOrNull()
+      // Only the provider that produced the link, so that extensions with the same names do not mix.
+      val interceptor = if (link.source == api.name) runCatching { api.getVideoInterceptor(link) }.getOrNull() else null
       VideoRequestInterceptors.set(link.url.trim(), interceptor)
     }
   }

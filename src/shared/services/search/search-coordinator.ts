@@ -8,6 +8,8 @@ export type SearchGroup = {
   label: string;
   origin: 'tmdb' | 'cloudstream' | 'addon';
   pluginId?: string;
+  /** The extension's provider, when it has several. */
+  providerName?: string | null;
   status: SearchGroupStatus;
   tmdbItems: TmdbSummary[];
   csItems: CloudstreamSearchItem[];
@@ -19,6 +21,8 @@ export type SearchProviderTask = {
   label: string;
   origin: 'tmdb' | 'cloudstream' | 'addon';
   pluginId?: string;
+  /** The extension's provider, when it has several. */
+  providerName?: string | null;
   run: (query: string, signal: AbortSignal) => Promise<{
     tmdbItems?: TmdbSummary[];
     csItems?: CloudstreamSearchItem[];
@@ -68,6 +72,7 @@ export class SearchCoordinator {
       label: task.label,
       origin: task.origin,
       pluginId: task.pluginId,
+      providerName: task.providerName,
       status: 'loading',
       tmdbItems: [],
       csItems: [],

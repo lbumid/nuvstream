@@ -14,6 +14,7 @@ import type {
   ManagerSettings,
   Origin,
   PluginStatus,
+  ProviderInfo,
   RepositoryRecord,
 } from './types.ts';
 
@@ -193,6 +194,15 @@ export const MIGRATIONS: readonly SqlMigration[] = [
       )`,
     ],
   },
+  {
+    version: 10,
+    statements: [
+      'ALTER TABLE installed_plugins ADD COLUMN providers TEXT',
+      'ALTER TABLE installed_plugins ADD COLUMN disabled_providers TEXT',
+      'ALTER TABLE watch_progress ADD COLUMN provider TEXT',
+      'ALTER TABLE downloads ADD COLUMN provider_id TEXT',
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
@@ -225,6 +235,16 @@ function decodeStringList(raw: string | null | undefined): string[] {
     return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
   } catch {
     return [];
+  }
+}
+
+function decodeProviders(raw: string | null): ProviderInfo[] | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
   }
 }
 
@@ -295,6 +315,8 @@ function mapInstalled(row: typeof installedPlugins.$inferSelect): InstalledPlugi
     unsupportedReason: row.unsupportedReason ?? null,
     installedAt: row.installedAt,
     updatedAt: row.updatedAt,
+    providers: decodeProviders(row.providers),
+    disabledProviders: decodeStringList(row.disabledProviders),
   };
 }
 
@@ -495,6 +517,8 @@ export class PluginStore {
       unsupportedReason: plugin.unsupportedReason,
       installedAt: plugin.installedAt,
       updatedAt: plugin.updatedAt,
+      providers: plugin.providers ? JSON.stringify(plugin.providers) : null,
+      disabledProviders: JSON.stringify(plugin.disabledProviders ?? []),
     };
     this.db
       .insert(installedPlugins)
@@ -521,6 +545,8 @@ export class PluginStore {
           unsupportedReason: values.unsupportedReason,
           installedAt: values.installedAt,
           updatedAt: values.updatedAt,
+          providers: values.providers,
+          disabledProviders: values.disabledProviders,
         },
       })
       .run();

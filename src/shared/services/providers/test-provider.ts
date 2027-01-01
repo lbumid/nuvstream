@@ -2,6 +2,7 @@ import type { CatalogPlugin, InstalledPlugin } from '../plugins/types.ts';
 import { normalizeCloudstreamLinks, normalizeNuvioStreams } from '../sources/normalize.ts';
 import type { SourceResolverRuntime } from '../sources/source-resolver.ts';
 import type { CloudstreamHomeResponse, StreamSource } from '../sources/types.ts';
+import { pluginProviders } from './providers.ts';
 
 export type TestStep = { label: string; ok: boolean; detail: string };
 
@@ -11,7 +12,7 @@ export type TestStatus = 'works' | 'empty' | 'error';
 export type ProviderTest = { status: TestStatus; steps: TestStep[]; sources: StreamSource[] };
 
 export type TestRuntime = SourceResolverRuntime & {
-  homeCloudstream(plugin: InstalledPlugin): Promise<CloudstreamHomeResponse>;
+  homeCloudstream(plugin: InstalledPlugin, provider?: string | null): Promise<CloudstreamHomeResponse>;
 };
 
 // The Matrix, which NuvioMobile tests with, and Breaking Bad for providers that only have series.
@@ -28,7 +29,9 @@ export async function testProvider(
   catalog: CatalogPlugin | null,
   runtime: TestRuntime,
   onStep: (steps: TestStep[]) => void = () => undefined,
+  provider = pluginProviders(plugin)[0]!,
 ): Promise<ProviderTest> {
+  const { engineName } = provider;
   const steps: TestStep[] = [];
   const add = (label: string, ok: boolean, detail: string) => {
     steps.push({ label, ok, detail });
@@ -66,7 +69,7 @@ export async function testProvider(
   // A home page is optional for an extension, so a failure here does not end the test.
   let names: string[] = [];
   try {
-    const home = await runtime.homeCloudstream(plugin);
+    const home = await runtime.homeCloudstream(plugin, engineName);
     names = home.sections.flatMap((s) => s.items.map((i) => i.name));
     add('Home page', names.length > 0, count(names.length, 'title'));
   } catch (err) {
@@ -79,7 +82,7 @@ export async function testProvider(
   let items: { name: string; url: string }[] = [];
   for (const query of queries) {
     try {
-      items = (await runtime.searchCloudstream!(plugin, query)).items;
+      items = (await runtime.searchCloudstream!(plugin, query, engineName)).items;
       add('Search', items.length > 0, `${count(items.length, 'result')} for "${query}"`);
       if (items.length > 0) break;
     } catch (err) {
@@ -91,11 +94,12 @@ export async function testProvider(
   // Only a few results are tried, to go easy on the site.
   for (const item of items.slice(0, 3)) {
     try {
-      const loaded = await runtime.loadCloudstream!(plugin, item.url);
+      const loaded = await runtime.loadCloudstream!(plugin, item.url, engineName);
       const data = loaded.dataUrl ?? loaded.episodes[0]?.data ?? null;
       add('Load', data !== null, data === null ? `Nothing playable in ${item.name}` : item.name);
       if (data === null) continue;
-      const sources = normalizeCloudstreamLinks(plugin.id, await runtime.loadCloudstreamLinks(plugin, data));
+      const links = await runtime.loadCloudstreamLinks(plugin, data, engineName);
+      const sources = normalizeCloudstreamLinks(plugin.id, links, provider.id);
       add('Links', sources.length > 0, count(sources.length, 'link'));
       if (sources.length > 0) return finish(sources, false);
     } catch (err) {

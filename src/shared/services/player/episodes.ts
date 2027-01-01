@@ -24,8 +24,8 @@ export async function listEpisodes(series: SeriesContext, season: number): Promi
       season: ep.season,
       episode: ep.episode ?? i + 1,
       name: ep.name,
-      ref: { kind: 'cloudstream', pluginId: series.pluginId, provider: series.provider, data: ep.data },
-      resumeKey: `cs:${series.pluginId}:${ep.data}`,
+      ref: { kind: 'cloudstream', pluginId: series.pluginId, provider: series.provider, scope: series.scope, data: ep.data },
+      resumeKey: `cs:${series.scope ?? series.pluginId}:${ep.data}`,
     }));
   }
   const apiKey = getTmdbApiKey((await getPluginManager()).store);

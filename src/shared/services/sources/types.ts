@@ -18,6 +18,8 @@ export type StreamSource = {
   id: string;
   origin: SourceOrigin;
   pluginId: string;
+  /** Which provider found it, as in `Provider.id`. */
+  providerId?: string;
   provider: string;
   title?: string;
   url: string;
@@ -51,6 +53,8 @@ export type MediaRef =
       pluginId: string;
       provider: string;
       data: string;
+      /** The key scope of a provider that is not the extension's first, see `keyScope`. */
+      scope?: string;
     }
   | {
       /** A video of a title that only an add-on knows. */
@@ -74,6 +78,8 @@ export type ProviderStatus =
 
 export type ProviderState = {
   pluginId: string;
+  /** What states and sources are told apart by, as in `Provider.id`. */
+  providerId: string;
   provider: string;
   origin: SourceOrigin;
   status: ProviderStatus;

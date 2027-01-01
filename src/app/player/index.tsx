@@ -537,6 +537,7 @@ function Player({
           episodeLine: session.info.episodeLine ?? null,
           pluginId: session.info.library?.pluginId ?? null,
           pageUrl: session.info.library?.pageUrl ?? null,
+          provider: session.info.library?.provider ?? null,
           position: player.currentTime,
           duration: player.duration,
           updatedAt: Date.now(),

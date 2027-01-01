@@ -20,6 +20,7 @@ import {
   type PluginFileStore,
   PluginManagerError,
   type PluginRuntime,
+  type ProviderInfo,
   type RepositoryRecord,
   type SafeModeState,
   type UpdateInfo,
@@ -91,6 +92,8 @@ export class PluginManager {
   private readonly testTimeoutMs: number;
   private readonly stepHook?: (step: InstallStep) => void;
   private lock: Promise<void> = Promise.resolve();
+  private filling: Promise<number> | null = null;
+  private readonly filled = new Set<string>();
 
   constructor(options: PluginManagerOptions) {
     this.store = options.store;
@@ -205,6 +208,7 @@ export class PluginManager {
       const normalized = normalizeUrl(url);
       const removed = this.store.removeRepositoryAndPlugins(normalized);
       for (const plugin of removed) {
+        await this.unload(plugin);
         await this.fileStore.deleteSafely(plugin.activePath);
         await this.fileStore.deleteSafely(plugin.previousPath);
       }
@@ -417,6 +421,7 @@ export class PluginManager {
         existing.origin,
         existing.previousFileHash,
       );
+      await this.unload(existing);
       await this.fileStore.moveReplacing(existing.previousPath, restoredTarget);
       await this.fileStore.markReadOnly(restoredTarget);
 
@@ -433,7 +438,10 @@ export class PluginManager {
         previousPath: null,
         lastError: null,
         updatedAt: this.clock(),
+        // The older file may register other providers, so they are read again.
+        providers: null,
       };
+      this.filled.delete(restoredTarget);
       this.store.transaction(() => {
         this.store.upsertInstalledPlugin(rolledBack);
       });
@@ -480,6 +488,63 @@ export class PluginManager {
     });
   }
 
+  /** Switches one provider of an extension. The extension's own switch stays as it is. */
+  setProviderEnabled(pluginId: string, name: string, enabled: boolean): Promise<InstalledPlugin> {
+    return this.runExclusive(async () => {
+      const existing = this.store.getInstalledPlugin(pluginId);
+      if (!existing) {
+        throw new PluginManagerError('PLUGIN_NOT_FOUND', `Plugin is not installed: ${pluginId}`);
+      }
+      if (enabled && (await this.safeMode.getState()).active) {
+        throw new PluginManagerError('SAFE_MODE_ACTIVE', 'Exit safe mode before enabling plugins');
+      }
+      const others = (existing.disabledProviders ?? []).filter((n) => n !== name);
+      const updated: InstalledPlugin = {
+        ...existing,
+        disabledProviders: enabled ? others : [...others, name],
+        updatedAt: this.clock(),
+      };
+      this.store.upsertInstalledPlugin(updated);
+      return updated;
+    });
+  }
+
+  /**
+   * Reads the providers of extensions installed before they were saved, one at a time and once per
+   * app start. Resolves with how many were filled in. Nothing is loaded in safe mode.
+   */
+  fillProviders(): Promise<number> {
+    this.filling ??= this.fillMissing().finally(() => {
+      this.filling = null;
+    });
+    return this.filling;
+  }
+
+  private async fillMissing(): Promise<number> {
+    const read = this.runtime.providers?.bind(this.runtime);
+    if (!read || (await this.safeMode.getState()).active) return 0;
+    const missing = (p: InstalledPlugin | null): p is InstalledPlugin =>
+      p !== null && p.origin === 'cloudstream' && p.enabled && !p.providers && !this.filled.has(p.activePath);
+    let count = 0;
+    for (const { id } of this.store.listInstalledPlugins().filter(missing)) {
+      await this.runExclusive(async () => {
+        // It may have changed while waiting.
+        const plugin = this.store.getInstalledPlugin(id);
+        if (!missing(plugin)) return;
+        this.filled.add(plugin.activePath);
+        const providers = await withTimeout(read(plugin.activePath), this.testTimeoutMs, `Loading ${plugin.name}`);
+        this.store.upsertInstalledPlugin({ ...plugin, providers });
+        count++;
+      }).catch(() => undefined);
+    }
+    return count;
+  }
+
+  private async unload(plugin: InstalledPlugin): Promise<void> {
+    if (plugin.origin !== 'cloudstream') return;
+    await this.runtime.unload?.(plugin.activePath).catch(() => undefined);
+  }
+
   uninstallPlugin(pluginId: string): Promise<void> {
     return this.runExclusive(async () => {
       const existing = this.store.getInstalledPlugin(pluginId);
@@ -487,6 +552,7 @@ export class PluginManager {
         throw new PluginManagerError('PLUGIN_NOT_FOUND', `Plugin is not installed: ${pluginId}`);
       }
       this.store.deleteInstalledPlugin(pluginId);
+      await this.unload(existing);
       await this.fileStore.deleteSafely(existing.activePath);
       await this.fileStore.deleteSafely(existing.previousPath);
     });
@@ -529,13 +595,14 @@ export class PluginManager {
 
       await this.fileStore.markReadOnly(existing.activePath);
       try {
-        await withTimeout(
+        const providers = await withTimeout(
           this.runtime.testLoad(existing.origin, existing.activePath, catalog),
           this.testTimeoutMs,
           `Testing ${existing.name}`,
         );
         const ok: InstalledPlugin = {
           ...existing,
+          providers: providers || existing.providers,
           status: 'ready',
           lastError: null,
           updatedAt: this.clock(),
@@ -644,12 +711,13 @@ export class PluginManager {
       });
       this.stepHook?.('test-loading');
 
+      let providers: ProviderInfo[] | null = null;
       try {
-        await withTimeout(
+        providers = (await withTimeout(
           this.runtime.testLoad(catalog.origin, tempPath, catalog),
           this.testTimeoutMs,
           `Loading ${catalog.name}`,
-        );
+        )) || null;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         if (existing) {
@@ -695,6 +763,7 @@ export class PluginManager {
       });
       this.stepHook?.('activating-new');
 
+      if (existing) await this.unload(existing);
       await this.fileStore.moveReplacing(tempPath, targetActivePath);
       await this.fileStore.markReadOnly(targetActivePath);
 
@@ -721,6 +790,8 @@ export class PluginManager {
         unsupportedReason: null,
         installedAt: existing?.installedAt ?? now,
         updatedAt: now,
+        providers,
+        disabledProviders: existing?.disabledProviders ?? [],
       };
 
       await this.fileStore.writeJournal({

@@ -16,6 +16,7 @@ import type {
   Origin,
   PluginFileStore,
   PluginRuntime,
+  ProviderInfo,
   SafeModeBridge,
   SafeModeState,
 } from './types';
@@ -139,14 +140,16 @@ function createExpoFileStore(): PluginFileStore {
 
 function createNativeRuntime(fileStore: PluginFileStore): PluginRuntime {
   return {
-    async testLoad(origin: Origin, filePath: string): Promise<void> {
+    async testLoad(origin: Origin, filePath: string) {
       if (origin === 'cloudstream') {
-        await engine.testLoadCloudstream(filePath);
-      } else {
-        const code = await fileStore.readText(filePath);
-        await engine.testLoadNuvio(code);
+        return JSON.parse(await engine.testLoadCloudstream(filePath)) as ProviderInfo[];
       }
+      await engine.testLoadNuvio(await fileStore.readText(filePath));
     },
+    async providers(filePath) {
+      return JSON.parse(await engine.cloudstreamProviders(filePath)) as ProviderInfo[];
+    },
+    unload: (filePath) => engine.unloadCloudstream(filePath),
     unsupportedReason(plugin: CatalogPlugin): string | null {
       const path = plugin.fileUrl.split('?')[0]!.split('#')[0]!.toLowerCase();
       if (plugin.origin === 'cloudstream') {
@@ -227,7 +230,10 @@ export async function getPluginManager(): Promise<PluginManager> {
       http: createKyHttpFetcher(),
       sha256: expoSha256,
     });
-    initPromise = singleton.initialize().then(() => undefined);
+    const manager = singleton;
+    initPromise = manager.initialize().then(() => {
+      void manager.fillProviders().catch(() => undefined);
+    });
   }
   await initPromise;
   return singleton;

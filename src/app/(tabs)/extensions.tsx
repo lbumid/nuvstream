@@ -14,6 +14,7 @@ import type { CatalogPlugin, InstalledPlugin, RepositoryRecord } from '@/shared/
 import { SHORT_DISCLAIMER } from '@/shared/services/legal/disclaimer';
 import { usePluginManager } from '@/shared/services/plugins/use-plugin-manager';
 import {
+  extensionTest,
   runProviderTests,
   stopProviderTests,
   testSummary,
@@ -89,7 +90,7 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
     if (shown === 'Nuvio' || shown === 'CloudStream') return originName(p.origin) === shown;
     if (shown === 'Enabled') return p.enabled;
     if (shown === 'Disabled') return !p.enabled;
-    const result = tests.results.get(p.id);
+    const result = extensionTest(tests.results, p);
     return shown === 'Failed test' ? Boolean(result && !result.running && result.status === 'error') : true;
   });
   const enabledCount = providers.filter((p) => p.enabled).length;
@@ -242,7 +243,7 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
     }
 
     const { plugin } = row;
-    const summary = testSummary(tests.results.get(plugin.id));
+    const summary = testSummary(extensionTest(tests.results, plugin));
     const update = plugin.status === 'update' || (catalog.get(plugin.id)?.version ?? plugin.version) !== plugin.version;
     return (
       <View className="flex-row items-center gap-3 rounded-2xl border border-border p-3">

@@ -164,6 +164,7 @@ export class DownloadManager {
       title: title.trim() || source.provider,
       origin: source.origin,
       pluginId: source.pluginId,
+      providerId: source.providerId ?? null,
       provider: source.provider,
       url: source.url,
       streamType: source.type,
@@ -397,6 +398,7 @@ export class DownloadManager {
     this.update(id, {
       origin: next.origin,
       pluginId: next.pluginId,
+      providerId: next.providerId ?? null,
       provider: next.provider,
       url: next.url,
       streamType: next.type,

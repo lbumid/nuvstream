@@ -58,6 +58,8 @@ export const installedPlugins = sqliteTable(
     unsupportedReason: text('unsupported_reason'),
     installedAt: integer('installed_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
+    providers: text('providers'),
+    disabledProviders: text('disabled_providers'),
   },
   (table) => [index('idx_installed_repo').on(table.repositoryUrl)],
 );
@@ -72,6 +74,7 @@ export const downloads = sqliteTable('downloads', {
   title: text('title').notNull(),
   origin: text('origin').notNull(),
   pluginId: text('plugin_id').notNull(),
+  providerId: text('provider_id'),
   provider: text('provider').notNull(),
   url: text('url').notNull(),
   streamType: text('stream_type').notNull(),

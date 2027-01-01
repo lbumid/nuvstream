@@ -8,12 +8,14 @@ import { fetchAddonJson } from '@/shared/services/addons/load';
 import { listAddons } from '@/shared/services/addons/store';
 import { normalizeCloudstreamType } from '@/shared/services/matching/matcher';
 import { getPluginManager } from '@/shared/services/plugins/platform';
+import { listProviders } from '@/shared/services/providers/providers';
 import { SearchCoordinator, type SearchGroup } from '@/shared/services/search/search-coordinator';
 import { cloudstreamSearch } from '@/shared/services/sources/platform';
 import { PosterCard } from '@/shared/ui/poster-card';
 import { PosterRow } from '@/shared/ui/poster-row';
 
 const addonLimit = createLimit(4);
+const providerLimit = createLimit(6);
 const MAX_PER_GROUP = 30;
 
 /** What CloudStream extensions and add-ons find, which includes titles TMDB does not list. */
@@ -26,15 +28,24 @@ export function useExtensionSearch(query: string, filter: 'all' | 'movie' | 'tv'
     const search = coordinator.current!;
     const timer = setTimeout(async () => {
       const manager = await getPluginManager();
-      const plugins = manager.listInstalledPlugins().filter((p) => p.enabled && p.origin === 'cloudstream');
+      const plugins = manager.listInstalledPlugins().filter((p) => p.origin === 'cloudstream');
       await search.search(query, [
-        ...plugins.map((plugin) => ({
-          id: plugin.id,
-          label: plugin.name,
-          origin: 'cloudstream' as const,
-          pluginId: plugin.id,
-          run: async (text: string) => ({ csItems: (await cloudstreamSearch(plugin, text)).items }),
-        })),
+        ...listProviders(plugins)
+          .filter((provider) => provider.enabled)
+          .map((provider) => {
+            const plugin = plugins.find((p) => p.id === provider.pluginId)!;
+            return {
+              id: provider.id,
+              label: provider.name,
+              origin: 'cloudstream' as const,
+              pluginId: plugin.id,
+              providerName: provider.engineName,
+              run: async (text: string, signal: AbortSignal) => {
+                const found = await providerLimit(() => cloudstreamSearch(plugin, text, 1, provider.engineName), signal);
+                return { csItems: found.items };
+              },
+            };
+          }),
         ...searchCatalogs(listAddons(manager.store)).map(({ addon, catalog }) => ({
           id: `${addon.id}:${catalog.type}:${catalog.id}`,
           label: `${addon.name} · ${catalogTitle(catalog)}`,
@@ -88,7 +99,7 @@ export function ExtensionResults({ groups }: { groups: SearchGroup[] }) {
               router.push(
                 group.origin === 'addon'
                   ? routes.addonTitle(group.pluginId!, item.type!, item.url, item.name)
-                  : routes.extensionDetails(group.pluginId!, item.url, item.name),
+                  : routes.extensionDetails(group.pluginId!, item.url, item.name, group.providerName),
               )
             }
           />

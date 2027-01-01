@@ -124,11 +124,16 @@ type NuvstreamEngine = {
     mimeType: string
   ): Promise<string>;
   getNuvioSettings(code: string): Promise<string>;
-  testLoadCloudstream(pathOrUri: string): Promise<string[]>;
-  cloudstreamHome(pathOrUri: string, page: number): Promise<string>;
-  cloudstreamSearch(pathOrUri: string, query: string, page: number): Promise<string>;
-  cloudstreamLoad(pathOrUri: string, url: string): Promise<string>;
-  cloudstreamLoadLinks(pathOrUri: string, data: string): Promise<string>;
+  /** Loads the file afresh, lists its providers as JSON and unloads it again. */
+  testLoadCloudstream(pathOrUri: string): Promise<string>;
+  /** The providers as JSON: name, lang, types and hasMainPage. The extension stays loaded. */
+  cloudstreamProviders(pathOrUri: string): Promise<string>;
+  unloadCloudstream(pathOrUri: string): Promise<void>;
+  /** These four run the named provider of the extension, or its first when `provider` is null. */
+  cloudstreamHome(pathOrUri: string, page: number, provider: string | null): Promise<string>;
+  cloudstreamSearch(pathOrUri: string, query: string, page: number, provider: string | null): Promise<string>;
+  cloudstreamLoad(pathOrUri: string, url: string, provider: string | null): Promise<string>;
+  cloudstreamLoadLinks(pathOrUri: string, data: string, provider: string | null): Promise<string>;
   /** Resolves with the local address that serves the torrent's video. */
   torrentStart(
     magnet: string,

@@ -6,6 +6,7 @@ import type { Addon } from '../addons/store.ts';
 import { parseAddonStreams } from '../addons/streams.ts';
 import { resourceUrl } from '../addons/url.ts';
 import type { CatalogPlugin, InstalledPlugin } from '../plugins/types.ts';
+import { type Provider, pluginProviders, providerNamed } from '../providers/providers.ts';
 import type { ResolvedTmdbRef } from '../metadata/types.ts';
 import {
   normalizeCloudstreamLinks,
@@ -32,10 +33,11 @@ export type SourceResolverRuntime = {
     episode: number | null,
     settingsJson: string,
   ): Promise<string>;
-  loadCloudstreamLinks(plugin: InstalledPlugin, data: string): Promise<CloudstreamLinksResponse>;
+  /** `provider` names one of the extension's providers; without it the first is used. */
+  loadCloudstreamLinks(plugin: InstalledPlugin, data: string, provider?: string | null): Promise<CloudstreamLinksResponse>;
   getPluginSettings(pluginId: string): Record<string, unknown>;
-  searchCloudstream?(plugin: InstalledPlugin, query: string): Promise<CloudstreamSearchResponse>;
-  loadCloudstream?(plugin: InstalledPlugin, url: string): Promise<CloudstreamLoadResponse>;
+  searchCloudstream?(plugin: InstalledPlugin, query: string, provider?: string | null): Promise<CloudstreamSearchResponse>;
+  loadCloudstream?(plugin: InstalledPlugin, url: string, provider?: string | null): Promise<CloudstreamLoadResponse>;
   getCatalogMetadata?(pluginId: string): CatalogPlugin | null;
   resolveImdbId?(imdbId: string): Promise<ResolvedTmdbRef | null>;
   listAddons?(): Addon[];
@@ -50,6 +52,8 @@ export type ResolveOptions = {
   timeoutMs?: number;
   signal?: AbortSignal;
   knownSecrets?: readonly string[];
+  /** Asks only these plugin providers. A title that names its own provider ignores it. */
+  only?: (provider: Provider) => boolean;
 };
 
 export type ResolveResult = {
@@ -141,7 +145,7 @@ export async function resolveSources(
   const providerStates: ProviderState[] = [];
 
   const emitProvider = (state: ProviderState) => {
-    const idx = providerStates.findIndex((p) => p.pluginId === state.pluginId);
+    const idx = providerStates.findIndex((p) => p.providerId === state.providerId);
     if (idx >= 0) providerStates[idx] = state;
     else providerStates.push(state);
     options.onEvent({ kind: 'provider', state });
@@ -166,7 +170,7 @@ export async function resolveSources(
   /** One add-on's state, from everything it is asked for. One request failing keeps what another found. */
   const askAddon = async (addon: Addon, requests: (() => Promise<StreamSource[]>)[]) => {
     if (requests.length === 0 || options.signal?.aborted) return;
-    const state = { pluginId: addon.id, provider: addon.name, origin: 'addon' as const };
+    const state = { pluginId: addon.id, providerId: addon.id, provider: addon.name, origin: 'addon' as const };
     emitProvider({ ...state, status: 'searching', count: 0 });
     let count = 0;
     const results = await Promise.allSettled(
@@ -210,28 +214,30 @@ export async function resolveSources(
 
   if (ref.kind === 'cloudstream') {
     const plugin = options.plugins.find((p) => p.id === ref.pluginId && p.enabled);
-    if (!plugin) {
+    const target = plugin && providerNamed(plugin, ref.provider);
+    if (!plugin || !target?.enabled) {
       return { sources: [], providers: [] };
     }
+    const ids = { pluginId: plugin.id, providerId: target.id };
     emitProvider({
-      pluginId: plugin.id,
-      provider: ref.provider || plugin.name,
+      ...ids,
+      provider: ref.provider || target.name,
       origin: 'cloudstream',
       status: 'searching',
       count: 0,
     });
     try {
       const response = await withTimeout(
-        options.runtime.loadCloudstreamLinks(plugin, ref.data),
+        options.runtime.loadCloudstreamLinks(plugin, ref.data, target.engineName),
         timeoutMs,
-        plugin.name,
+        target.name,
         options.signal,
       );
-      const normalized = normalizeCloudstreamLinks(plugin.id, response);
+      const normalized = normalizeCloudstreamLinks(plugin.id, response, target.id);
       const count = emitSources(normalized);
       emitProvider({
-        pluginId: plugin.id,
-        provider: response.provider || plugin.name,
+        ...ids,
+        provider: response.provider || target.name,
         origin: 'cloudstream',
         status: count > 0 ? 'found' : 'empty',
         count,
@@ -239,8 +245,8 @@ export async function resolveSources(
     } catch (err) {
       const message = redactSecrets(err instanceof Error ? err.message : String(err), knownSecrets);
       emitProvider({
-        pluginId: plugin.id,
-        provider: ref.provider || plugin.name,
+        ...ids,
+        provider: ref.provider || target.name,
         origin: 'cloudstream',
         status: isTimeoutError(err) ? 'timeout' : 'failed',
         count: 0,
@@ -266,8 +272,11 @@ export async function resolveSources(
     mediaType = resolved.mediaType;
   }
 
+  const wanted = (plugin: InstalledPlugin) =>
+    pluginProviders(plugin).filter((p) => p.enabled && (options.only?.(p) ?? true));
+
   const targets = options.plugins.filter((plugin) => {
-    if (!plugin.enabled || plugin.origin !== 'nuvio') return false;
+    if (plugin.origin !== 'nuvio' || wanted(plugin).length === 0) return false;
     const catalog = options.runtime.getCatalogMetadata?.(plugin.id);
     return supportsMediaType(mediaType, catalog);
   });
@@ -275,7 +284,9 @@ export async function resolveSources(
   // CloudStream extensions have their own catalogues, so the title is looked up in each one.
   const canSearch = Boolean(ref.title && options.runtime.searchCloudstream && options.runtime.loadCloudstream);
   const searchable = canSearch
-    ? options.plugins.filter((p) => p.enabled && p.origin === 'cloudstream')
+    ? options.plugins
+        .filter((p) => p.origin === 'cloudstream')
+        .flatMap((plugin) => wanted(plugin).map((provider) => ({ plugin, provider })))
     : [];
   const query: CloudstreamTarget = {
     id: Number(tmdbId),
@@ -287,16 +298,17 @@ export async function resolveSources(
     episode: mediaType === 'tv' ? ref.episode : undefined,
   };
 
-  const findInCloudstream = async (plugin: InstalledPlugin): Promise<StreamSource[]> => {
-    const { items } = await options.runtime.searchCloudstream!(plugin, query.title);
+  const findInCloudstream = async (plugin: InstalledPlugin, provider: Provider): Promise<StreamSource[]> => {
+    const { engineName } = provider;
+    const { items } = await options.runtime.searchCloudstream!(plugin, query.title, engineName);
     for (const item of rankCandidates(query, items)) {
       if (options.signal?.aborted) break;
-      const loaded = await options.runtime.loadCloudstream!(plugin, item.url);
+      const loaded = await options.runtime.loadCloudstream!(plugin, item.url, engineName);
       const data = linkData(query, item, loaded);
       if (data === null) continue;
-      const links = await options.runtime.loadCloudstreamLinks(plugin, data);
+      const links = await options.runtime.loadCloudstreamLinks(plugin, data, engineName);
       // The matched name is shown so a wrong match is easy to spot.
-      return normalizeCloudstreamLinks(plugin.id, links).map((s) => ({
+      return normalizeCloudstreamLinks(plugin.id, links, provider.id).map((s) => ({
         ...s,
         title: s.title ? `${item.name} · ${s.title}` : item.name,
       }));
@@ -307,11 +319,12 @@ export async function resolveSources(
   const searchAll = async () => {
     const waiting = [...searchable];
     const worker = async () => {
-      for (let plugin = waiting.shift(); plugin && !options.signal?.aborted; plugin = waiting.shift()) {
-        const state = { pluginId: plugin.id, provider: plugin.name, origin: 'cloudstream' as const };
+      for (let next = waiting.shift(); next && !options.signal?.aborted; next = waiting.shift()) {
+        const { plugin, provider } = next;
+        const state = { pluginId: plugin.id, providerId: provider.id, provider: provider.name, origin: 'cloudstream' as const };
         emitProvider({ ...state, status: 'searching', count: 0 });
         try {
-          const found = await withTimeout(findInCloudstream(plugin), timeoutMs, plugin.name, options.signal);
+          const found = await withTimeout(findInCloudstream(plugin, provider), timeoutMs, provider.name, options.signal);
           const count = emitSources(found);
           emitProvider({ ...state, status: count > 0 ? 'found' : 'empty', count });
         } catch (err) {
@@ -348,6 +361,7 @@ export async function resolveSources(
   for (const plugin of targets) {
     emitProvider({
       pluginId: plugin.id,
+      providerId: plugin.id,
       provider: plugin.name,
       origin: 'nuvio',
       status: 'waiting',
@@ -360,6 +374,7 @@ export async function resolveSources(
       if (options.signal?.aborted) return;
       emitProvider({
         pluginId: plugin.id,
+        providerId: plugin.id,
         provider: plugin.name,
         origin: 'nuvio',
         status: 'searching',
@@ -384,6 +399,7 @@ export async function resolveSources(
         const count = emitSources(normalized);
         emitProvider({
           pluginId: plugin.id,
+          providerId: plugin.id,
           provider: plugin.name,
           origin: 'nuvio',
           status: count > 0 ? 'found' : 'empty',
@@ -394,6 +410,7 @@ export async function resolveSources(
         const message = redactSecrets(err instanceof Error ? err.message : String(err), knownSecrets);
         emitProvider({
           pluginId: plugin.id,
+          providerId: plugin.id,
           provider: plugin.name,
           origin: 'nuvio',
           status: isTimeoutError(err) ? 'timeout' : 'failed',

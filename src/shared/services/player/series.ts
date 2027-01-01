@@ -12,7 +12,7 @@ export type SeriesContext =
       season: number;
       episode: number;
     }
-  | { kind: 'cloudstream'; pluginId: string; provider: string; episodes: CloudstreamEpisode[]; data: string }
+  | { kind: 'cloudstream'; pluginId: string; provider: string; scope?: string; episodes: CloudstreamEpisode[]; data: string }
   | AddonSeries;
 
 export type AddonSeries = {

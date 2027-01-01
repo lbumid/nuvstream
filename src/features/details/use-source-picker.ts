@@ -50,7 +50,7 @@ export function useSourcePicker() {
         onEvent(event) {
           if (controller.signal.aborted) return;
           if (event.kind === 'source') return setSources((prev) => [...prev, event.source]);
-          setProviders((prev) => [...prev.filter((p) => p.pluginId !== event.state.pluginId), event.state]);
+          setProviders((prev) => [...prev.filter((p) => p.providerId !== event.state.providerId), event.state]);
         },
       });
     } finally {

@@ -60,6 +60,12 @@ export function usePluginManager() {
         if (filled) setSnapshot((current) => ({ ...current, addons: listAddons(manager.store) }));
       })
       .catch(() => undefined);
+    void manager
+      .fillProviders()
+      .then((filled) => {
+        if (filled) setSnapshot((current) => ({ ...current, installed: manager.listInstalledPlugins() }));
+      })
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -222,6 +228,15 @@ export function usePluginManager() {
       setError(null);
       try {
         await (await getPluginManager()).setPluginsEnabled(pluginIds, enabled);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+      await reload();
+    },
+    setProviderEnabled: async (pluginId: string, name: string, enabled: boolean) => {
+      setError(null);
+      try {
+        await (await getPluginManager()).setProviderEnabled(pluginId, name, enabled);
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       }

@@ -29,6 +29,8 @@ export type DownloadRecord = {
   title: string;
   origin: SourceOrigin;
   pluginId: string;
+  /** Which of the extension's providers it came from. Missing on older downloads. */
+  providerId?: string | null;
   provider: string;
   url: string;
   streamType: StreamType;

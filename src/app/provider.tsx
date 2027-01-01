@@ -1,17 +1,18 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CheckIcon, XIcon } from '@/shared/ui/icons';
 import { Screen } from '@/shared/ui/screen';
 import { ThemedSwitch } from '@/shared/ui/themed-switch';
-import { Button, EmptyState, Notice } from '@/shared/ui/controls';
+import { Button, Chip, EmptyState, Notice } from '@/shared/ui/controls';
 import { toast } from '@/shared/ui/toast';
 import { recordErrorReport, sendReportToAiAgent } from '@/shared/services/errorReports/platform';
 import { createPlaybackSession } from '@/shared/services/player/playback-session';
 import { setPendingPlaybackSession } from '@/shared/services/player/session-bridge';
 import { usePluginManager } from '@/shared/services/plugins/use-plugin-manager';
+import { pluginProviders } from '@/shared/services/providers/providers';
 import { runProviderTest, testSummary, useProviderTests } from '@/shared/services/providers/test-store';
 import { useColors } from '@/shared/theme/index';
 
@@ -23,6 +24,7 @@ export default function ProviderScreen() {
   const pm = usePluginManager();
   const { results } = useProviderTests();
   const { reload } = pm;
+  const [picked, setPicked] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -41,7 +43,10 @@ export default function ProviderScreen() {
 
   const catalog = pm.catalog.find((p) => p.id === plugin.id);
   const repo = pm.repositories.find((r) => r.url === plugin.repositoryUrl);
-  const result = results.get(plugin.id);
+  // Browse and test act on one provider of an extension that has several.
+  const providers = pluginProviders(plugin);
+  const target = providers.find((p) => p.id === picked) ?? providers[0]!;
+  const result = results.get(target.id);
   const summary = testSummary(result);
   const sources = result && !result.running ? result.sources : [];
   const update = plugin.status === 'update' || (catalog && catalog.version !== plugin.version);
@@ -55,7 +60,7 @@ export default function ProviderScreen() {
   ].filter((row): row is [string, string] => Boolean(row[1]));
 
   const play = (index: number) => {
-    setPendingPlaybackSession(createPlaybackSession(`${plugin.name} test`, `test:${plugin.id}`, sources, index, 0));
+    setPendingPlaybackSession(createPlaybackSession(`${target.name} test`, `test:${target.id}`, sources, index, 0));
     router.push('/player');
   };
 
@@ -133,13 +138,26 @@ export default function ProviderScreen() {
         />
       ) : null}
 
+      {providers.length > 1 ? (
+        <View className="flex-row flex-wrap gap-2">
+          {providers.map((p) => (
+            <Chip key={p.id} label={p.name} selected={p.id === target.id} onPress={() => setPicked(p.id)} />
+          ))}
+        </View>
+      ) : null}
+
       <View className="flex-row flex-wrap gap-2">
         {plugin.origin === 'cloudstream' ? (
           <Button
             label="Browse"
             variant="secondary"
-            disabled={!plugin.enabled}
-            onPress={() => router.push({ pathname: '/browse', params: { pluginId: plugin.id } })}
+            disabled={!target.enabled}
+            onPress={() =>
+              router.push({
+                pathname: '/browse',
+                params: { pluginId: plugin.id, ...(target.engineName ? { provider: target.engineName } : {}) },
+              })
+            }
           />
         ) : (
           <Button
@@ -160,7 +178,7 @@ export default function ProviderScreen() {
       <Button
         label={result?.running ? 'Testing…' : 'Test provider'}
         disabled={result?.running}
-        onPress={() => void runProviderTest(plugin)}
+        onPress={() => void runProviderTest(plugin, target)}
       />
       {result?.running ? <ActivityIndicator color={colors.primary} /> : null}
       {summary && !result?.running ? (

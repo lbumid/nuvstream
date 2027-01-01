@@ -19,7 +19,7 @@ function pageOf(item: WatchProgress) {
   if (tmdb) return routes.details(tmdb[1] === 'tv' ? 'tv' : 'movie', Number(tmdb[2]));
   const addon = parseAddonMediaKey(item.mediaKey);
   if (addon) return routes.addonTitle(addon.addonId, addon.type, addon.metaId, item.title);
-  return item.pluginId && item.pageUrl ? routes.extensionDetails(item.pluginId, item.pageUrl, item.title) : null;
+  return item.pluginId && item.pageUrl ? routes.extensionDetails(item.pluginId, item.pageUrl, item.title, item.provider) : null;
 }
 
 export function ContinueWatchingSection() {

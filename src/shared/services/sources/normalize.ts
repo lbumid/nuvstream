@@ -158,6 +158,7 @@ export function normalizeNuvioStreams(
         id: simpleId(pluginId, torrentUrl(torrent), i),
         origin: 'nuvio',
         pluginId,
+        providerId: pluginId,
         provider: typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : provider,
         title: typeof obj.title === 'string' ? obj.title : undefined,
         quality: parseQualityHeight(obj.quality ?? obj.title ?? obj.name),
@@ -179,6 +180,7 @@ export function normalizeNuvioStreams(
       id: simpleId(pluginId, url, i),
       origin: 'nuvio',
       pluginId,
+      providerId: pluginId,
       provider: typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : provider,
       title: typeof obj.title === 'string' ? obj.title : undefined,
       url,
@@ -199,6 +201,7 @@ export function normalizeNuvioStreams(
 export function normalizeCloudstreamLinks(
   pluginId: string,
   response: CloudstreamLinksResponse,
+  providerId = pluginId,
 ): StreamSource[] {
   const sharedSubs = normalizeSubtitles(response.subtitles);
   const out: StreamSource[] = [];
@@ -207,9 +210,10 @@ export function normalizeCloudstreamLinks(
     const torrent = parseTorrent({ url: link.url });
     if (torrent) {
       out.push({
-        id: simpleId(pluginId, torrentUrl(torrent), i),
+        id: simpleId(providerId, torrentUrl(torrent), i),
         origin: 'cloudstream',
         pluginId,
+        providerId,
         provider: link.source?.trim() || response.provider,
         title: link.name || undefined,
         quality: parseQualityHeight(link.quality),
@@ -225,9 +229,10 @@ export function normalizeCloudstreamLinks(
     const drm = Boolean(link.drm);
     const clearKeys = link.kid && link.key ? parseClearKeys({ [link.kid]: link.key }) : undefined;
     out.push({
-      id: simpleId(pluginId, url, i),
+      id: simpleId(providerId, url, i),
       origin: 'cloudstream',
       pluginId,
+      providerId,
       provider: link.source?.trim() || response.provider,
       title: link.name || undefined,
       url,
