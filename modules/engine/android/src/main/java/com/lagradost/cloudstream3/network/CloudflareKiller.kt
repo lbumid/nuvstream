@@ -9,6 +9,8 @@ import okhttp3.Response
  * requests pass through unchanged, and sites that require a challenge fail.
  */
 class CloudflareKiller : Interceptor {
+  val savedCookies: MutableMap<String, Map<String, String>> = mutableMapOf()
+
   override fun intercept(chain: Interceptor.Chain): Response = chain.proceed(chain.request())
 
   fun getCookieHeaders(url: String): Headers = Headers.Builder().build()

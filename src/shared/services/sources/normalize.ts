@@ -7,6 +7,7 @@ import type {
   StreamType,
   SubtitleTrack,
 } from './types.ts';
+import { withDefaultUserAgent } from './user-agent.ts';
 
 function isValidHttpUrl(raw: unknown): raw is string {
   if (typeof raw !== 'string') return false;
@@ -56,6 +57,35 @@ function normalizeHeaders(raw: unknown): Record<string, string> {
     }
   }
   return out;
+}
+
+/** Bytes from a number, or from text such as "1.5 GB" or "1,4 GiB". */
+function parseSizeBytes(raw: unknown): number | undefined {
+  if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? raw : undefined;
+  if (typeof raw !== 'string') return undefined;
+  const match = /^\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)\s*([KMGT])i?B\s*$/i.exec(raw);
+  if (!match) return undefined;
+  const text = match[1]!;
+  // A comma before exactly three digits separates thousands; otherwise it is the decimal point.
+  const value = Number(/,\d{3}(?!\d)/.test(text) ? text.replace(/,/g, '') : text.replace(',', '.'));
+  const power = 'KMGT'.indexOf(match[2]!.toUpperCase()) + 1;
+  return value > 0 ? Math.round(value * 1024 ** power) : undefined;
+}
+
+type BehaviorHints = { videoSize?: unknown; clearKeys?: unknown; proxyHeaders?: { request?: unknown } };
+
+const entrySize = (entry: Record<string, unknown>) =>
+  parseSizeBytes(entry.sizeBytes) ??
+  parseSizeBytes(entry.size) ??
+  parseSizeBytes((entry.behaviorHints as BehaviorHints | undefined)?.videoSize);
+
+/** The entry's headers over its proxy headers, comparing names without case. */
+function entryHeaders(entry: Record<string, unknown>): Record<string, string> {
+  const own = normalizeHeaders(entry.headers);
+  const names = new Set(Object.keys(own).map((name) => name.toLowerCase()));
+  const proxy = normalizeHeaders((entry.behaviorHints as BehaviorHints | undefined)?.proxyHeaders?.request);
+  const extra = Object.entries(proxy).filter(([name]) => !names.has(name.toLowerCase()));
+  return { ...Object.fromEntries(extra), ...own };
 }
 
 function normalizeSubtitles(raw: unknown): SubtitleTrack[] {
@@ -128,10 +158,11 @@ export function normalizeNuvioStreams(
         id: simpleId(pluginId, torrentUrl(torrent), i),
         origin: 'nuvio',
         pluginId,
+        providerId: pluginId,
         provider: typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : provider,
         title: typeof obj.title === 'string' ? obj.title : undefined,
         quality: parseQualityHeight(obj.quality ?? obj.title ?? obj.name),
-        sizeBytes: typeof obj.size === 'number' && obj.size > 0 ? obj.size : undefined,
+        sizeBytes: entrySize(obj),
         subtitles: normalizeSubtitles(obj.subtitles),
         ...torrentFields(torrent),
       });
@@ -140,28 +171,22 @@ export function normalizeNuvioStreams(
     if (!isValidHttpUrl(obj.url)) continue;
     const url = obj.url.trim();
     const type = inferStreamType(url, typeof obj.type === 'string' ? obj.type : undefined);
-    const headers = normalizeHeaders(obj.headers);
+    const headers = withDefaultUserAgent(entryHeaders(obj));
     const subtitles = normalizeSubtitles(obj.subtitles);
-    const clearKeys = parseClearKeys(obj.clearKeys ?? (obj.behaviorHints as Record<string, unknown> | undefined)?.clearKeys);
+    const clearKeys = parseClearKeys(obj.clearKeys ?? (obj.behaviorHints as BehaviorHints | undefined)?.clearKeys);
     const drm = Boolean(obj.drm) || clearKeys !== undefined;
     const quality = parseQualityHeight(obj.quality ?? obj.title ?? obj.name);
-    const sizeBytes =
-      typeof obj.sizeBytes === 'number' && Number.isFinite(obj.sizeBytes) && obj.sizeBytes > 0
-        ? obj.sizeBytes
-        : typeof obj.size === 'number' && Number.isFinite(obj.size) && obj.size > 0
-          ? obj.size
-          : undefined;
-
     out.push({
       id: simpleId(pluginId, url, i),
       origin: 'nuvio',
       pluginId,
+      providerId: pluginId,
       provider: typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : provider,
       title: typeof obj.title === 'string' ? obj.title : undefined,
       url,
       type,
       quality,
-      sizeBytes,
+      sizeBytes: entrySize(obj),
       headers,
       subtitles,
       drm,
@@ -172,10 +197,17 @@ export function normalizeNuvioStreams(
   return out;
 }
 
+/** CloudStream's code for an unknown quality, which is not a height. The link's name may still tell it. */
+const UNKNOWN_QUALITY = 400;
+
+const cloudstreamQuality = (link: CloudstreamLinksResponse['links'][number]) =>
+  parseQualityHeight(link.quality === UNKNOWN_QUALITY ? link.name : link.quality);
+
 /** Normalizes CloudStream `loadLinks()` output into valid `StreamSource` items (SR-3, DL-5). */
 export function normalizeCloudstreamLinks(
   pluginId: string,
   response: CloudstreamLinksResponse,
+  providerId = pluginId,
 ): StreamSource[] {
   const sharedSubs = normalizeSubtitles(response.subtitles);
   const out: StreamSource[] = [];
@@ -184,12 +216,13 @@ export function normalizeCloudstreamLinks(
     const torrent = parseTorrent({ url: link.url });
     if (torrent) {
       out.push({
-        id: simpleId(pluginId, torrentUrl(torrent), i),
+        id: simpleId(providerId, torrentUrl(torrent), i),
         origin: 'cloudstream',
         pluginId,
+        providerId,
         provider: link.source?.trim() || response.provider,
         title: link.name || undefined,
-        quality: parseQualityHeight(link.quality),
+        quality: cloudstreamQuality(link),
         subtitles: sharedSubs,
         ...torrentFields(torrent),
       });
@@ -198,18 +231,19 @@ export function normalizeCloudstreamLinks(
     if (!isValidHttpUrl(link.url)) continue;
     const url = link.url.trim();
     const type = inferStreamType(url, link.type);
-    const headers = normalizeHeaders(link.headers);
+    const headers = withDefaultUserAgent(normalizeHeaders(link.headers));
     const drm = Boolean(link.drm);
     const clearKeys = link.kid && link.key ? parseClearKeys({ [link.kid]: link.key }) : undefined;
     out.push({
-      id: simpleId(pluginId, url, i),
+      id: simpleId(providerId, url, i),
       origin: 'cloudstream',
       pluginId,
+      providerId,
       provider: link.source?.trim() || response.provider,
       title: link.name || undefined,
       url,
       type,
-      quality: parseQualityHeight(link.quality),
+      quality: cloudstreamQuality(link),
       headers,
       subtitles: sharedSubs,
       drm,

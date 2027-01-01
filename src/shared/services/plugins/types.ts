@@ -40,7 +40,11 @@ export type RepositoryRecord = {
   lastRefreshedAt: number | null;
   consentAccepted: boolean;
   lastError: string | null;
+  /** Entries and plugin lists left out by the last fetch because they are broken. */
+  skipped: SkippedEntry[];
 };
+
+export type SkippedEntry = { name: string; reason: string };
 
 export type CatalogPlugin = {
   id: string;
@@ -59,6 +63,14 @@ export type CatalogPlugin = {
   apiVersion: number | null;
   iconUrl: string | null;
   unsupportedReason: string | null;
+};
+
+/** One provider (`MainAPI`) that a CloudStream extension registers. */
+export type ProviderInfo = {
+  name: string;
+  lang: string;
+  types: string[];
+  hasMainPage: boolean;
 };
 
 export type InstalledPlugin = {
@@ -82,6 +94,10 @@ export type InstalledPlugin = {
   unsupportedReason: string | null;
   installedAt: number;
   updatedAt: number;
+  /** The extension's providers; null until they are known. */
+  providers?: ProviderInfo[] | null;
+  /** Names of the providers switched off. */
+  disabledProviders?: string[];
 };
 
 export type UpdateInfo = {
@@ -152,7 +168,12 @@ export interface PluginFileStore {
 }
 
 export interface PluginRuntime {
-  testLoad(origin: Origin, filePath: string, plugin: CatalogPlugin): Promise<void>;
+  /** Resolves with the providers of an extension. */
+  testLoad(origin: Origin, filePath: string, plugin: CatalogPlugin): Promise<ProviderInfo[] | void>;
+  /** The providers of an installed extension, which stays loaded. */
+  providers?(filePath: string): Promise<ProviderInfo[]>;
+  /** Takes what a file registered out of the engine. */
+  unload?(filePath: string): Promise<void>;
   unsupportedReason(plugin: CatalogPlugin): string | null;
 }
 
@@ -164,6 +185,8 @@ export interface SafeModeBridge {
 
 export interface HttpFetcher {
   fetchBytes(url: string, maxBytes: number): Promise<Uint8Array>;
+  /** Where the address ends up after its redirects. Needed for short codes. */
+  resolveRedirect?(url: string): Promise<string>;
 }
 
 export type HashFn = (input: string | Uint8Array) => Promise<string>;

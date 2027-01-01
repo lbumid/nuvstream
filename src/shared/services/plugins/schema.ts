@@ -9,6 +9,7 @@ export const repositories = sqliteTable('repositories', {
   lastRefreshedAt: integer('last_refreshed_at'),
   consentAccepted: integer('consent_accepted', { mode: 'boolean' }).notNull().default(false),
   lastError: text('last_error'),
+  skipped: text('skipped'),
 });
 
 export const catalogPlugins = sqliteTable(
@@ -57,6 +58,8 @@ export const installedPlugins = sqliteTable(
     unsupportedReason: text('unsupported_reason'),
     installedAt: integer('installed_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
+    providers: text('providers'),
+    disabledProviders: text('disabled_providers'),
   },
   (table) => [index('idx_installed_repo').on(table.repositoryUrl)],
 );
@@ -71,6 +74,7 @@ export const downloads = sqliteTable('downloads', {
   title: text('title').notNull(),
   origin: text('origin').notNull(),
   pluginId: text('plugin_id').notNull(),
+  providerId: text('provider_id'),
   provider: text('provider').notNull(),
   url: text('url').notNull(),
   streamType: text('stream_type').notNull(),
@@ -94,7 +98,20 @@ export const downloads = sqliteTable('downloads', {
   updatedAt: integer('updated_at').notNull(),
 });
 
+export const addons = sqliteTable('addons', {
+  /** The manifest address. It can hold keys. */
+  url: text('url').primaryKey(),
+  name: text('name').notNull(),
+  logo: text('logo'),
+  manifest: text('manifest'),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  sortOrder: integer('sort_order').notNull(),
+  lastError: text('last_error'),
+  addedAt: integer('added_at').notNull(),
+});
+
 export const schema = {
+  addons,
   repositories,
   catalogPlugins,
   installedPlugins,

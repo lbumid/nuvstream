@@ -17,6 +17,8 @@ import {
   normalizeCloudstreamLinks,
   normalizeNuvioStreams,
 } from '../normalize.ts';
+import { buildExpoVideoSource } from '../../player/playback-session.ts';
+import { DEFAULT_USER_AGENT } from '../user-agent.ts';
 import { getPluginSettings, savePluginSettings } from '../plugin-settings.ts';
 import { resolveSources } from '../source-resolver.ts';
 import type { SourceEvent } from '../types.ts';
@@ -201,6 +203,36 @@ describe('Phase 2 source resolver, settings, TMDB & redaction', () => {
     assert.equal(onlyHd[0]!.origin, 'nuvio');
   });
 
+  it("reads CloudStream's unknown quality from the link's name, not as 400p", () => {
+    const link = { source: 'CS', quality: 400, type: 'VIDEO', headers: {} };
+    const sources = normalizeCloudstreamLinks('c1', {
+      provider: 'CS',
+      hasDownloadSupport: true,
+      links: [
+        { ...link, name: 'Live', url: 'https://cdn.example/a.mp4' },
+        { ...link, name: 'Film 1080p', url: 'https://cdn.example/b.mp4' },
+      ],
+      subtitles: [],
+    });
+    assert.deepEqual(sources.map((s) => s.quality), [undefined, 1080]);
+  });
+
+  it('gives every source a User-Agent for playback, keeping the one it supplies', () => {
+    const own = { 'user-agent': 'Source/1.0' };
+    const streams = [{ url: 'https://cdn.example/a.mp4' }, { url: 'https://cdn.example/b.mp4', headers: own }];
+    const sources = [
+      ...normalizeNuvioStreams('n1', 'Nuvio', JSON.stringify(streams)),
+      ...normalizeCloudstreamLinks('c1', {
+        provider: 'CS',
+        hasDownloadSupport: true,
+        links: streams.map((s) => ({ name: 'n', source: 'CS', quality: 720, type: 'VIDEO', headers: {}, ...s })),
+        subtitles: [],
+      }),
+    ];
+    const expected = [{ 'User-Agent': DEFAULT_USER_AGENT }, { 'User-Agent': 'Source/1.0' }];
+    assert.deepEqual(sources.map((s) => buildExpoVideoSource(s).headers), [...expected, ...expected]);
+  });
+
   it('T2.7 saves per-plugin settings in SQLite and passes them to Nuvio runtime', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nuvstream-phase2-'));
     const { db, close } = openTestDrizzleDb(path.join(dir, 'test.db'));
@@ -307,5 +339,40 @@ describe('Phase 2 source resolver, settings, TMDB & redaction', () => {
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+});
+describe('C1.4 Nuvio sizes and proxy headers', () => {
+  const normalize = (entries: object[]) => normalizeNuvioStreams('p', 'P', JSON.stringify(entries));
+
+  it('reads text, number and behaviorHints sizes', () => {
+    const url = 'https://cdn.test/v.mp4';
+    const sizes = normalize([
+      { url, size: '1.5 GB' },
+      { url, size: '700MB' },
+      { url, size: '1,4 GiB' },
+      { url, sizeBytes: 1234 },
+      { url, size: 'unknown', behaviorHints: { videoSize: 5678 } },
+      { url, size: '1-2 GB' },
+      { url, size: -5 },
+      { infoHash: 'a'.repeat(40), size: '2 GB' },
+    ]).map((s) => s.sizeBytes);
+    assert.deepEqual(sizes, [
+      1.5 * 1024 ** 3, 700 * 1024 ** 2, Math.round(1.4 * 1024 ** 3), 1234, 5678, undefined, undefined, 2 * 1024 ** 3,
+    ]);
+  });
+
+  it('sends proxy headers, with explicit headers winning', () => {
+    const [source] = normalize([
+      {
+        url: 'https://cdn.test/v.mp4',
+        headers: { referer: 'https://own.test' },
+        behaviorHints: { proxyHeaders: { request: { Referer: 'https://proxy.test', Origin: 'https://proxy.test' } } },
+      },
+    ]);
+    assert.deepEqual(source!.headers, {
+      Origin: 'https://proxy.test',
+      referer: 'https://own.test',
+      'User-Agent': DEFAULT_USER_AGENT,
+    });
   });
 });

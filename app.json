@@ -17,7 +17,24 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "app.nuvstream"
+      "package": "app.nuvstream",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "data": [{ "scheme": "cloudstreamrepo" }],
+          "category": ["BROWSABLE", "DEFAULT"]
+        },
+        {
+          "action": "VIEW",
+          "data": [{ "scheme": "stremio" }],
+          "category": ["BROWSABLE", "DEFAULT"]
+        },
+        {
+          "action": "VIEW",
+          "data": [{ "scheme": "https", "host": "cs.repo" }],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "plugins": [
       [
@@ -41,6 +58,7 @@
         }
       ],
       "expo-font",
+      "expo-notifications",
       "expo-status-bar",
       "expo-image",
       "expo-web-browser"

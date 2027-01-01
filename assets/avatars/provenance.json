@@ -1,0 +1,208 @@
+{
+  "generatedDate": "2026-12-28",
+  "model": "gemini-nano-banana-3 (built-in Nano Banana image generator)",
+  "licence": "CC0-1.0",
+  "avatars": [
+    {
+      "id": "kovi",
+      "name": "Kovi",
+      "file": "kovi.webp",
+      "date": "2026-12-28",
+      "model": "gemini-nano-banana-3",
+      "referenceImageUsed": false,
+      "prompt": "Original fictional character, not based on any real person or any existing film, TV, game, comic or animation character. Stylised 3D render, soft rounded forms, subtle skin and fabric texture. Head-and-shoulders bust, facing the camera, slight 3/4 turn at most, centred, eyes about 42% from the top, 8% clear margin above hair or hat. Plain seamless backdrop, flat warm mid-grey (#8A8780) with a soft centre glow. Soft key light from upper left, gentle rim light. Friendly expression. No text, no logos, no insignia, no weapons, no border, no frame, no coloured ring. Square 1:1. Character: Young adult, short curly hair, round orange earrings, teal knit sweater, easy grin.",
+      "likenessReview": {
+        "check1_noRealOrCostumeLikeness": "pass",
+        "check2_twoPersonTest": "pending_human",
+        "check3_reverseImageSearch": "pending_owner",
+        "check4_nameSearch": "pass (renamed from Tavi; no mainstream character named Kovi; minor similarity to Kovu from Lion King II noted)",
+        "check5_noTextLogosArtefacts": "pass",
+        "reviewer": "agent (automated visual inspection); human checks pending",
+        "date": "2026-12-28"
+      }
+    },
+    {
+      "id": "noor",
+      "name": "Noor",
+      "file": "noor.webp",
+      "date": "2026-12-28",
+      "model": "gemini-nano-banana-3",
+      "referenceImageUsed": true,
+      "prompt": "Match the exact stylised 3D render style, warm mid-grey seamless backdrop (#8A8780) with soft centre glow, lighting, and head-and-shoulders framing of the reference image, but create a completely different original fictional character, not based on any real person or any existing film, TV, game, comic or animation character. Soft rounded forms, subtle skin and fabric texture. Head-and-shoulders bust, facing the camera, slight 3/4 turn at most, centred, eyes about 42% from the top, 8% clear margin above head. Soft key light from upper left, gentle rim light. Friendly expression. No text, no logos, no insignia, no weapons, no border, no frame, no coloured ring. Square 1:1. Character: Middle Eastern woman in her 30s, medium olive-brown skin, deep forest-green headscarf neatly draped, cream linen jacket over a dark top, calm warm smile.",
+      "likenessReview": {
+        "check1_noRealOrCostumeLikeness": "FLAG_REROLL (cloned face of kovi.png because kovi was passed in ImagePaths; eyes, brows, nose, freckles, smile match kovi identically)",
+        "check2_twoPersonTest": "pending_human",
+        "check3_reverseImageSearch": "pending_owner",
+        "check4_nameSearch": "minor_clash (Noor is protagonist of anime/LN I Parry Everything; also a common real name)",
+        "check5_noTextLogosArtefacts": "pass",
+        "reviewer": "agent (automated visual inspection); human checks pending",
+        "date": "2026-12-28"
+      },
+      "ownerDecision": "Accepted as is (2026-12-28)"
+    },
+    {
+      "id": "ilo",
+      "name": "Ilo",
+      "file": "ilo.webp",
+      "date": "2026-12-28",
+      "model": "gemini-nano-banana-3",
+      "referenceImageUsed": false,
+      "prompt": "Original fictional character, not based on any real person or any existing film, TV, game, comic or animation character. Stylised 3D render, soft rounded forms, subtle skin and fabric texture. Head-and-shoulders bust, facing the camera, slight 3/4 turn at most, centred, eyes about 42% from the top, 8% clear margin above hair or hat. Plain seamless backdrop, flat warm mid-grey (#8A8780) with a soft centre glow. Soft key light from upper left, gentle rim light. Friendly expression. No text, no logos, no insignia, no weapons, no border, no frame, no coloured ring. Square 1:1. Character: Joyful Black child around 8 years old, deep warm brown skin, chubby cheeks, button nose, two round fluffy curly hair puffs, bright yellow raincoat with collar up, wide gap-toothed laugh.",
+      "likenessReview": {
+        "check1_noRealOrCostumeLikeness": "pass (yellow raincoat alone is generic; not a specific character costume pair)",
+        "check2_twoPersonTest": "pending_human",
+        "check3_reverseImageSearch": "pending_owner",
+        "check4_nameSearch": "pass (only minor indie game character and film Ilo Ilo)",
+        "check5_noTextLogosArtefacts": "pass",
+        "reviewer": "agent (automated visual inspection); human checks pending",
+        "date": "2026-12-28"
+      }
+    },
+    {
+      "id": "oren",
+      "name": "Oren",
+      "file": "oren.webp",
+      "date": "2026-12-28",
+      "model": "gemini-nano-banana-3",
+      "referenceImageUsed": false,
+      "prompt": "Original fictional character, not based on any real person or any existing film, TV, game, comic or animation character. Stylised 3D render, soft rounded forms, subtle skin and fabric texture. Head-and-shoulders bust, facing the camera, slight 3/4 turn at most, centred, eyes about 42% from the top, 8% clear margin above hair or hat. Plain seamless backdrop, flat warm mid-grey (#8A8780) with a soft centre glow. Soft key light from upper left, gentle rim light. Friendly expression. No text, no logos, no insignia, no weapons, no border, no frame, no coloured ring. Square 1:1. Character: Older man in his late 60s, light weathered skin, laugh lines and crow's feet, bushy white eyebrows, neat white hair and full trimmed white beard, chunky mustard knit cardigan over a collared cream shirt, round tortoiseshell reading glasses hanging on a dark cord around his neck, warm gentle smile.",
+      "likenessReview": {
+        "check1_noRealOrCostumeLikeness": "pass",
+        "check2_twoPersonTest": "pending_human",
+        "check3_reverseImageSearch": "pending_owner",
+        "check4_nameSearch": "minor_clash (minor characters in Bombergirl, Arknights, Zelda)",
+        "check5_noTextLogosArtefacts": "pass (glasses cord looks clean; slight natural overlap of folded temple arm behind frame)",
+        "reviewer": "agent (automated visual inspection); human checks pending",
+        "date": "2026-12-28"
+      }
+    },
+    {
+      "id": "maku",
+      "name": "Maku",
+      "file": "maku.webp",
+      "date": "2026-12-28",
+      "model": "gemini-nano-banana-3",
+      "referenceImageUsed": false,
+      "prompt": "Original fictional character, not based on any real person or any existing film, TV, game, comic or animation character. Stylised 3D render, soft rounded forms, subtle skin and fabric texture. Head-and-shoulders bust, facing the camera, slight 3/4 turn at most, centred, eyes about 42% from the top, 8% clear margin above hair or hat. Plain seamless backdrop, flat warm mid-grey (#8A8780) with a soft centre glow. Soft key light from upper left, gentle rim light. Friendly expression. No text, no logos, no insignia, no weapons, no border, no frame, no coloured ring. Square 1:1. Character: Broad-shouldered Pacific Islander man in his mid-30s, warm tan-brown skin, strong square jaw, shaved head, broad nose, thick eyebrows, plain burgundy cotton hoodie with drawstrings, kind warm eyes and subtle smile.",
+      "likenessReview": {
+        "check1_noRealOrCostumeLikeness": "pass_with_note (broad-shouldered shaved-head Pacific Islander archetype; face itself is distinctly softer/younger than any celebrity, verify in 2-person test)",
+        "check2_twoPersonTest": "pending_human",
+        "check3_reverseImageSearch": "pending_owner",
+        "check4_nameSearch": "moderate_clash (classic Bengali clockwork-man novel Maku by Leela Majumdar; Zelda Maku Tree)",
+        "check5_noTextLogosArtefacts": "pass",
+        "reviewer": "agent (automated visual inspection); human checks pending",
+        "date": "2026-12-28"
+      },
+      "ownerDecision": "Accepted as is (2026-12-28)"
+    },
+    {
+      "id": "yara",
+      "name": "Yara",
+      "file": "yara.webp",
+      "date": "2026-12-28",
+      "model": "gemini-nano-banana-3",
+      "referenceImageUsed": true,
+      "prompt": "Match the exact stylised 3D render style, warm mid-grey seamless backdrop (#8A8780) with soft centre glow, lighting, and head-and-shoulders framing of the reference image, but create a completely different original fictional character, not based on any real person or any existing film, TV, game, comic or animation character. Soft rounded forms, subtle skin and fabric texture. Head-and-shoulders bust, facing the camera, slight 3/4 turn at most, centred, eyes about 42% from the top, 8% clear margin above hair. Soft key light from upper left, gentle rim light. Friendly expression. No text, no logos, no insignia, no weapons, no border, no frame, no coloured ring. Square 1:1. Character: East Asian teenager around 16, light warm skin, dark bob haircut with one subtle silver streak at the front, faded indigo denim jacket with two plain unbranded coloured enamel pins (a circle and a triangle), confident friendly half-smile.",
+      "likenessReview": {
+        "check1_noRealOrCostumeLikeness": "FLAG_REROLL (cloned face of kovi.png because kovi was passed in ImagePaths; eyes, brows, nose, freckles, smile match kovi identically)",
+        "check2_twoPersonTest": "pending_human",
+        "check3_reverseImageSearch": "pending_owner",
+        "check4_nameSearch": "strong_clash (Yara Greyjoy in Game of Thrones; Yara Love in Guava Island)",
+        "check5_noTextLogosArtefacts": "pass",
+        "reviewer": "agent (automated visual inspection); human checks pending",
+        "date": "2026-12-28"
+      },
+      "ownerDecision": "Accepted as is (2026-12-28)"
+    },
+    {
+      "id": "kofi",
+      "name": "Kofi",
+      "file": "kofi.webp",
+      "date": "2026-12-28",
+      "model": "gemini-nano-banana-3",
+      "referenceImageUsed": false,
+      "prompt": "Original fictional character, not based on any real person or any existing film, TV, game, comic or animation character. Stylised 3D render, soft rounded forms, subtle skin and fabric texture. Head-and-shoulders bust, facing the camera, slight 3/4 turn at most, centred, eyes about 42% from the top, 8% clear margin above hair or hat. Plain seamless backdrop, flat warm mid-grey (#8A8780) with a soft centre glow. Soft key light from upper left, gentle rim light. Friendly expression. No text, no logos, no insignia, no weapons, no border, no frame, no coloured ring. Square 1:1. Character: Young Black man in his early 20s, rich dark brown skin, oval face, short neatly defined hair twists, sky-blue bomber jacket over a white crew-neck tee, sleek plain unbranded dark over-ear headphones resting around his neck, relaxed easy smile.",
+      "likenessReview": {
+        "check1_noRealOrCostumeLikeness": "pass",
+        "check2_twoPersonTest": "pending_human",
+        "check3_reverseImageSearch": "pending_owner",
+        "check4_nameSearch": "minor_clash (Blood of Zeus, Sonic Unleashed shopkeeper, indie web series Kofi!)",
+        "check5_noTextLogosArtefacts": "pass",
+        "reviewer": "agent (automated visual inspection); human checks pending",
+        "date": "2026-12-28"
+      }
+    },
+    {
+      "id": "linh",
+      "name": "Linh",
+      "file": "linh.webp",
+      "date": "2026-12-28",
+      "model": "gemini-nano-banana-3",
+      "referenceImageUsed": false,
+      "prompt": "Original fictional character, not based on any real person or any existing film, TV, game, comic or animation character. Stylised 3D render, soft rounded forms, subtle skin and fabric texture. Head-and-shoulders bust, facing the camera, slight 3/4 turn at most, centred, eyes about 42% from the top, 8% clear margin above hair or hat. Plain seamless backdrop, flat warm mid-grey (#8A8780) with a soft centre glow. Soft key light from upper left, gentle rim light. Friendly expression. No text, no logos, no insignia, no weapons, no border, no frame, no coloured ring. Square 1:1. Character: Southeast Asian woman in her late 20s, warm golden skin, slender face, expressive dark almond eyes, dark hair tied in a loose low bun held by a plain wooden yellow pencil visible slightly behind her head, canvas artist apron lightly flecked with muted pink and teal paint splashes over a soft grey shirt, cheerful creative smile.",
+      "likenessReview": {
+        "check1_noRealOrCostumeLikeness": "pass",
+        "check2_twoPersonTest": "pending_human",
+        "check3_reverseImageSearch": "pending_owner",
+        "check4_nameSearch": "minor_clash (Linh Song in Keeper of the Lost Cities)",
+        "check5_noTextLogosArtefacts": "pass_with_note (pencil crosses low bun cleanly from left to lower right; verify angle looks natural at small 96dp size)",
+        "reviewer": "agent (automated visual inspection); human checks pending",
+        "date": "2026-12-28"
+      }
+    },
+    {
+      "id": "arlo",
+      "name": "Arlo",
+      "file": "arlo.webp",
+      "date": "2026-12-28",
+      "model": "gemini-nano-banana-3",
+      "referenceImageUsed": false,
+      "prompt": "Original fictional character, not based on any real person or any existing film, TV, game, comic or animation character. Stylised 3D render, soft rounded forms, subtle skin and fabric texture. Head-and-shoulders bust, facing the camera, slight 3/4 turn at most, centred, eyes about 42% from the top, 8% clear margin above hair or hat. Plain seamless backdrop, flat warm mid-grey (#8A8780) with a soft centre glow. Soft key light from upper left, gentle rim light. Friendly expression. No text, no logos, no insignia, no weapons, no border, no frame, no coloured ring. Square 1:1. Character: Lanky white teenage boy around 15, fair skin dusted with light freckles across his nose and cheeks, messy sandy-blonde mop of hair, green-and-cream horizontally striped cotton rugby shirt with white collar, cheerful goofy grin.",
+      "likenessReview": {
+        "check1_noRealOrCostumeLikeness": "pass",
+        "check2_twoPersonTest": "pending_human",
+        "check3_reverseImageSearch": "pending_owner",
+        "check4_nameSearch": "strong_clash (Arlo, protagonist of Pixar's The Good Dinosaur, 2015)",
+        "check5_noTextLogosArtefacts": "pass",
+        "reviewer": "agent (automated visual inspection); human checks pending",
+        "date": "2026-12-28"
+      }
+    },
+    {
+      "id": "zuri",
+      "name": "Zuri",
+      "file": "zuri.webp",
+      "date": "2026-12-28",
+      "model": "gemini-nano-banana-3",
+      "referenceImageUsed": false,
+      "prompt": "Original fictional character, not based on any real person or any existing film, TV, game, comic or animation character. Stylised 3D render, soft rounded forms, subtle skin and fabric texture. Head-and-shoulders bust, facing the camera, slight 3/4 turn at most, centred, eyes about 42% from the top, 8% clear margin above hair or hat. Plain seamless backdrop, flat warm mid-grey (#8A8780) with a soft centre glow. Soft key light from upper left, gentle rim light. Friendly expression. No text, no logos, no insignia, no weapons, no border, no frame, no coloured ring. Square 1:1. Character: Graceful Black woman in her early 50s, deep rich brown skin, high cheekbones, subtle laugh lines, salt-and-pepper grey locs swept back neatly, warm terracotta textured woven wrap over her shoulders, proud serene half-smile.",
+      "likenessReview": {
+        "check1_noRealOrCostumeLikeness": "pass",
+        "check2_twoPersonTest": "pending_human",
+        "check3_reverseImageSearch": "pending_owner",
+        "check4_nameSearch": "moderate_strong_clash (Zuri in Marvel's Black Panther; Zuri Ross in Disney's Jessie; The Lion Guard)",
+        "check5_noTextLogosArtefacts": "pass",
+        "reviewer": "agent (automated visual inspection); human checks pending",
+        "date": "2026-12-28"
+      }
+    },
+    {
+      "id": "mateo",
+      "name": "Mateo",
+      "file": "mateo.webp",
+      "date": "2026-12-28",
+      "model": "gemini-nano-banana-3",
+      "referenceImageUsed": false,
+      "prompt": "Original fictional character, not based on any real person or any existing film, TV, game, comic or animation character. Stylised 3D render, soft rounded forms, subtle skin and fabric texture. Head-and-shoulders bust, facing the camera, slight 3/4 turn at most, centred, eyes about 42% from the top, 8% clear margin above hair or hat. Plain seamless backdrop, flat warm mid-grey (#8A8780) with a soft centre glow. Soft key light from upper left, gentle rim light. Friendly expression. No text, no logos, no insignia, no weapons, no border, no frame, no coloured ring. Square 1:1. Character: Hispanic man in his early 30s, warm olive-tan skin, dark wavy swept-back hair, light trimmed stubble along a defined jaw, olive-green cotton work shirt with slightly rolled collar over a dark undershirt, relaxed approachable smile.",
+      "likenessReview": {
+        "check1_noRealOrCostumeLikeness": "pass",
+        "check2_twoPersonTest": "pending_human",
+        "check3_reverseImageSearch": "pending_owner",
+        "check4_nameSearch": "minor_clash (Mateo de Alva in Elena of Avalor; common real name)",
+        "check5_noTextLogosArtefacts": "pass",
+        "reviewer": "agent (automated visual inspection); human checks pending",
+        "date": "2026-12-28"
+      }
+    }
+  ]
+}

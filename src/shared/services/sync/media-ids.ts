@@ -39,7 +39,8 @@ export function extractMediaIds(info: PlayerInfo | null | undefined): MediaIds |
   const title = info.title.trim();
   const year = typeof info.year === 'number' && Number.isInteger(info.year) ? info.year : null;
 
-  if (ref?.kind === 'tmdb' && ref.type === 'tv') {
+  // An add-on's episode carries its numbers on the ref.
+  if ((ref?.kind === 'tmdb' && ref.type === 'tv') || (ref?.kind === 'addon' && ref.episode !== undefined)) {
     const season = ref.season ?? (info.series?.kind === 'tmdb' ? info.series.season : undefined);
     const episode = ref.episode ?? (info.series?.kind === 'tmdb' ? info.series.episode : undefined);
     if (

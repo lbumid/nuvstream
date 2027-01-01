@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { describe, it } from 'node:test';
 
 import { compareVersions } from '../../plugins/update-rules.ts';
+import { formatUpdateSize, getUpdateBannerModel } from '../banner.ts';
 import { type GithubRelease, plainNotes, releasesUrl, selectUpdate } from '../releases.ts';
 import { CHECK_INTERVAL_MS, getUpdateSettings, isCheckDue, saveUpdateSettings } from '../settings.ts';
 
@@ -104,5 +105,86 @@ describe('app updates', () => {
     assert.equal(isCheckDue(settings, 1_000_000_000 + CHECK_INTERVAL_MS), true);
     assert.equal(isCheckDue(settings, 1), true);
     assert.equal(isCheckDue({ ...settings, lastCheckedAt: 0, autoCheck: false }, 1_000_000_000), false);
+  });
+});
+
+describe('update banner', () => {
+  const sampleUpdate = {
+    version: '0.2.0',
+    notes: '• Faster startup',
+    apkUrl: 'https://github.com/lbumid/nuvstream/releases/download/v0.2.0/nuvstream-0.2.0-arm64-v8a.apk',
+    apkName: 'nuvstream-0.2.0-arm64-v8a.apk',
+    apkSize: 42 * 1024 * 1024,
+  };
+
+  const base = {
+    canUpdate: true,
+    inPlayer: false,
+    update: sampleUpdate,
+    dismissed: null,
+    downloading: false,
+    progress: null,
+    downloadedVersion: null,
+    error: null,
+  };
+
+  it('formats sizes compactly', () => {
+    assert.equal(formatUpdateSize(0), '0 B');
+    assert.equal(formatUpdateSize(512), '512 B');
+    assert.equal(formatUpdateSize(2.5 * 1024 * 1024), '2.5 MB');
+    assert.equal(formatUpdateSize(42 * 1024 * 1024), '42 MB');
+  });
+
+  it('hides when unsupported, in player, missing, or dismissed while idle', () => {
+    assert.equal(getUpdateBannerModel({ ...base, canUpdate: false }), null);
+    assert.equal(getUpdateBannerModel({ ...base, inPlayer: true }), null);
+    assert.equal(getUpdateBannerModel({ ...base, update: null }), null);
+    assert.equal(getUpdateBannerModel({ ...base, dismissed: '0.2.0' }), null);
+  });
+
+  it('shows update available state and disables info when notes are empty', () => {
+    const model = getUpdateBannerModel(base);
+    assert.deepEqual(model, {
+      title: '0.2.0 • 42 MB',
+      subtitle: 'Update available',
+      progress: 0,
+      actionLabel: 'Update',
+      showAction: true,
+      showClose: true,
+      hasNotes: true,
+      isError: false,
+      isDownloading: false,
+      isReady: false,
+    });
+    assert.equal(getUpdateBannerModel({ ...base, update: { ...sampleUpdate, notes: '   ' } })?.hasNotes, false);
+  });
+
+  it('shows preparing and downloading progress with actions hidden', () => {
+    const preparing = getUpdateBannerModel({ ...base, dismissed: '0.2.0', downloading: true, progress: null });
+    assert.equal(preparing?.subtitle, 'Preparing download…');
+    assert.equal(preparing?.progress, 0);
+    assert.equal(preparing?.showAction, false);
+    assert.equal(preparing?.showClose, false);
+
+    const active = getUpdateBannerModel({ ...base, downloading: true, progress: 0.427 });
+    assert.equal(active?.subtitle, 'Downloading 42%');
+    assert.equal(active?.progress, 0.427);
+    assert.equal(active?.showAction, false);
+    assert.equal(active?.showClose, false);
+    assert.equal(active?.hasNotes, true);
+  });
+
+  it('shows ready-to-install and retry states', () => {
+    const ready = getUpdateBannerModel({ ...base, downloadedVersion: '0.2.0' });
+    assert.equal(ready?.subtitle, 'A new version is ready to install.');
+    assert.equal(ready?.actionLabel, 'Install');
+    assert.equal(ready?.showAction, true);
+    assert.equal(ready?.showClose, true);
+    assert.equal(ready?.progress, 0);
+
+    const failed = getUpdateBannerModel({ ...base, dismissed: '0.2.0', error: 'Network error' });
+    assert.equal(failed?.subtitle, 'Network error');
+    assert.equal(failed?.actionLabel, 'Retry');
+    assert.equal(failed?.isError, true);
   });
 });

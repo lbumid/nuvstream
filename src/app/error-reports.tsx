@@ -2,6 +2,7 @@ import * as Linking from 'expo-linking';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Screen } from '@/shared/ui/screen';
 import { Button, Chip, EmptyState, Input, Notice } from '@/shared/ui/controls';
@@ -65,6 +66,7 @@ function formatTime(ts: number): string {
 export default function ErrorReportsScreen() {
   const params = useLocalSearchParams<{ compose?: string; reportId?: string }>();
   const reports = useErrorReports();
+  const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState<ErrorCategory | 'all'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(params.reportId ?? null);
   const [showPromptId, setShowPromptId] = useState<string | null>(null);
@@ -172,7 +174,7 @@ export default function ErrorReportsScreen() {
 
   return (
     <Screen title="Error reports">
-    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 14 }}>
+    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 48 + insets.bottom, gap: 14 }}>
       <View className="flex-row flex-wrap items-center gap-2">
         <Button
           label={composing ? 'Cancel' : 'Report Issue'}

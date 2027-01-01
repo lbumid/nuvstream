@@ -5,7 +5,7 @@ import { parseClearKeys } from '../../sources/clear-keys.ts';
 import { normalizeCloudstreamLinks } from '../../sources/normalize.ts';
 import { DEFAULT_PREFERENCES, parsePreferences } from '../preferences.ts';
 import { isNetworkError } from '../recovery.ts';
-import { addonBaseUrl, addonSubtitlesPath, addonTracks, offersSubtitles } from '../subtitle-addons.ts';
+import { addonTracks } from '../subtitle-addons.ts';
 import { findSubtitleDelay } from '../subtitle-sync.ts';
 import { type Cue, isStyledSubtitle, withoutSdh } from '../subtitles.ts';
 
@@ -57,16 +57,9 @@ test('tells styled subtitle files from plain ones', () => {
   assert.equal(isStyledSubtitle('1\n00:00:01,000 --> 00:00:02,000\nHi'), false);
 });
 
-test('reads add-on addresses, manifests and subtitles', () => {
-  assert.equal(addonBaseUrl(' https://x.example/abc/manifest.json '), 'https://x.example/abc');
-  assert.equal(addonBaseUrl('stremio://x.example/manifest.json'), 'https://x.example');
-  assert.equal(addonBaseUrl('hello'), null);
-  assert.equal(offersSubtitles({ resources: ['stream', { name: 'subtitles' }] }), true);
-  assert.equal(offersSubtitles({ resources: ['stream'] }), false);
-  assert.equal(addonSubtitlesPath('tt1', { season: 2, episode: 3 }), '/subtitles/series/tt1:2:3.json');
-  assert.equal(addonSubtitlesPath('tt1', null), '/subtitles/movie/tt1.json');
+test('reads add-on subtitles', () => {
   const list = { subtitles: [{ url: 'https://a/1.srt', lang: 'eng' }, { url: 'https://a/1.srt', lang: 'eng' }, { url: 5 }] };
-  assert.deepEqual(addonTracks({ url: 'https://a', name: 'A' }, list), [{ url: 'https://a/1.srt', language: 'eng', addon: 'A' }]);
+  assert.deepEqual(addonTracks({ name: 'A' }, list), [{ url: 'https://a/1.srt', language: 'eng', addon: 'A' }]);
 });
 
 test('reads ClearKey keys in every form plugins use', () => {

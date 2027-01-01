@@ -1,12 +1,9 @@
-export type AvatarCategory = 'breaking-bad' | 'superhero' | 'cartoon' | 'cinema';
-
 export type CharacterAvatar = {
   id: string;
   name: string;
-  subtitle: string;
-  category: AvatarCategory;
-  bgColor: string;
-  accentColor: string;
+  description: string;
+  /** The two stops of the gradient ring drawn round the picture. */
+  ring: readonly [string, string];
 };
 
 export type Profile = {

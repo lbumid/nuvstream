@@ -308,13 +308,32 @@ type SimklPlaybackRow = {
   movie?: { title?: string; ids?: { tmdb?: number | string; imdb?: string } };
   show?: { title?: string; ids?: { tmdb?: number | string; imdb?: string } };
   anime?: { title?: string; ids?: { tmdb?: number | string; imdb?: string } };
-  episode?: { season?: number; number?: number };
+  episode?: { season?: number; number?: number; tvdb_season?: number; tvdb_number?: number };
 };
 
 function asNumber(value: number | string | undefined): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
   return null;
+}
+
+/** Anime rows are numbered as on AniDB; our resume keys follow the TVDB-style numbering. */
+function episodeNumbering(row: SimklPlaybackRow): { season: number | null; episode: number | null } {
+  const { season, number, tvdb_season: tvdbSeason, tvdb_number: tvdbNumber } = row.episode ?? {};
+  if (
+    row.anime &&
+    !row.show &&
+    Number.isInteger(tvdbSeason) &&
+    Number.isInteger(tvdbNumber) &&
+    tvdbSeason! >= 0 &&
+    tvdbNumber! > 0
+  ) {
+    return { season: tvdbSeason!, episode: tvdbNumber! };
+  }
+  return {
+    season: typeof season === 'number' ? season : null,
+    episode: typeof number === 'number' ? number : null,
+  };
 }
 
 export async function fetchSimklPlayback(
@@ -360,11 +379,39 @@ export async function fetchSimklPlayback(
         pausedAt: row.paused_at ?? null,
         tmdbId: asNumber(parent.ids?.tmdb),
         imdbId: typeof parent.ids?.imdb === 'string' ? parent.ids.imdb : null,
-        season: typeof row.episode.season === 'number' ? row.episode.season : null,
-        episode: typeof row.episode.number === 'number' ? row.episode.number : null,
+        ...episodeNumbering(row),
         title: parent.title ?? null,
       });
     }
   }
   return items;
+}
+
+/** An authenticated Simkl call that answers with the parsed body, or throws. */
+export async function simklRequest<T>(
+  transport: HttpTransport,
+  credentials: ServiceCredentials,
+  accessToken: string,
+  appVersion: string,
+  method: 'GET' | 'POST',
+  path: string,
+  query: Record<string, string> = {},
+  body?: unknown,
+): Promise<T> {
+  const extra = new URLSearchParams(query).toString();
+  const res = await transport({
+    url: `${apiUrl(path, credentials.clientId, appVersion)}${extra ? `&${extra}` : ''}`,
+    method,
+    headers: apiHeaders(accessToken, appVersion),
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  const parsed = parseJson<T & { error?: string; message?: string }>(res.bodyText);
+  if (res.status < 200 || res.status >= 300) {
+    throw new SyncApiError(
+      parsed?.message || `Simkl answered with HTTP ${res.status}.`,
+      res.status,
+      parsed?.error,
+    );
+  }
+  return parsed as T;
 }

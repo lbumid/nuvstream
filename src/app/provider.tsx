@@ -1,6 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback } from 'react';
-import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CheckIcon, XIcon } from '@/shared/ui/icons';
 import { Screen } from '@/shared/ui/screen';
@@ -11,16 +12,19 @@ import { recordErrorReport, sendReportToAiAgent } from '@/shared/services/errorR
 import { createPlaybackSession } from '@/shared/services/player/playback-session';
 import { setPendingPlaybackSession } from '@/shared/services/player/session-bridge';
 import { usePluginManager } from '@/shared/services/plugins/use-plugin-manager';
+import { pluginProviders } from '@/shared/services/providers/providers';
 import { runProviderTest, testSummary, useProviderTests } from '@/shared/services/providers/test-store';
 import { useColors } from '@/shared/theme/index';
 
 /** One provider: its switch, a test that runs it for real, and everything else done to it. */
 export default function ProviderScreen() {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const { pluginId } = useLocalSearchParams<{ pluginId: string }>();
   const pm = usePluginManager();
   const { results } = useProviderTests();
   const { reload } = pm;
+  const [picked, setPicked] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -39,7 +43,10 @@ export default function ProviderScreen() {
 
   const catalog = pm.catalog.find((p) => p.id === plugin.id);
   const repo = pm.repositories.find((r) => r.url === plugin.repositoryUrl);
-  const result = results.get(plugin.id);
+  // Browse and test act on one provider of an extension that has several.
+  const providers = pluginProviders(plugin);
+  const target = providers.find((p) => p.id === picked) ?? providers[0]!;
+  const result = results.get(target.id);
   const summary = testSummary(result);
   const sources = result && !result.running ? result.sources : [];
   const update = plugin.status === 'update' || (catalog && catalog.version !== plugin.version);
@@ -53,7 +60,7 @@ export default function ProviderScreen() {
   ].filter((row): row is [string, string] => Boolean(row[1]));
 
   const play = (index: number) => {
-    setPendingPlaybackSession(createPlaybackSession(`${plugin.name} test`, `test:${plugin.id}`, sources, index, 0));
+    setPendingPlaybackSession(createPlaybackSession(`${target.name} test`, `test:${target.id}`, sources, index, 0));
     router.push('/player');
   };
 
@@ -69,7 +76,7 @@ export default function ProviderScreen() {
 
   return (
     <Screen title={plugin.name}>
-    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 14 }}>
+    <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, paddingBottom: 40 + insets.bottom, gap: 14 }}>
       <View className="flex-row items-center gap-3 rounded-[22px] bg-grouped-card p-4">
         <View className="flex-1">
           <Text className="font-t3-bold text-base text-foreground">{plugin.enabled ? 'Enabled' : 'Disabled'}</Text>
@@ -131,13 +138,50 @@ export default function ProviderScreen() {
         />
       ) : null}
 
+      {providers.length > 1 ? (
+        <View className="gap-2">
+          <Text className="font-t3-medium text-sm text-foreground-muted">
+            {`${providers.length} providers · tap one to browse or test it`}
+          </Text>
+          {providers.map((p) => (
+            <View
+              key={p.id}
+              className={`flex-row items-center gap-3 rounded-2xl border p-3 ${p.id === target.id ? 'border-primary' : 'border-border'}`}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: p.id === target.id }}
+                onPress={() => setPicked(p.id)}
+                className="flex-1 active:opacity-60"
+              >
+                <Text className="font-t3-bold text-base text-foreground">{p.name}</Text>
+                <Text className="font-t3-regular text-xs text-foreground-muted" numberOfLines={1}>
+                  {[p.language, p.types.join(', ')].filter(Boolean).join(' · ')}
+                </Text>
+              </Pressable>
+              <ThemedSwitch
+                value={!plugin.disabledProviders?.includes(p.name)}
+                disabled={!plugin.enabled}
+                accessibilityLabel={`Enable ${p.name}`}
+                onValueChange={(value) => void pm.setProviderEnabled(plugin.id, p.name, value)}
+              />
+            </View>
+          ))}
+        </View>
+      ) : null}
+
       <View className="flex-row flex-wrap gap-2">
         {plugin.origin === 'cloudstream' ? (
           <Button
             label="Browse"
             variant="secondary"
-            disabled={!plugin.enabled}
-            onPress={() => router.push({ pathname: '/browse', params: { pluginId: plugin.id } })}
+            disabled={!target.enabled}
+            onPress={() =>
+              router.push({
+                pathname: '/browse',
+                params: { pluginId: plugin.id, ...(target.engineName ? { provider: target.engineName } : {}) },
+              })
+            }
           />
         ) : (
           <Button
@@ -158,7 +202,7 @@ export default function ProviderScreen() {
       <Button
         label={result?.running ? 'Testing…' : 'Test provider'}
         disabled={result?.running}
-        onPress={() => void runProviderTest(plugin)}
+        onPress={() => void runProviderTest(plugin, target)}
       />
       {result?.running ? <ActivityIndicator color={colors.primary} /> : null}
       {summary && !result?.running ? (

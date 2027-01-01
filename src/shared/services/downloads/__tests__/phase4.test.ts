@@ -7,6 +7,7 @@ import { describe, it } from 'node:test';
 import { openTestDrizzleDb } from '../../plugins/__tests__/helpers.ts';
 import { LATEST_SCHEMA_VERSION, getUserVersion, migrateDatabase } from '../../plugins/database.ts';
 import type { StreamSource } from '../../sources/types.ts';
+import { DEFAULT_USER_AGENT } from '../../sources/user-agent.ts';
 import { DownloadManager } from '../download-manager.ts';
 import { DownloadStore } from '../download-store.ts';
 import {
@@ -101,6 +102,41 @@ describe('Phase 4 DownloadManager (Drizzle + SQLite)', () => {
       await dm.delete(done.id);
       assert.equal(dm.list().length, 0);
       assert.equal(fs.existsSync(done.localPath!), false);
+    } finally {
+      close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('downloads with the default User-Agent unless the source supplies one', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nuvstream-dl-'));
+    const { db, close } = openTestDrizzleDb(path.join(dir, 'test.db'));
+    try {
+      migrateDatabase(db);
+      const sent: Record<string, string>[] = [];
+      const dm = new DownloadManager({
+        store: new DownloadStore(db),
+        executor: createFakeExecutor(dir, {
+          run: async (record) => {
+            sent.push(record.headers);
+            throw new Error('Connection lost');
+          },
+        }),
+      });
+      const plain = await dm.enqueue('Plain', makeSource({ id: 'plain' }));
+      await new Promise((r) => setTimeout(r, 20));
+      await dm.enqueue('Own', makeSource({ id: 'own', headers: { 'user-agent': 'Source/1.0' } }));
+      await new Promise((r) => setTimeout(r, 20));
+      await dm.resume(plain.id);
+      await new Promise((r) => setTimeout(r, 20));
+
+      const withDefault = { Referer: 'https://example.test', 'User-Agent': DEFAULT_USER_AGENT };
+      assert.deepEqual(sent, [withDefault, { 'User-Agent': 'Source/1.0' }, withDefault]);
+      // The record keeps what the source gave.
+      assert.deepEqual(dm.list().find((d) => d.id === plain.id)!.headers, { Referer: 'https://example.test' });
+
+      const mpv = fs.readFileSync('modules/engine/android/src/main/java/expo/modules/nuvstream/player/MpvPlayer.kt', 'utf8');
+      assert.ok(mpv.includes(`"${DEFAULT_USER_AGENT}"`));
     } finally {
       close();
       fs.rmSync(dir, { recursive: true, force: true });

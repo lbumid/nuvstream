@@ -34,17 +34,18 @@ import {
   SkipForwardIcon,
   XIcon,
 } from '@/shared/ui/icons';
-import { AudioPanel } from '@/app/player/_components/audio-panel';
-import { ActionButton, type Choice, IconButton, SidePanel } from '@/app/player/_components/parts';
-import { EpisodesPanel } from '@/app/player/_components/episodes-panel';
-import { LevelBar, type LevelBarHandle } from '@/app/player/_components/level-bar';
-import { FeedbackPill, NextEpisodeCard, ParentalGuide, SkipButton } from '@/app/player/_components/overlays';
-import { PlayerGestures } from '@/app/player/_components/player-gestures';
-import { SubtitleStylePanel } from '@/app/player/_components/subtitle-style-panel';
-import { SourcesPanel, type SubtitleRow } from '@/app/player/_components/sources-panel';
-import { ErrorScreen, OpeningScreen, PauseScreen } from '@/app/player/_components/screens';
-import { type InfoSection, StreamInfoPanel } from '@/app/player/_components/stream-info-panel';
-import { Timeline } from '@/app/player/_components/timeline';
+import { haptic } from '@/shared/ui/haptics';
+import { AudioPanel } from '@/features/player/audio-panel';
+import { ActionButton, type Choice, IconButton, SidePanel } from '@/features/player/parts';
+import { EpisodesPanel } from '@/features/player/episodes-panel';
+import { LevelBar, type LevelBarHandle } from '@/features/player/level-bar';
+import { FeedbackPill, NextEpisodeCard, ParentalGuide, SkipButton } from '@/features/player/overlays';
+import { PlayerGestures } from '@/features/player/player-gestures';
+import { SubtitleStylePanel } from '@/features/player/subtitle-style-panel';
+import { SourcesPanel, type SubtitleRow } from '@/features/player/sources-panel';
+import { ErrorScreen, OpeningScreen, PauseScreen } from '@/features/player/screens';
+import { type InfoSection, StreamInfoPanel } from '@/features/player/stream-info-panel';
+import { Timeline } from '@/features/player/timeline';
 import { toast } from '@/shared/ui/toast';
 import { recordErrorReport, sendReportToAiAgent } from '@/shared/services/errorReports/platform';
 import {
@@ -87,7 +88,7 @@ import { LONG_STALL_MS, START_TIMEOUT_MS, addStall, fallbackSession, isNetworkEr
 import { getResumePosition, saveResumePosition } from '@/shared/services/player/resume-store';
 import { takePendingPlaybackSession } from '@/shared/services/player/session-bridge';
 import { findLanguage, languageName, numberRepeats } from '@/shared/services/player/languages';
-import { EmbeddedSubtitleOverlay, SubtitleOverlay } from '@/app/player/_components/subtitle-overlay';
+import { EmbeddedSubtitleOverlay, SubtitleOverlay } from '@/features/player/subtitle-overlay';
 import { type Cue, isStyledSubtitle, parseSubtitles } from '@/shared/services/player/subtitles';
 import { saveWatchProgress, tmdbMediaKey } from '@/shared/services/library/watch-progress.repository';
 import { getDatabase, getPluginManager } from '@/shared/services/plugins/platform';
@@ -251,12 +252,18 @@ function Player({
   const playing = session?.sources[session.activeIndex];
   const mediaTitle = session?.info.title;
 
-  const swapPlayer = () => {
+  // A player that has failed may report 0, so the last position seen is kept.
+  const lastPosition = useRef(session?.positionSeconds ?? 0);
+  if (started && !failure && time.currentTime > 0) lastPosition.current = time.currentTime;
+  const lastDuration = useRef(0);
+  const currentPosition = useCallback(() => (player.currentTime > 0 ? player.currentTime : lastPosition.current), [player]);
+
+  const swapPlayer = useCallback(() => {
     resumeAt.current = currentPosition();
     setStarted(false);
     setSwappedFor(slot);
     setMessage({ text: `Trying ${usesMpv ? 'ExoPlayer' : 'the MPV player'}…`, long: true });
-  };
+  }, [currentPosition, slot, usesMpv]);
   useEventListener(exoPlayer as unknown as EventEmitter<ExoPlayerEvents>, 'videoUnsupported', () => {
     if (preferences.engine === 'auto' && swappedFor !== slot) swapPlayer();
   });
@@ -287,15 +294,20 @@ function Player({
       setErrorText(null);
       setStarted(true);
     }
-  }, [mediaTitle, playing?.pluginId, playing?.provider, statusEvent, usesMpv, swappedFor, slot, preferences.engine]);
+  }, [mediaTitle, playing?.pluginId, playing?.provider, statusEvent, usesMpv, swappedFor, slot, preferences.engine, swapPlayer]);
 
+  const initialBrightness = useRef({
+    remember: preferences.rememberBrightness,
+    value: preferences.brightness,
+  });
   // Landscape without system bars, and the brightness goes back to the phone's own afterwards.
   useEffect(() => {
     void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => undefined);
     NavigationBar.setHidden(true);
-    if (preferences.rememberBrightness && preferences.brightness >= 0) {
-      levels.current.brightness = preferences.brightness;
-      void Brightness.setBrightnessAsync(preferences.brightness).catch(() => undefined);
+    const { remember, value } = initialBrightness.current;
+    if (remember && value >= 0) {
+      levels.current.brightness = value;
+      void Brightness.setBrightnessAsync(value).catch(() => undefined);
     }
     // Read ahead, so the first brightness swipe can start at once.
     void Brightness.getBrightnessAsync()
@@ -345,6 +357,15 @@ function Player({
     return () => clearTimeout(timer);
   }, [message]);
 
+  const touch = useCallback(() => setActivity((n) => n + 1), []);
+  const wasPlaying = useRef(false);
+  const closePanel = useCallback(() => {
+    setPanel(null);
+    if (wasPlaying.current) player.play();
+    wasPlaying.current = false;
+    touch();
+  }, [player, touch]);
+
   // Back closes a panel first, and does nothing while locked.
   useEffect(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -354,7 +375,7 @@ function Player({
       return true;
     });
     return () => listener.remove();
-  }, [panel, locked]);
+  }, [panel, locked, closePanel]);
 
   useEffect(() => {
     engine.setPlayerOptions(playerOptions(preferences, audioDelay, subtitleDelay));
@@ -460,19 +481,20 @@ function Player({
   }, [preferences.parentalGuide, isPlaying, warnings, imdbId]);
 
   const series = session?.info.series;
-  const episodeNumbers = series?.kind === 'tmdb' ? `${series.season}:${series.episode}` : null;
+  const hasSeries = Boolean(series);
+  const episodeNumbers = series && series.kind !== 'cloudstream' ? `${episodeOf(series).season}:${episodeOf(series).episode}` : null;
   const [introDb, setIntroDb] = useState<Segment[]>([]);
   useEffect(() => {
     setIntroDb([]);
     // Without its season and episode, a show's times cannot be told apart.
-    if (!imdbId || (series && !episodeNumbers)) return;
+    if (!imdbId || (hasSeries && !episodeNumbers)) return;
     const [season, episode] = episodeNumbers?.split(':').map(Number) ?? [];
     const controller = new AbortController();
     void loadSegments(imdbId, episodeNumbers ? { season: season!, episode: episode! } : null, controller.signal).then((found) => {
       if (!controller.signal.aborted) setIntroDb(found);
     });
     return () => controller.abort();
-  }, [imdbId, episodeNumbers]);
+  }, [imdbId, hasSeries, episodeNumbers]);
   const animeTimes = useAnimeSegments(session, preferences.animeSkip, preferences.animeSkipClientId);
   // The video's own chapters are exact, so they go before times made for another cut of it.
   const segments = mergeSegments(introDb, chapterSegments(chapters, duration), animeTimes);
@@ -515,6 +537,7 @@ function Player({
           episodeLine: session.info.episodeLine ?? null,
           pluginId: session.info.library?.pluginId ?? null,
           pageUrl: session.info.library?.pageUrl ?? null,
+          provider: session.info.library?.provider ?? null,
           position: player.currentTime,
           duration: player.duration,
           updatedAt: Date.now(),
@@ -539,20 +562,22 @@ function Player({
     duration: 0,
   });
 
-  const close = () => {
+  const close = useCallback(() => {
     void persistPosition();
-    if (syncStateRef.current.media) {
+    if (syncStateRef.current.media && syncStateRef.current.duration > 0) {
       void scrobbler.stop(syncStateRef.current.media, syncStateRef.current.position, syncStateRef.current.duration);
     }
     router.back();
-  };
+  }, [persistPosition]);
 
-  const touch = () => setActivity((n) => n + 1);
   const seekedAt = useRef(0);
-  const seekTo = (seconds: number) => {
-    seekedAt.current = Date.now();
-    player.currentTime = Math.min(duration || seconds, Math.max(0, seconds));
-  };
+  const seekTo = useCallback(
+    (seconds: number) => {
+      seekedAt.current = Date.now();
+      player.currentTime = Math.min(duration || seconds, Math.max(0, seconds));
+    },
+    [player, duration],
+  );
 
   // Repeated double taps add up into one figure.
   const skips = useRef({ total: 0, time: 0 });
@@ -608,6 +633,7 @@ function Player({
   };
 
   const onHold = (active: boolean) => {
+    if (active) haptic();
     player.playbackRate = active ? preferences.holdSpeed : speed;
     setMessage(active ? { text: `${preferences.holdSpeed}x`, icon: GaugeIcon, held: true } : null);
   };
@@ -628,31 +654,30 @@ function Player({
     touch();
   };
 
-  const switchTo = (next: NonNullable<typeof session>) => {
-    cancelNext();
-    setErrorText(null);
-    setStarted(false);
-    setSubtitleTrack(null);
-    setSubtitleDelay(0);
-    autoSelected.current = { subtitle: false, audio: false };
-    resumeAt.current = next.positionSeconds;
-    lastPosition.current = next.positionSeconds;
-    stalls.current = [];
-    setSession(next);
-  };
-  // A player that has failed may report 0, so the last position seen is kept.
-  const lastPosition = useRef(session?.positionSeconds ?? 0);
-  if (started && !failure && time.currentTime > 0) lastPosition.current = time.currentTime;
-  const currentPosition = () => (player.currentTime > 0 ? player.currentTime : lastPosition.current);
+  const switchTo = useCallback(
+    (next: NonNullable<typeof session>) => {
+      cancelNext();
+      setErrorText(null);
+      setStarted(false);
+      setSubtitleTrack(null);
+      setSubtitleDelay(0);
+      autoSelected.current = { subtitle: false, audio: false };
+      resumeAt.current = next.positionSeconds;
+      lastPosition.current = next.positionSeconds;
+      stalls.current = [];
+      setSession(next);
+    },
+    [cancelNext],
+  );
 
   // Trakt/Simkl scrobbling (event-driven only: start, pause, stop, end) and remote resume.
   const syncMedia = extractMediaIds(session?.info);
-  const lastDuration = useRef(0);
-  if (duration > 0) lastDuration.current = duration;
+  // Until the current source has started, the player may still report the previous one's duration.
+  if (started && duration > 0) lastDuration.current = duration;
   syncStateRef.current = {
     media: syncMedia,
     position: currentPosition(),
-    duration: duration > 0 ? duration : lastDuration.current,
+    duration: started && duration > 0 ? duration : lastDuration.current,
   };
   const hasDuration = duration > 0;
 
@@ -780,27 +805,31 @@ function Player({
     return () => clearTimeout(timer);
   }, [stalled]);
 
-  const playEpisode = async (item: EpisodeItem, sources: StreamSource[], index: number) => {
-    if (!session?.info.series) return;
-    await persistPosition();
-    if (syncStateRef.current.media && syncStateRef.current.duration > 0) {
-      void scrobbler.stop(syncStateRef.current.media, syncStateRef.current.position, syncStateRef.current.duration);
-    }
-    const { store } = await getPluginManager();
-    const info = {
-      ...session.info,
-      ref: item.ref,
-      series: atEpisode(session.info.series, item),
-      episodeLine: episodeLine(item),
-      description: item.description || session.info.description,
-    };
-    switchTo(createPlaybackSession(info.title, item.resumeKey, sources, index, getResumePosition(store, item.resumeKey), info));
-    wasPlaying.current = false;
-    setPanel(null);
-    setControls(true);
-  };
+  const playEpisode = useCallback(
+    async (item: EpisodeItem, sources: StreamSource[], index: number) => {
+      if (!session?.info.series) return;
+      await persistPosition();
+      if (syncStateRef.current.media && syncStateRef.current.duration > 0) {
+        void scrobbler.stop(syncStateRef.current.media, syncStateRef.current.position, syncStateRef.current.duration);
+      }
+      const { store } = await getPluginManager();
+      const info = {
+        ...session.info,
+        ref: item.ref,
+        series: atEpisode(session.info.series, item),
+        episodeLine: episodeLine(item),
+        description: item.description || session.info.description,
+      };
+      lastDuration.current = 0;
+      switchTo(createPlaybackSession(info.title, item.resumeKey, sources, index, getResumePosition(store, item.resumeKey), info));
+      wasPlaying.current = false;
+      setPanel(null);
+      setControls(true);
+    },
+    [session, persistPosition, switchTo],
+  );
 
-  const playNext = async () => {
+  const playNext = useCallback(async () => {
     if (!nextEpisode || !activeSource) return;
     if (nextSearch.current) return;
     const controller = new AbortController();
@@ -817,7 +846,7 @@ function Player({
     }
     setMessage(null);
     await playEpisode(nextEpisode, sources, 0);
-  };
+  }, [nextEpisode, activeSource, cancelNext, playEpisode]);
 
   /** Set once the card has been swiped away, for the episode playing. */
   const [nextDismissed, setNextDismissed] = useState(false);
@@ -862,7 +891,7 @@ function Player({
       void playNext();
     }, 1000);
     return () => clearTimeout(timer);
-  }, [countdown, findingNext, panel, isPlaying, ended, stillWatching]);
+  }, [countdown, findingNext, panel, isPlaying, ended, stillWatching, close, playNext]);
 
   // Pressing play while being asked answers the question.
   const asking = stillWatching && nextDue;
@@ -900,7 +929,7 @@ function Player({
     autoSkipped.current.add(segmentKey);
     seekTo(segment.end);
     setMessage({ text: skipLabel(segment, duration).replace('Skip', 'Skipped'), icon: SkipForwardIcon });
-  }, [preferences.autoSkip, segmentKey]);
+  }, [preferences.autoSkip, segment, segmentKey, seekTo, duration]);
 
   const openExternally = () => {
     if (!playable) return;
@@ -910,17 +939,10 @@ function Player({
       .catch(() => toast('No other video player is installed'));
   };
 
-  const wasPlaying = useRef(false);
   const openPanel = (which: NonNullable<typeof panel>) => {
     wasPlaying.current = isPlaying;
     player.pause();
     setPanel(which);
-  };
-  const closePanel = () => {
-    setPanel(null);
-    if (wasPlaying.current) player.play();
-    wasPlaying.current = false;
-    touch();
   };
 
   if (!session || !activeSource) {
@@ -1323,7 +1345,7 @@ function Player({
           {!started && !overlayOpen && !preferences.loadingScreen ? (
             <View style={StyleSheet.absoluteFill} className="items-center justify-center bg-black">
               <ActivityIndicator size="large" color="#ffffff" />
-              <View className="absolute right-6 top-4">
+              <View className="absolute" style={{ right: 24 + insets.right, top: 16 + insets.top }}>
                 <IconButton icon={XIcon} label="Close player" onPress={close} />
               </View>
             </View>
@@ -1427,6 +1449,10 @@ function Player({
 
 const episodeOf = (series: NonNullable<PlaybackSession['info']['series']>) => {
   if (series.kind === 'tmdb') return { season: series.season, episode: series.episode };
+  if (series.kind === 'addon') {
+    const at = series.videos.findIndex((video) => video.id === series.videoId);
+    return { season: series.videos[at]?.season ?? 1, episode: series.videos[at]?.episode ?? at + 1 };
+  }
   const index = series.episodes.findIndex((ep) => ep.data === series.data);
   return { season: series.episodes[index]?.season ?? 1, episode: series.episodes[index]?.episode ?? index + 1 };
 };
@@ -1437,16 +1463,23 @@ function useAddonSubtitles(session: PlaybackSession | null) {
   const key = session?.resumeKey ?? '';
   const imdbId = session?.info.imdbId;
   const series = session?.info.series;
+  const episode = series ? episodeOf(series) : null;
+  const hasEpisode = episode !== null;
+  const season = episode?.season ?? 0;
+  const episodeNumber = episode?.episode ?? 0;
   useEffect(() => {
     const controller = new AbortController();
     void getPluginManager()
-      .then(({ store }) => (imdbId ? loadAddonSubtitles(getSubtitleAddons(store), imdbId, series ? episodeOf(series) : null, controller.signal) : []))
+      .then(({ store }) =>
+        imdbId
+          ? loadAddonSubtitles(getSubtitleAddons(store), imdbId, hasEpisode ? { season, episode: episodeNumber } : null, controller.signal)
+          : [],
+      )
       .then((tracks) => {
         if (!controller.signal.aborted) setFound({ key, tracks });
       });
     return () => controller.abort();
-    // The key stands for the title and episode.
-  }, [key, imdbId]);
+  }, [key, imdbId, hasEpisode, season, episodeNumber]);
   const done = found?.key === key;
   return { addonSubtitles: done ? found.tracks : NO_TRACKS, addonsDone: done };
 }
@@ -1456,11 +1489,16 @@ const NO_TRACKS: SubtitleTrack[] = [];
 function useAnimeSegments(session: PlaybackSession | null, enabled: boolean, clientId: string) {
   const [found, setFound] = useState<Segment[]>([]);
   const key = session?.resumeKey;
+  const titlesKey = JSON.stringify(session?.info.animeTitles ?? []);
+  const series = session?.info.series;
+  const episode = series ? episodeOf(series) : null;
+  const season = episode?.season ?? null;
+  const episodeNumber = episode?.episode ?? 1;
   useEffect(() => {
     setFound([]);
-    const { animeTitles, series } = session?.info ?? {};
-    if (!enabled || !animeTitles?.length) return;
-    const at = series ? episodeOf(series) : { season: null, episode: 1 };
+    const animeTitles = JSON.parse(titlesKey) as string[];
+    if (!enabled || !animeTitles.length) return;
+    const at = { season, episode: episodeNumber };
     // Anime sites give each season its own page, named after it.
     const named = splitSeason(animeTitles[0]!);
     const anime = at.season === 1 && named.season > 1 ? { titles: [named.name], season: named.season, episode: at.episode } : { titles: animeTitles, ...at };
@@ -1469,7 +1507,7 @@ function useAnimeSegments(session: PlaybackSession | null, enabled: boolean, cli
       if (!controller.signal.aborted) setFound(segments);
     });
     return () => controller.abort();
-  }, [key, enabled, clientId]);
+  }, [key, enabled, clientId, titlesKey, season, episodeNumber]);
   return found;
 }
 

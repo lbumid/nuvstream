@@ -61,6 +61,7 @@ function ServiceSection({
   const [clientId, setClientId] = useState(settings.clientId);
   const [clientSecret, setClientSecret] = useState(settings.clientSecret);
   const [builtInClient, setBuiltInClient] = useState(false);
+  const [ownClient, setOwnClient] = useState(false);
   const [challenge, setChallenge] = useState<DeviceCodeChallenge | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: 'info' | 'error' } | null>(null);
@@ -176,8 +177,11 @@ function ServiceSection({
     );
   }
 
+  // With a Client ID built in, signing in is one button.
+  const askForClient = ownClient || !builtInClient;
+
   return (
-    <ListSection title={meta.name} footer={meta.footer}>
+    <ListSection title={meta.name} footer={askForClient ? meta.footer : undefined}>
       <View className="gap-3 p-4">
         {challenge ? (
           <>
@@ -200,28 +204,34 @@ function ServiceSection({
           </>
         ) : (
           <>
-            <Input
-              value={clientId}
-              onChangeText={setClientId}
-              placeholder={builtInClient ? 'Built-in Client ID (replace to use your own)' : `${meta.name} Client ID`}
-              accessibilityLabel={`${meta.name} Client ID`}
-            />
-            <Input
-              value={clientSecret}
-              onChangeText={setClientSecret}
-              placeholder={meta.secretPlaceholder}
-              secureTextEntry
-              accessibilityLabel={`${meta.name} Client Secret`}
-            />
+            {askForClient ? (
+              <>
+                <Input
+                  value={clientId}
+                  onChangeText={setClientId}
+                  placeholder={`${meta.name} Client ID`}
+                  accessibilityLabel={`${meta.name} Client ID`}
+                />
+                <Input
+                  value={clientSecret}
+                  onChangeText={setClientSecret}
+                  placeholder={meta.secretPlaceholder}
+                  secureTextEntry
+                  accessibilityLabel={`${meta.name} Client Secret`}
+                />
+              </>
+            ) : null}
             <Button
               label={busy ? 'Starting sign-in…' : `Sign in with ${meta.name}`}
               disabled={busy || (!clientId.trim() && !builtInClient)}
               onPress={() => void connect()}
             />
             <Button
-              label={`Register a ${meta.name} API app`}
+              label={askForClient ? `Register a ${meta.name} API app` : 'Use your own Client ID'}
               variant="plain"
-              onPress={() => void Linking.openURL(meta.registerUrl).catch(() => undefined)}
+              onPress={() =>
+                askForClient ? void Linking.openURL(meta.registerUrl).catch(() => undefined) : setOwnClient(true)
+              }
             />
           </>
         )}
@@ -254,8 +264,8 @@ export default function WatchSyncScreen() {
         setSyncNotice({
           text:
             result.syncedCount === 0
-              ? 'Synced. No paused items found.'
-              : `Synced ${result.syncedCount} paused ${result.syncedCount === 1 ? 'item' : 'items'}.`,
+              ? 'Synced. Nothing new.'
+              : `Synced ${result.syncedCount} ${result.syncedCount === 1 ? 'item' : 'items'}.`,
           tone: 'info',
         });
       }
@@ -272,9 +282,9 @@ export default function WatchSyncScreen() {
     <Screen title="Watch history sync">
       <SettingsPage>
         {anyConnected ? (
-          <ListSection title="Playback progress" footer="Scrobbles are sent on play, pause, stop, and end—never on timers or seeks.">
+          <ListSection title="Sync" footer="Playback is sent to your accounts as you watch. Simkl also syncs Continue Watching, Plan to Watch and watched titles, including removals. Your earlier history is added to it when you sign in.">
             <ListRow
-              label={syncing ? 'Syncing…' : 'Sync playback progress'}
+              label={syncing ? 'Syncing…' : 'Sync now'}
               description={formatTimestamp(syncState.lastSyncedAt)}
               disabled={syncing}
               onPress={() => void runSync()}

@@ -6,6 +6,7 @@ import type { InstalledPlugin } from '@/shared/services/plugins/types';
 import { cloudstreamHome, createSourceResolverRuntime } from '@/shared/services/sources/platform';
 import { getTmdbApiKey } from '@/shared/services/sources/plugin-settings';
 import { redactSecrets } from '@/shared/utils/redact';
+import { type Provider, pluginProviders } from './providers';
 import { type ProviderTest, type TestStep, testProvider } from './test-provider';
 
 export type TestState = { running: true; steps: TestStep[] } | ({ running: false } & ProviderTest);
@@ -34,19 +35,27 @@ export function useProviderTests(): State {
   );
 }
 
-export async function runProviderTest(plugin: InstalledPlugin): Promise<void> {
-  if (state.results.get(plugin.id)?.running) return;
-  setResult(plugin.id, { running: true, steps: [] });
+async function runOne(plugin: InstalledPlugin, provider: Provider): Promise<void> {
+  const { id } = provider;
+  if (state.results.get(id)?.running) return;
+  setResult(id, { running: true, steps: [] });
   try {
     const manager = await getPluginManager();
     const key = getTmdbApiKey(manager.store);
     const clean = (steps: TestStep[]) =>
       steps.map((s) => ({ ...s, detail: redactSecrets(s.detail, key ? [key] : []) }));
-    const runtime = { ...(await createSourceResolverRuntime()), homeCloudstream: cloudstreamHome };
-    const result = await testProvider(plugin, manager.store.getCatalogPlugin(plugin.id), runtime, (steps) =>
-      setResult(plugin.id, { running: true, steps: clean(steps) }),
+    const runtime = {
+      ...(await createSourceResolverRuntime()),
+      homeCloudstream: (p: InstalledPlugin, name?: string | null) => cloudstreamHome(p, 1, name),
+    };
+    const result = await testProvider(
+      plugin,
+      manager.store.getCatalogPlugin(plugin.id),
+      runtime,
+      (steps) => setResult(id, { running: true, steps: clean(steps) }),
+      provider,
     );
-    setResult(plugin.id, { running: false, ...result, steps: clean(result.steps) });
+    setResult(id, { running: false, ...result, steps: clean(result.steps) });
     if (result.status === 'error') {
       const failedSteps = clean(result.steps)
         .filter((s) => !s.ok)
@@ -59,7 +68,7 @@ export async function runProviderTest(plugin: InstalledPlugin): Promise<void> {
         context: {
           operation: 'testProvider',
           pluginId: plugin.id,
-          pluginName: plugin.name,
+          pluginName: provider.name,
           pluginOrigin: plugin.origin,
           pluginVersion: plugin.version,
         },
@@ -73,26 +82,32 @@ export async function runProviderTest(plugin: InstalledPlugin): Promise<void> {
       context: {
         operation: 'testProvider',
         pluginId: plugin.id,
-        pluginName: plugin.name,
+        pluginName: provider.name,
         pluginOrigin: plugin.origin,
         pluginVersion: plugin.version,
       },
     });
-    setResult(plugin.id, { running: false, status: 'error', sources: [], steps: [{ label: 'Test', ok: false, detail }] });
+    setResult(id, { running: false, status: 'error', sources: [], steps: [{ label: 'Test', ok: false, detail }] });
   }
 }
 
-/** Tests a list of providers, a few at a time, until done or stopped. */
+/** Tests one provider, or every provider of the extension. */
+export async function runProviderTest(plugin: InstalledPlugin, provider?: Provider): Promise<void> {
+  for (const target of provider ? [provider] : pluginProviders(plugin)) await runOne(plugin, target);
+}
+
+/** Tests the providers of these plugins, a few at a time, until done or stopped. */
 export async function runProviderTests(plugins: InstalledPlugin[]): Promise<void> {
   if (state.batch) return;
   stopRequested = false;
-  const waiting = [...plugins];
+  const waiting = plugins.flatMap((plugin) => pluginProviders(plugin).map((provider) => ({ plugin, provider })));
+  const total = waiting.length;
   let done = 0;
-  set({ batch: { done, total: plugins.length } });
+  set({ batch: { done, total } });
   const worker = async () => {
-    for (let plugin = waiting.shift(); plugin && !stopRequested; plugin = waiting.shift()) {
-      await runProviderTest(plugin);
-      set({ batch: { done: ++done, total: plugins.length } });
+    for (let next = waiting.shift(); next && !stopRequested; next = waiting.shift()) {
+      await runOne(next.plugin, next.provider);
+      set({ batch: { done: ++done, total } });
     }
   };
   try {
@@ -100,6 +115,17 @@ export async function runProviderTests(plugins: InstalledPlugin[]): Promise<void
   } finally {
     set({ batch: null });
   }
+}
+
+/** The one result shown for an extension: a running test, else a failed one, else one that works. */
+export function extensionTest(results: State['results'], plugin: InstalledPlugin): TestState | undefined {
+  const tests = pluginProviders(plugin).flatMap((p) => results.get(p.id) ?? []);
+  return (
+    tests.find((t) => t.running) ??
+    tests.find((t) => !t.running && t.status === 'error') ??
+    tests.find((t) => !t.running && t.status === 'works') ??
+    tests[0]
+  );
 }
 
 export function stopProviderTests(): void {

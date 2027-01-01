@@ -2,7 +2,7 @@ import { Pressable, Text, TextInput, type TextInputProps, View } from 'react-nat
 
 import { useColors } from '@/shared/theme/index';
 
-import { SearchIcon } from './icons';
+import { SearchIcon, XIcon } from './icons';
 
 type ButtonProps = {
   label: string;
@@ -29,6 +29,9 @@ export function Button({ label, onPress, variant = 'primary', disabled }: Button
   );
 }
 
+// Chips and segments sit on the screen and on grouped cards, so their resting fill is a tint
+// of the text color: a surface token would vanish against one of the two.
+
 /** A selectable pill, for filters that can scroll or wrap. */
 export function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
   return (
@@ -36,7 +39,7 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      className={`rounded-2xl px-3 py-2 active:opacity-70 ${selected ? 'bg-primary' : 'bg-grouped-card'}`}
+      className={`rounded-2xl px-3 py-2 active:opacity-70 ${selected ? 'bg-primary' : 'bg-foreground/10'}`}
     >
       <Text className={`font-t3-medium text-sm ${selected ? 'text-primary-foreground' : 'text-foreground'}`}>
         {label}
@@ -74,7 +77,7 @@ export function SegmentedControl<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <View className="flex-row rounded-full bg-grouped-card p-[3px]">
+    <View className="flex-row rounded-full bg-foreground/10 p-[3px]">
       {options.map(([option, label]) => {
         const selected = option === value;
         return (
@@ -111,8 +114,9 @@ export function Input({ className = '', ...props }: TextInputProps) {
   );
 }
 
-export function SearchField(props: TextInputProps) {
+export function SearchField({ onClear, ...props }: TextInputProps & { onClear?: () => void }) {
   const colors = useColors();
+  const hasText = !!props.value;
   return (
     <View className="flex-row items-center gap-2 rounded-full border border-input-border bg-input px-4">
       <SearchIcon size={18} color={colors.muted} />
@@ -123,6 +127,17 @@ export function SearchField(props: TextInputProps) {
         {...props}
         className="flex-1 py-2.5 font-t3-regular text-base text-foreground"
       />
+      {onClear && hasText ? (
+        <Pressable
+          onPress={onClear}
+          accessibilityRole="button"
+          accessibilityLabel="Clear search"
+          hitSlop={10}
+          className="h-7 w-7 items-center justify-center rounded-full bg-grouped-card active:opacity-75"
+        >
+          <XIcon size={14} color={colors.foreground} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }

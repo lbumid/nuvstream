@@ -8,8 +8,19 @@ import {
   saveServiceAuth,
   saveSyncedProgress,
 } from './settings.ts';
-import { fetchSimklPlayback, refreshSimklToken, scrobbleSimkl } from './simkl-client.ts';
-import { SyncApiError, fetchTraktPlayback, refreshTraktToken, scrobbleTrakt } from './trakt-client.ts';
+import {
+  fetchSimklPlayback,
+  refreshSimklToken,
+  revokeSimklToken,
+  scrobbleSimkl,
+} from './simkl-client.ts';
+import {
+  SyncApiError,
+  fetchTraktPlayback,
+  refreshTraktToken,
+  revokeTraktToken,
+  scrobbleTrakt,
+} from './trakt-client.ts';
 import type {
   HttpTransport,
   MediaIds,
@@ -28,6 +39,60 @@ function mediaIdentity(media: MediaIds): string {
   return media.kind === 'episode' ? `${idPart}:s${media.season}e${media.episode}` : idPart;
 }
 
+const inFlightRefreshes = new WeakMap<SettingStore, Map<string, Promise<ServiceAuth | null>>>();
+
+/**
+ * Refreshes `auth` once, however many callers ask at the same time.
+ * Returns the auth to use next, or null when the user has signed out.
+ */
+async function refreshServiceAuth(
+  store: SettingStore,
+  transport: HttpTransport,
+  service: SyncService,
+  credentials: ServiceCredentials,
+  auth: ServiceAuth,
+  appVersion: string,
+): Promise<ServiceAuth | null> {
+  const isSameSession = (other: ServiceAuth | null) =>
+    other?.accessToken === auth.accessToken && other.refreshToken === auth.refreshToken;
+
+  const stored = getServiceSettings(store, service).auth;
+  if (!stored || !isSameSession(stored)) return stored;
+
+  let pending = inFlightRefreshes.get(store);
+  if (!pending) {
+    pending = new Map();
+    inFlightRefreshes.set(store, pending);
+  }
+  const key = `${service}:${auth.refreshToken}`;
+  const running = pending.get(key);
+  if (running) return running;
+
+  const refresh = (async () => {
+    try {
+      const next =
+        service === 'trakt'
+          ? await refreshTraktToken(transport, credentials, auth)
+          : await refreshSimklToken(transport, credentials, auth, appVersion);
+      // Signing out or in again while waiting wins over this result.
+      const current = getServiceSettings(store, service).auth;
+      if (!isSameSession(current)) return current;
+      saveServiceAuth(store, service, next);
+      return next;
+    } catch (err) {
+      const isRejected = err instanceof SyncApiError && (err.status === 400 || err.status === 401);
+      if (isRejected && isSameSession(getServiceSettings(store, service).auth)) {
+        saveServiceAuth(store, service, null);
+      }
+      throw err;
+    } finally {
+      pending.delete(key);
+    }
+  })();
+  pending.set(key, refresh);
+  return refresh;
+}
+
 /** Runs an authenticated API call, refreshing the token when expiring or after a 401. */
 export async function withFreshToken<T>(
   store: SettingStore,
@@ -43,25 +108,12 @@ export async function withFreshToken<T>(
   if (!credentials) return null;
 
   let auth: ServiceAuth = settings.auth;
-  const refresh = async (): Promise<ServiceAuth> => {
-    const next =
-      service === 'trakt'
-        ? await refreshTraktToken(transport, credentials, auth)
-        : await refreshSimklToken(transport, credentials, auth, appVersion);
-    saveServiceAuth(store, service, next);
-    auth = next;
-    return next;
-  };
+  const refresh = () => refreshServiceAuth(store, transport, service, credentials, auth, appVersion);
 
   if (isAuthExpiring(auth, nowMs) && auth.refreshToken) {
-    try {
-      await refresh();
-    } catch (err) {
-      if (err instanceof SyncApiError && (err.status === 400 || err.status === 401)) {
-        saveServiceAuth(store, service, null);
-      }
-      throw err;
-    }
+    const next = await refresh();
+    if (!next) return null;
+    auth = next;
   }
 
   try {
@@ -69,18 +121,39 @@ export async function withFreshToken<T>(
   } catch (err) {
     const isUnauthorized = err instanceof SyncApiError && err.status === 401;
     if (!isUnauthorized || !auth.refreshToken) {
-      if (isUnauthorized) saveServiceAuth(store, service, null);
-      throw err;
-    }
-    try {
-      await refresh();
-    } catch (refreshErr) {
-      if (refreshErr instanceof SyncApiError && (refreshErr.status === 400 || refreshErr.status === 401)) {
+      if (isUnauthorized && getServiceSettings(store, service).auth?.accessToken === auth.accessToken) {
         saveServiceAuth(store, service, null);
       }
-      throw refreshErr;
+      throw err;
     }
+    const next = await refresh();
+    if (!next) return null;
+    auth = next;
     return await operation(credentials, auth.accessToken);
+  }
+}
+
+/** Clears the local session, then asks the service to revoke its token. */
+export async function signOutAndRevoke(
+  store: SettingStore,
+  transport: HttpTransport,
+  service: SyncService,
+  appVersion: string,
+): Promise<void> {
+  const { auth } = getServiceSettings(store, service);
+  const credentials = resolveServiceCredentials(store, service);
+  // Saved before any await, so nothing can use or restore the session meanwhile.
+  saveServiceAuth(store, service, null);
+  if (auth && credentials) {
+    try {
+      if (service === 'trakt') {
+        await revokeTraktToken(transport, credentials, auth.accessToken);
+      } else {
+        await revokeSimklToken(transport, credentials, auth.accessToken, appVersion);
+      }
+    } catch {
+      // The local session is already cleared.
+    }
   }
 }
 
@@ -149,7 +222,11 @@ export class PlaybackScrobbler {
     ended = false,
   ): Promise<void> {
     const key = mediaIdentity(media);
-    if (this.activeKey === key && this.lastAction === 'stop') {
+    // Only media that was started or paused can stop, and only at a known position.
+    if (this.activeKey !== key || (!ended && !(durationSeconds > 0))) {
+      return this.queue;
+    }
+    if (this.lastAction === 'stop') {
       return this.queue;
     }
     const progress = ended ? 100 : clampProgress(positionSeconds, durationSeconds);
@@ -237,7 +314,7 @@ export async function syncRemotePlaybackProgress(
   transport: HttpTransport,
   appVersion: string,
   nowMs = Date.now(),
-): Promise<{ syncedCount: number; errors: string[] }> {
+): Promise<{ syncedCount: number; errors: string[]; items: RemotePlaybackItem[] }> {
   const errors: string[] = [];
   const collected: RemotePlaybackItem[] = [];
   let hadService = false;
@@ -288,5 +365,5 @@ export async function syncRemotePlaybackProgress(
     });
   }
 
-  return { syncedCount, errors };
+  return { syncedCount, errors, items: collected };
 }

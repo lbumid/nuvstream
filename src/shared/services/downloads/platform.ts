@@ -17,10 +17,11 @@ import type { StreamSource, StreamType } from '@/shared/services/sources/types';
 import { providerSwitchText } from './download-error';
 import { DownloadManager } from './download-manager';
 import { DownloadStore } from './download-store';
+import { getDownloadPreferences } from './preferences';
 import { type ExportPlan, planDashExport, planHlsExport } from './export-plan';
 import { createNotificationTracker } from './notifications';
 import { createSpeedTracker } from './progress';
-import { pickRefreshedSource } from './refresh-source';
+import { pickRefreshedSource, refreshProvider } from './refresh-source';
 import { findDownloadSource } from './season-download';
 import { type SegmentedIo, createSegmentedTask } from './segmented/segmented-task';
 import type { DownloadExecutor, DownloadRecord, DownloadTaskHandle } from './types';
@@ -133,7 +134,7 @@ function createFileTask(
   };
 }
 
-function createExpoDownloadExecutor(): DownloadExecutor {
+function createExpoDownloadExecutor(connections: () => number): DownloadExecutor {
   const rootDir = new Directory(Paths.document, 'downloads');
   const tmpDir = new Directory(rootDir, 'part');
   const doneDir = new Directory(rootDir, 'files');
@@ -209,7 +210,7 @@ function createExpoDownloadExecutor(): DownloadExecutor {
     createTask(record, onProgress) {
       ensureDirs();
       return isSegmented(record.streamType)
-        ? createSegmentedTask(record, segmentedIo, onProgress)
+        ? createSegmentedTask(record, segmentedIo, onProgress, connections())
         : createFileTask(record, onProgress);
     },
   };
@@ -217,6 +218,18 @@ function createExpoDownloadExecutor(): DownloadExecutor {
 
 /** Free space left on the phone, for the Downloads screen. */
 export const getFreeSpace = getFreeDiskBytes;
+
+/** Total and free device storage in bytes, for the Internal Storage bar on the Downloads screen. */
+export async function getStorageStats(): Promise<{ total: number; free: number } | null> {
+  try {
+    const total = Paths.totalDiskSpace;
+    const free = Paths.availableDiskSpace;
+    if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(free) || free < 0) return null;
+    return { total, free: Math.min(free, total) };
+  } catch {
+    return null;
+  }
+}
 
 /** Where the parts of a finished download are, with paths the native side can open. */
 async function planExport(record: DownloadRecord): Promise<ExportPlan> {
@@ -265,9 +278,19 @@ export async function saveToPhone(record: DownloadRecord): Promise<string> {
 async function refreshSource(record: DownloadRecord): Promise<StreamSource | null> {
   if (!record.mediaRef) return null;
   const plugins = (await getPluginManager()).listInstalledPlugins().filter((p) => p.id === record.pluginId);
+  const runtime = await createSourceResolverRuntime();
+  const listAddons = runtime.listAddons!;
+  // A plugin's download is not refreshed from an add-on that happens to share its name.
+  runtime.listAddons = () => {
+    if (record.origin !== 'addon') return [];
+    const all = listAddons();
+    const own = all.filter((a) => a.id === record.providerId);
+    return own.length ? own : all;
+  };
   const { sources } = await resolveSources(record.mediaRef, {
     plugins,
-    runtime: await createSourceResolverRuntime(),
+    runtime,
+    only: refreshProvider(record, plugins),
     onEvent: () => undefined,
   });
   return pickRefreshedSource(record, sources);
@@ -356,8 +379,8 @@ export async function getDownloadManager(): Promise<DownloadManager> {
     const reportedFailedIds = new Set<string>();
     singleton = new DownloadManager({
       store,
-      executor: createExpoDownloadExecutor(),
-      maxActive: 2,
+      executor: createExpoDownloadExecutor(() => getDownloadPreferences(settings).connections),
+      maxActive: () => getDownloadPreferences(settings).parallel,
       getViewer: () => getDownloadViewer(settings),
       refreshSource,
       findAlternative,

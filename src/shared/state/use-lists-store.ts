@@ -10,6 +10,8 @@ import {
   removeListItem,
 } from '@/shared/services/library/lists.repository';
 import { getDatabase } from '@/shared/services/plugins/platform';
+import { onLibrarySynced, pushToSimkl } from '@/shared/services/sync/service';
+import { SIMKL_LIST_ID } from '@/shared/services/sync/simkl-library';
 
 export type ListWithItems = List & { items: ListItem[] };
 
@@ -37,8 +39,13 @@ export const useListsStore = create<ListsState>((set, get) => ({
       addListItem(db, listId, item);
     } else removeListItem(db, listId, item);
     await get().load();
+    if (listId === SIMKL_LIST_ID) {
+      void pushToSimkl({ kind: 'watchlist', mediaType: item.mediaType, titleId: item.titleId, member });
+    }
   },
 }));
+
+onLibrarySynced(() => void useListsStore.getState().load());
 
 export const hasTitle = (list: ListWithItems | undefined, item: Pick<ListItem, 'titleId' | 'mediaType'>) =>
   !!list?.items.some((i) => i.titleId === item.titleId && i.mediaType === item.mediaType);

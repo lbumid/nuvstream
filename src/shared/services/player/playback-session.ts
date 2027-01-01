@@ -12,7 +12,7 @@ export type PlayerInfo = {
   backdropUrl?: string | null;
   posterUrl?: string | null;
   /** Files watch progress under a movie or show, with the extension page to return to. */
-  library?: { mediaKey: string; pluginId?: string; pageUrl?: string };
+  library?: { mediaKey: string; pluginId?: string; pageUrl?: string; provider?: string };
   logoUrl?: string | null;
   year?: number | null;
   /** For the parental guide. */

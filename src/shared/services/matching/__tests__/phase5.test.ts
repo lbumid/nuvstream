@@ -7,6 +7,8 @@ import { describe, it } from 'node:test';
 import { openTestDrizzleDb } from '../../plugins/__tests__/helpers.ts';
 import { PluginStore } from '../../plugins/database.ts';
 import type { CloudstreamSearchItem } from '../../sources/types.ts';
+import { linkData } from '../cloudstream-match.ts';
+import { episodesOfDub } from '../dub.ts';
 import { clearMatchChoice, getSavedMatch, saveMatchChoice } from '../match-store.ts';
 import { matchEpisode, matchTitleToCandidates, normalizeTitle } from '../matcher.ts';
 
@@ -207,5 +209,47 @@ describe('Phase 5 TMDB-to-CloudStream matching', () => {
     const ask = matchEpisode(2, 1, episodes);
     assert.equal(ask.kind, 'ask');
     assert.equal(ask.episodes.length, 1);
+  });
+
+  it('C1.1 matches one of subbed and dubbed episodes with the same number, subbed first', () => {
+    const ep = (dub: 'subbed' | 'dubbed' | null, season: number | null, data: string) => ({
+      name: null, season, episode: 2, data, posterUrl: null, description: null, dub,
+    });
+    const matched = (episodes: ReturnType<typeof ep>[]) => {
+      const result = matchEpisode(1, 2, episodes);
+      return result.kind === 'match' ? result.episode.data : null;
+    };
+    assert.equal(matched([ep('dubbed', 1, 'dub'), ep('subbed', 1, 'sub')]), 'sub');
+    assert.equal(matched([ep('dubbed', 1, 'dub'), ep(null, 1, 'plain')]), 'plain');
+    assert.equal(matched([ep('dubbed', 1, 'dub')]), 'dub');
+    assert.equal(matched([ep('subbed', 1, 'a'), ep('subbed', 1, 'b'), ep('dubbed', 1, 'dub')]), null);
+    assert.equal(matched([ep(null, 1, 'a'), ep(null, 1, 'b')]), null);
+
+    // The same when the provider gives no season numbers.
+    const query = { id: 1, mediaType: 'tv' as const, title: 'Show', year: null, season: 1, episode: 2 };
+    const item = cand('Show', 'Anime', null);
+    const page = (episodes: ReturnType<typeof ep>[], type = 'Anime') => ({
+      provider: 'CS', hasDownloadSupport: true, name: 'Show', url: item.url, posterUrl: null,
+      plot: null, year: null, type, dataUrl: null, episodes,
+    });
+    assert.equal(linkData(query, item, page([ep('dubbed', null, 'dub'), ep('subbed', null, 'sub')])), 'sub');
+    assert.equal(linkData(query, item, page([ep('dubbed', null, 'dub')])), 'dub');
+    assert.equal(linkData(query, item, page([ep(null, null, 'a'), ep(null, null, 'b')])), null);
+
+    // An anime film listed as one episode per dub.
+    const film = { id: 2, mediaType: 'movie' as const, title: 'Show', year: null };
+    const both = [ep('dubbed', null, 'dub'), ep('subbed', null, 'sub')];
+    assert.equal(linkData(film, item, page(both, 'AnimeMovie')), 'sub');
+    assert.equal(linkData(film, item, page(both, 'Anime')), null);
+  });
+
+  it('lists only the chosen dub', () => {
+    const ep = (dub: 'subbed' | 'dubbed' | null, episode: number) => ({
+      name: null, season: null, episode, data: `${dub}${episode}`, posterUrl: null, description: null, dub,
+    });
+    const all = [ep(null, 1), ep(null, 3), ep('subbed', 1), ep('subbed', 2), ep('dubbed', 1)];
+    const data = (dub: 'subbed' | 'dubbed') => episodesOfDub(all, dub).map((e) => e.data);
+    assert.deepEqual(data('subbed'), ['null3', 'subbed1', 'subbed2']);
+    assert.deepEqual(data('dubbed'), ['null3', 'dubbed1']);
   });
 });

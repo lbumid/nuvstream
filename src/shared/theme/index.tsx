@@ -1,159 +1,336 @@
-// Theme management after the T3 Code mobile app (MIT; see T3CODE-LICENSE).
-import { getMaterialColors, isDynamicColorAvailable } from '@expo/ui/jetpack-compose';
 import Storage from 'expo-sqlite/kv-store';
-import { createContext, type ReactNode, use, useState } from 'react';
-import { Appearance, useColorScheme } from 'react-native';
+import { createContext, type ReactNode, use, useMemo, useState } from 'react';
+import { Appearance } from 'react-native';
 import { ScopedTheme, ScopedVariables, Uniwind, useCSSVariable } from 'uniwind';
 
 import { DEFAULT_TEXT_SIZE, type FontId, fontFamilies, textSize, typographyVariables } from './typography';
 
-export const THEMES: [ThemeId, string][] = [
-  ['t3code', 'T3 Code'],
-  ['t3-chat', 'T3 Chat'],
-  ['grove', 'Grove'],
-  ['ocean', 'Ocean'],
-  ['ember', 'Ember'],
-  ['iris', 'Iris'],
-  // The wallpaper's colors, on Android 12 and later.
-  ...(isDynamicColorAvailable ? [['material-you', 'Material You'] as [ThemeId, string]] : []),
-];
-
-const CSS_THEMES = ['t3-chat', 'grove', 'ocean', 'ember', 'iris'] as const;
-
-export type ThemeId = 't3code' | (typeof CSS_THEMES)[number] | 'material-you';
-export type ThemeMode = 'system' | 'light' | 'dark';
+export type ThemeId = 'dark' | 'amoled' | 'light' | 'custom';
 export type ThemeAppearance = 'light' | 'dark';
 
-export const TABS = ['index', 'search', 'downloads', 'extensions'] as const;
+export const THEMES: [ThemeId, string][] = [
+  ['dark', 'Dark'],
+  ['amoled', 'AMOLED'],
+  ['light', 'Light'],
+  ['custom', 'Custom'],
+];
+
+export const ACCENT_PRESETS: string[] = [
+  '#00E5FF',
+  '#7297FF',
+  '#B388FF',
+  '#FF6FA8',
+  '#F7A941',
+  '#52DF93',
+];
+
+export const DEFAULT_ACCENT = ACCENT_PRESETS[0]!;
+
+export const TABS = ['index', 'search', 'lists', 'extensions'] as const;
 export type TabName = (typeof TABS)[number];
 /** Home is where the app opens, so it stays. Settings is always last and is not listed. */
-export const HIDEABLE_TABS: TabName[] = ['downloads', 'extensions'];
+/** Extensions always lives in Settings, so it is never a bar tab. */
+export const HIDEABLE_TABS: TabName[] = ['lists'];
+export const DEFAULT_HIDDEN_TABS: TabName[] = ['extensions'];
+
+/** Native is the system's own bar; the others are Nuvio's. */
+export const NAV_STYLES = [
+  ['native', 'Native', 'The system navigation bar'],
+  ['adaptive', 'Adaptive', 'Floating, labels hide as you scroll down'],
+  ['expanded', 'Expanded', 'Floating, always with labels'],
+  ['compact', 'Compact', 'Floating, icons only'],
+  ['classic', 'Classic', 'Flat, icons only'],
+] as const;
+export type NavStyle = (typeof NAV_STYLES)[number][0];
 
 /** Rating stars are gold in every theme. */
 export const STAR = '#eab308';
 
+type SurfacePalette = {
+  appearance: ThemeAppearance;
+  screen: string;
+  card: string;
+  groupedCard: string;
+  header: string;
+  foreground: string;
+  muted: string;
+  border: string;
+  subtle: string;
+  subtleStrong: string;
+  input: string;
+  inputBorder: string;
+  secondary: string;
+  switchInactiveTrack: string;
+  switchInactiveThumb: string;
+  danger: string;
+  dangerBorder: string;
+  dangerForeground: string;
+};
+
+export const THEME_PALETTES: Record<ThemeId, SurfacePalette> = {
+  dark: {
+    appearance: 'dark',
+    screen: '#0d0f14',
+    card: '#151922',
+    groupedCard: '#1c212c',
+    header: '#10131a',
+    foreground: '#f4f6fa',
+    muted: '#9aa3b2',
+    border: '#252b38',
+    subtle: '#181c26',
+    subtleStrong: '#222836',
+    input: '#11151d',
+    inputBorder: '#2c3445',
+    secondary: '#1c212c',
+    switchInactiveTrack: '#2a303d',
+    switchInactiveThumb: '#9aa3b2',
+    danger: '#3a161a',
+    dangerBorder: '#7f1d1d',
+    dangerForeground: '#fca5a5',
+  },
+  amoled: {
+    appearance: 'dark',
+    screen: '#000000',
+    card: '#0b0c10',
+    groupedCard: '#12141a',
+    header: '#050608',
+    foreground: '#ffffff',
+    muted: '#98a1b0',
+    border: '#1d2028',
+    subtle: '#101218',
+    subtleStrong: '#1c2029',
+    input: '#08090c',
+    inputBorder: '#272c37',
+    secondary: '#14171f',
+    switchInactiveTrack: '#232732',
+    switchInactiveThumb: '#98a1b0',
+    danger: '#341215',
+    dangerBorder: '#7f1d1d',
+    dangerForeground: '#fca5a5',
+  },
+  light: {
+    appearance: 'light',
+    screen: '#f8fafc',
+    card: '#ffffff',
+    groupedCard: '#f1f5f9',
+    header: '#ffffff',
+    foreground: '#0f172a',
+    muted: '#64748b',
+    border: '#e2e8f0',
+    subtle: '#f8fafc',
+    subtleStrong: '#e2e8f0',
+    input: '#ffffff',
+    inputBorder: '#cbd5e1',
+    secondary: '#e2e8f0',
+    switchInactiveTrack: '#cbd5e1',
+    switchInactiveThumb: '#64748b',
+    danger: '#fee2e2',
+    dangerBorder: '#fca5a5',
+    dangerForeground: '#b91c1c',
+  },
+  custom: {
+    appearance: 'dark',
+    screen: '#0b141c',
+    card: '#121f2b',
+    groupedCard: '#192a38',
+    header: '#0e1923',
+    foreground: '#eef5fa',
+    muted: '#8ea4b5',
+    border: '#243849',
+    subtle: '#152330',
+    subtleStrong: '#203344',
+    input: '#0d1720',
+    inputBorder: '#2c4457',
+    secondary: '#192a38',
+    switchInactiveTrack: '#283d4f',
+    switchInactiveThumb: '#8ea4b5',
+    danger: '#3a161a',
+    dangerBorder: '#7f1d1d',
+    dangerForeground: '#fca5a5',
+  },
+};
+
+export function normalizeHex(value: string): string | null {
+  const trimmed = value.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(trimmed)) {
+    const expanded = trimmed
+      .split('')
+      .map((ch) => `${ch}${ch}`)
+      .join('')
+      .toUpperCase();
+    return `#${expanded}`;
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(trimmed)) {
+    return `#${trimmed.toUpperCase()}`;
+  }
+  return null;
+}
+
+function rgbOf(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function relativeLuminance(hex: string): number {
+  const [r, g, b] = rgbOf(hex).map((channel) => {
+    const c = channel / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+function darkenHex(hex: string, factor: number): string {
+  const [r, g, b] = rgbOf(hex).map((channel) =>
+    Math.max(0, Math.min(255, Math.round(channel * factor)))
+      .toString(16)
+      .padStart(2, '0'),
+  );
+  return `#${r}${g}${b}`.toUpperCase();
+}
+
+function buildThemeVariables(id: ThemeId, accent: string): Record<string, string> {
+  const p = THEME_PALETTES[id];
+  const lum = relativeLuminance(accent);
+  const primaryForeground = lum > 0.45 ? '#071014' : '#ffffff';
+  const primaryText = p.appearance === 'light' && lum > 0.42 ? darkenHex(accent, 0.56) : accent;
+  const [r, g, b] = rgbOf(accent);
+  const updateBg = `rgba(${r}, ${g}, ${b}, ${p.appearance === 'light' ? '0.14' : '0.18'})`;
+
+  return {
+    '--color-screen': p.screen,
+    '--color-card': p.card,
+    '--color-grouped-card': p.groupedCard,
+    '--color-foreground': p.foreground,
+    '--color-foreground-muted': p.muted,
+    '--color-border': p.border,
+    '--color-subtle': p.subtle,
+    '--color-subtle-strong': p.subtleStrong,
+    '--color-primary': accent,
+    '--color-primary-foreground': primaryForeground,
+    '--color-primary-text': primaryText,
+    '--color-secondary': p.secondary,
+    '--color-switch-active-track': accent,
+    '--color-switch-active-thumb': primaryForeground,
+    '--color-switch-inactive-track': p.switchInactiveTrack,
+    '--color-switch-inactive-thumb': p.switchInactiveThumb,
+    '--color-danger': p.danger,
+    '--color-danger-border': p.dangerBorder,
+    '--color-danger-foreground': p.dangerForeground,
+    '--color-update': updateBg,
+    '--color-update-foreground': primaryText,
+    '--color-input': p.input,
+    '--color-input-border': p.inputBorder,
+    '--color-header': p.header,
+    '--color-header-foreground': p.foreground,
+    '--color-user-bubble': updateBg,
+  };
+}
+
 type Preferences = {
-  mode: ThemeMode;
-  light: ThemeId;
-  dark: ThemeId;
+  theme: ThemeId;
+  accent: string;
   textSize: number;
   font: FontId;
   tabOrder: TabName[];
   hiddenTabs: TabName[];
+  navStyle: NavStyle;
 };
 
 const KEY = 'appearance';
 const DEFAULTS: Preferences = {
-  mode: 'system',
-  light: 't3code',
-  dark: 't3code',
+  theme: 'dark',
+  accent: DEFAULT_ACCENT,
   textSize: DEFAULT_TEXT_SIZE,
   font: 'dm-sans',
   tabOrder: [...TABS],
-  hiddenTabs: [],
+  hiddenTabs: [...DEFAULT_HIDDEN_TABS],
+  navStyle: 'native',
 };
 
-function applyMode(mode: ThemeMode) {
-  // Also switches what Android draws itself: alerts, the keyboard and the status bar.
-  Appearance.setColorScheme(mode === 'system' ? 'unspecified' : mode);
+function applyAppearance(appearance: ThemeAppearance) {
+  Appearance.setColorScheme(appearance);
 }
 
 function applyTypography(size: number, font: FontId) {
   const variables = typographyVariables(size, font);
-  for (const theme of ['light', 'dark', ...CSS_THEMES.flatMap((id) => [`${id}-light`, `${id}-dark`])]) {
-    Uniwind.updateCSSVariables(theme as 'light', variables);
-  }
+  Uniwind.updateCSSVariables('light', variables);
+  Uniwind.updateCSSVariables('dark', variables);
 }
 
 /** Read synchronously, so the first frame already looks as chosen. */
 function loadPreferences(): Preferences {
-  let stored: Partial<Preferences> = {};
+  let stored: Record<string, unknown> = {};
   try {
-    stored = JSON.parse(Storage.getItemSync(KEY) ?? '{}') as Partial<Preferences>;
+    stored = JSON.parse(Storage.getItemSync(KEY) ?? '{}') as Record<string, unknown>;
   } catch {
-    // A damaged value falls back to the defaults.
+    // Damaged stored data falls back to defaults.
   }
-  const theme = (value: unknown) => THEMES.find(([known]) => known === value)?.[0] ?? DEFAULTS.light;
+
+  const rawTheme = stored.theme;
+  const legacyMode = stored.mode;
+  const theme: ThemeId =
+    rawTheme === 'dark' || rawTheme === 'amoled' || rawTheme === 'light' || rawTheme === 'custom'
+      ? rawTheme
+      : legacyMode === 'light'
+        ? 'light'
+        : DEFAULTS.theme;
+
+  const accent = typeof stored.accent === 'string' ? (normalizeHex(stored.accent) ?? DEFAULT_ACCENT) : DEFAULT_ACCENT;
   const tabs = (value: unknown) => (Array.isArray(value) ? TABS.filter((t) => value.includes(t)) : []);
-  const order = Array.isArray(stored.tabOrder) ? stored.tabOrder.filter((t) => TABS.includes(t)) : [];
+  const order = Array.isArray(stored.tabOrder) ? stored.tabOrder.filter((t) => TABS.includes(t as TabName)) : [];
+
   const preferences: Preferences = {
-    mode: stored.mode === 'light' || stored.mode === 'dark' ? stored.mode : 'system',
-    light: theme(stored.light),
-    dark: theme(stored.dark),
-    textSize: textSize(stored.textSize),
+    theme,
+    accent,
+    textSize: textSize(typeof stored.textSize === 'number' ? stored.textSize : undefined),
     font: stored.font === 'system' ? 'system' : 'dm-sans',
-    tabOrder: [...new Set([...order, ...TABS])],
+    tabOrder: [...new Set([...(order as TabName[]), ...TABS])],
     hiddenTabs: tabs(stored.hiddenTabs).filter((t) => HIDEABLE_TABS.includes(t)),
+    navStyle: NAV_STYLES.find(([id]) => id === stored.navStyle)?.[0] ?? DEFAULTS.navStyle,
   };
-  applyMode(preferences.mode);
+
+  applyAppearance(THEME_PALETTES[preferences.theme].appearance);
   applyTypography(preferences.textSize, preferences.font);
   return preferences;
 }
 
-/** Material You's roles under the names the app's classes use. */
-function materialVariables(appearance: ThemeAppearance): Record<string, string> {
-  const c = getMaterialColors({ scheme: appearance });
-  return {
-    '--color-screen': c.surface,
-    '--color-card': c.surfaceContainer,
-    '--color-grouped-card': c.surfaceContainer,
-    '--color-foreground': c.onSurface,
-    '--color-foreground-muted': c.onSurfaceVariant,
-    '--color-border': c.outlineVariant,
-    '--color-subtle': c.surfaceContainerHigh,
-    '--color-subtle-strong': c.surfaceContainerHighest,
-    '--color-primary': c.primary,
-    '--color-primary-foreground': c.onPrimary,
-    '--color-primary-text': c.primary,
-    '--color-secondary': c.secondaryContainer,
-    '--color-switch-active-track': c.primary,
-    '--color-switch-active-thumb': c.onPrimary,
-    '--color-switch-inactive-track': c.surfaceContainerHighest,
-    '--color-switch-inactive-thumb': c.outline,
-    '--color-danger': c.errorContainer,
-    '--color-danger-border': c.error,
-    '--color-danger-foreground': c.onErrorContainer,
-    '--color-update': c.primaryContainer,
-    '--color-update-foreground': c.onPrimaryContainer,
-    '--color-input': c.surfaceContainerLowest,
-    '--color-input-border': c.outline,
-    '--color-header': c.surfaceContainerHigh,
-    '--color-header-foreground': c.onSurface,
-    '--color-user-bubble': c.primaryContainer,
-  };
-}
-
-const NO_VARIABLES: Record<string, string> = {};
-
-/** Draws its children in one theme, whichever is active around it. */
-export function ThemeScope(props: { id: ThemeId; appearance: ThemeAppearance; children: ReactNode }) {
-  const { id, appearance } = props;
-  const material = id === 'material-you';
-  const name = id === 't3code' || material ? appearance : (`${id}-${appearance}` as const);
+/** Draws its children using the specified Nuvstream theme preset and accent color. */
+export function ThemeScope({
+  id,
+  accent,
+  children,
+}: {
+  id: ThemeId;
+  accent: string;
+  children: ReactNode;
+}) {
+  const appearance = THEME_PALETTES[id].appearance;
+  const variables = useMemo(() => buildThemeVariables(id, accent), [id, accent]);
   return (
-    <ScopedTheme theme={name}>
-      <ScopedVariables variables={material ? materialVariables(appearance) : NO_VARIABLES}>
-        {props.children}
-      </ScopedVariables>
+    <ScopedTheme theme={appearance}>
+      <ScopedVariables variables={variables}>{children}</ScopedVariables>
     </ScopedTheme>
   );
 }
 
 type ThemeState = Preferences & {
   appearance: ThemeAppearance;
-  setMode: (mode: ThemeMode) => void;
-  setTheme: (id: ThemeId, appearance?: ThemeAppearance) => void;
+  setTheme: (id: ThemeId) => void;
+  setAccent: (hex: string) => void;
   setTextSize: (size: number) => void;
   setFont: (font: FontId) => void;
-  setTabs: (changes: Partial<Pick<Preferences, 'tabOrder' | 'hiddenTabs'>>) => void;
+  setTabs: (changes: Partial<Pick<Preferences, 'tabOrder' | 'hiddenTabs' | 'navStyle'>>) => void;
 };
 
 const ThemeContext = createContext<ThemeState | null>(null);
 
 export function AppThemeProvider({ children }: { children: ReactNode }) {
   const [preferences, setPreferences] = useState(loadPreferences);
-  const system = useColorScheme() === 'dark' ? 'dark' : 'light';
-  const appearance = preferences.mode === 'system' ? system : preferences.mode;
+  const appearance = THEME_PALETTES[preferences.theme].appearance;
 
   const save = (changes: Partial<Preferences>) => {
     const next = { ...preferences, ...changes };
@@ -164,15 +341,18 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
   const value: ThemeState = {
     ...preferences,
     appearance,
-    setMode: (mode) => {
-      applyMode(mode);
-      save({ mode });
+    setTheme: (theme) => {
+      applyAppearance(THEME_PALETTES[theme].appearance);
+      save({ theme });
     },
-    // Without an appearance, the theme is used for both light and dark.
-    setTheme: (id, only) => save(only ? { [only]: id } : { light: id, dark: id }),
+    setAccent: (hex) => {
+      const normalized = normalizeHex(hex);
+      if (normalized) save({ accent: normalized });
+    },
     setTextSize: (size) => {
-      applyTypography(textSize(size), preferences.font);
-      save({ textSize: textSize(size) });
+      const clamped = textSize(size);
+      applyTypography(clamped, preferences.font);
+      save({ textSize: clamped });
     },
     setFont: (font) => {
       applyTypography(preferences.textSize, font);
@@ -183,7 +363,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
 
   return (
     <ThemeContext value={value}>
-      <ThemeScope id={preferences[appearance]} appearance={appearance}>
+      <ThemeScope id={preferences.theme} accent={preferences.accent}>
         {children}
       </ThemeScope>
     </ThemeContext>

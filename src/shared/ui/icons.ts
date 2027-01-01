@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react-native';
 
 export type Icon = LucideIcon;
 
+export { default as BellIcon } from 'lucide-react-native/icons/bell';
 export { default as ArrowDownIcon } from 'lucide-react-native/icons/arrow-down';
 export { default as ArrowLeftIcon } from 'lucide-react-native/icons/arrow-left';
 export { default as ArrowUpDownIcon } from 'lucide-react-native/icons/arrow-up-down';
@@ -24,9 +25,12 @@ export { default as EyeIcon } from 'lucide-react-native/icons/eye';
 export { default as EyeOffIcon } from 'lucide-react-native/icons/eye-off';
 export { default as FastForwardIcon } from 'lucide-react-native/icons/fast-forward';
 export { default as GaugeIcon } from 'lucide-react-native/icons/gauge';
+export { default as HouseIcon } from 'lucide-react-native/icons/house';
+export { default as LibraryIcon } from 'lucide-react-native/icons/library';
 export { default as InfoIcon } from 'lucide-react-native/icons/info';
 export { default as KeyRoundIcon } from 'lucide-react-native/icons/key-round';
 export { default as LayersIcon } from 'lucide-react-native/icons/layers';
+export { default as LayoutGridIcon } from 'lucide-react-native/icons/layout-grid';
 export { default as ListVideoIcon } from 'lucide-react-native/icons/list-video';
 export { default as LoaderIcon } from 'lucide-react-native/icons/loader';
 export { default as LockIcon } from 'lucide-react-native/icons/lock';
@@ -67,3 +71,7 @@ export { default as MapPinIcon } from 'lucide-react-native/icons/map-pin';
 export { default as UserXIcon } from 'lucide-react-native/icons/user-x';
 export { default as Grid2x2Icon } from 'lucide-react-native/icons/grid-2x2';
 export { default as LayoutListIcon } from 'lucide-react-native/icons/layout-list';
+export { default as LayoutPanelLeftIcon } from 'lucide-react-native/icons/layout-panel-left';
+export { default as DeleteIcon } from 'lucide-react-native/icons/delete';
+export { default as Trash2Icon } from 'lucide-react-native/icons/trash-2';
+export { default as SlidersHorizontalIcon } from 'lucide-react-native/icons/sliders-horizontal';

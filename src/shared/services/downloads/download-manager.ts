@@ -1,4 +1,5 @@
 import type { MediaRef, StreamSource } from '../sources/types.ts';
+import { withDefaultUserAgent } from '../sources/user-agent.ts';
 import { DownloadStore } from './download-store.ts';
 import { sameMedia } from './library.ts';
 import { type DownloadViewer, downloadOwners, isVisible } from './sharing.ts';
@@ -24,7 +25,7 @@ export type DownloadManagerOptions = {
   onChange?: (records: DownloadRecord[]) => void;
   clock?: () => number;
   /** Downloads that may run at once; the rest wait their turn. */
-  maxActive?: number;
+  maxActive?: number | (() => number);
   /** The profile in use. Without it, downloads belong to everyone. */
   getViewer?: () => DownloadViewer;
 };
@@ -46,7 +47,7 @@ export class DownloadManager {
   private readonly triedProviders = new Map<string, Set<string>>();
   private readonly onChange?: (records: DownloadRecord[]) => void;
   private readonly clock: () => number;
-  private readonly maxActive: number;
+  private readonly maxActive: () => number;
   private readonly handles = new Map<string, DownloadTaskHandle>();
   private readonly getViewer?: () => DownloadViewer;
   /** Tasks still winding down. A new task must not write to the same file until these finish. */
@@ -61,7 +62,8 @@ export class DownloadManager {
     this.onChange = options.onChange;
     this.getViewer = options.getViewer;
     this.clock = options.clock ?? Date.now;
-    this.maxActive = options.maxActive ?? Number.POSITIVE_INFINITY;
+    const { maxActive = Number.POSITIVE_INFINITY } = options;
+    this.maxActive = typeof maxActive === 'function' ? maxActive : () => maxActive;
   }
 
   private emit(): void {
@@ -167,6 +169,7 @@ export class DownloadManager {
       title: title.trim() || source.provider,
       origin: source.origin,
       pluginId: source.pluginId,
+      providerId: source.providerId ?? null,
       provider: source.provider,
       url: source.url,
       streamType: source.type,
@@ -205,20 +208,20 @@ export class DownloadManager {
       this.stopping.set(id, stopped);
       await stopped;
       if (this.stopping.get(id) === stopped) this.stopping.delete(id);
-      this.startNext();
+      this.fill();
     } else {
       await this.stopping.get(id);
     }
   }
 
   /** Starts the longest-waiting downloads while there is room. */
-  private startNext(): void {
+  fill(): void {
     const waiting = this.store
       .list()
       .filter((r) => r.status === 'queued' && !this.handles.has(r.id))
       .sort((a, b) => a.createdAt - b.createdAt);
     for (const record of waiting) {
-      if (this.handles.size >= this.maxActive) return;
+      if (this.handles.size >= this.maxActive()) return;
       void this.startInternal(record.id);
     }
   }
@@ -314,7 +317,7 @@ export class DownloadManager {
     await this.stopping.get(id);
     const current = this.store.get(id);
     if (!current || current.status !== 'queued' || this.handles.has(id)) return;
-    if (this.handles.size >= this.maxActive) return;
+    if (this.handles.size >= this.maxActive()) return;
 
     const tempPath = current.tempPath ?? this.executor.createTempPath(id, current.streamType);
     const active = this.update(id, { tempPath, status: 'downloading', error: null })!;
@@ -322,7 +325,9 @@ export class DownloadManager {
     let handle: DownloadTaskHandle;
     // Pausing, canceling or deleting detaches the handle, so a late result cannot change anything.
     const isCurrent = () => this.handles.get(id) === handle;
-    handle = this.executor.createTask(active, (bytesDownloaded, totalBytes) => {
+    // Added here, not saved on the record, so every kind of transfer sends it, resumed ones too.
+    const request = { ...active, headers: withDefaultUserAgent(active.headers) };
+    handle = this.executor.createTask(request, (bytesDownloaded, totalBytes) => {
       if (!isCurrent()) return;
       const latest = this.store.get(id);
       if (latest) this.update(id, { bytesDownloaded, totalBytes: totalBytes ?? latest.totalBytes });
@@ -360,7 +365,7 @@ export class DownloadManager {
     } finally {
       if (isCurrent()) {
         this.handles.delete(id);
-        this.startNext();
+        this.fill();
       }
     }
   }
@@ -398,6 +403,7 @@ export class DownloadManager {
     const switched = this.update(id, {
       origin: next.origin,
       pluginId: next.pluginId,
+      providerId: next.providerId ?? null,
       provider: next.provider,
       url: next.url,
       streamType: next.type,

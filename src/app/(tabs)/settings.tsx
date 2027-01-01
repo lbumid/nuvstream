@@ -9,6 +9,7 @@ import {
   DownloadIcon,
   InfoIcon,
   KeyRoundIcon,
+  LayoutGridIcon,
   PaletteIcon,
   PanelBottomIcon,
   PlayIcon,
@@ -16,6 +17,7 @@ import {
   RefreshCwIcon,
   RocketIcon,
   SendIcon,
+  SettingsIcon,
   ShieldPlusIcon,
 } from '@/shared/ui/icons';
 import { ListRow, ListSection, ListToggleRow, SettingsPage } from '@/shared/ui/list';
@@ -23,15 +25,14 @@ import { ProfileAvatar } from '@/shared/ui/profile-avatar';
 import { Screen } from '@/shared/ui/screen';
 import { useErrorReports } from '@/shared/services/errorReports/platform';
 import { getPluginManager } from '@/shared/services/plugins/platform';
-import { getCharacterAvatar } from '@/shared/services/profiles/avatars';
+import { DEFAULT_AVATAR_ID, getCharacterAvatar } from '@/shared/services/profiles/avatars';
 import { getShareDownloads, setShareDownloads } from '@/shared/services/profiles/profile-store';
+import { setLayout, useLayoutStore } from '@/shared/state/use-layout-store';
 import { useProfiles } from '@/shared/services/profiles/use-profiles';
 import { describeConnectedServices, refreshSyncState, useSyncState } from '@/shared/services/sync/service';
 import { getTorrentSettings } from '@/shared/services/torrent/settings';
 import { currentVersion } from '@/shared/services/updates/updater';
 import { THEMES, useAppTheme } from '@/shared/theme/index';
-
-const MODES = { system: 'System', light: 'Light', dark: 'Dark' };
 
 export default function SettingsScreen() {
   const theme = useAppTheme();
@@ -42,6 +43,7 @@ export default function SettingsScreen() {
   const [safeMode, setSafeMode] = useState(false);
   const [p2p, setP2p] = useState(false);
   const [shareDownloads, setShare] = useState(true);
+  const dataSaver = useLayoutStore((s) => s.dataSaver);
 
   useFocusEffect(
     useCallback(() => {
@@ -70,7 +72,7 @@ export default function SettingsScreen() {
     setSafeMode(false);
   };
 
-  const themeLabel = THEMES.find(([id]) => id === theme[theme.appearance])?.[1];
+  const themeLabel = THEMES.find(([id]) => id === theme.theme)?.[1] ?? 'Dark';
 
   return (
     <Screen title="Settings" back={false}>
@@ -82,7 +84,7 @@ export default function SettingsScreen() {
             className="flex-row items-center gap-3.5 px-4 py-3.5 active:opacity-75"
           >
             <ProfileAvatar
-              avatarId={activeProfile?.avatarId ?? 'heisenberg'}
+              avatarId={activeProfile?.avatarId ?? DEFAULT_AVATAR_ID}
               size={48}
               isKids={activeProfile?.isKids}
               isLocked={Boolean(activeProfile?.pin)}
@@ -90,7 +92,7 @@ export default function SettingsScreen() {
             <View className="flex-1 gap-0.5">
               <Text className="font-t3-bold text-base text-foreground">{activeProfile?.name ?? 'Profile 1'}</Text>
               <Text className="font-t3-regular text-xs text-foreground-muted">
-                {getCharacterAvatar(activeProfile?.avatarId ?? 'heisenberg').name} · {profiles.length}{' '}
+                {getCharacterAvatar(activeProfile?.avatarId ?? DEFAULT_AVATAR_ID).name} · {profiles.length}{' '}
                 {profiles.length === 1 ? 'profile' : 'profiles'} · Tap to switch or manage
               </Text>
             </View>
@@ -104,26 +106,41 @@ export default function SettingsScreen() {
           />
         </ListSection>
 
-        {theme.hiddenTabs.length > 0 ? (
-          <ListSection>
-            {theme.hiddenTabs.includes('downloads') ? (
-              <ListRow icon={DownloadIcon} label="Downloads" onPress={() => router.push('/all-downloads')} />
-            ) : null}
-            {theme.hiddenTabs.includes('extensions') ? (
-              <ListRow icon={PuzzleIcon} label="Extensions" onPress={() => router.push('/all-extensions')} />
-            ) : null}
-          </ListSection>
-        ) : null}
+        <ListSection title="Data">
+          <ListToggleRow
+            icon={RefreshCwIcon}
+            label="Data saver on mobile data"
+            description="No trailers over backdrops, and smaller images."
+            value={dataSaver}
+            onValueChange={(value) => setLayout({ dataSaver: value })}
+          />
+        </ListSection>
+
+        <ListSection>
+          <ListRow icon={PuzzleIcon} label="Extensions" onPress={() => router.push('/all-extensions')} />
+        </ListSection>
 
         <ListSection>
           <ListRow
+            icon={SettingsIcon}
+            label="General"
+            description="Languages, NSFW and downloads"
+            onPress={() => router.push('/general')}
+          />
+          <ListRow
             icon={PaletteIcon}
             label="Appearance"
-            description={`${MODES[theme.mode]} · ${themeLabel}`}
+            description={`${themeLabel} · ${theme.accent}`}
             onPress={() => router.push('/appearance')}
           />
+          <ListRow
+            icon={LayoutGridIcon}
+            label="Layout"
+            description="Home, posters and detail page"
+            onPress={() => router.push('/layout-settings')}
+          />
           <ListRow icon={PlayIcon} label="Player" onPress={() => router.push('/player-settings')} />
-          <ListRow icon={PanelBottomIcon} label="Navigation tabs" onPress={() => router.push('/navigation')} />
+          <ListRow icon={PanelBottomIcon} label="Navigation bar" onPress={() => router.push('/navigation')} />
           <ListRow
             icon={ArrowUpDownIcon}
             label="P2P streaming"
@@ -137,6 +154,7 @@ export default function SettingsScreen() {
             onPress={() => router.push('/watch-sync')}
           />
           <ListRow icon={KeyRoundIcon} label="TMDB API key" onPress={() => router.push('/tmdb')} />
+          <ListRow icon={DownloadIcon} label="Import from CloudStream" onPress={() => router.push('/import-cloudstream')} />
         </ListSection>
 
         <ListSection title="Extensions">

@@ -4,10 +4,12 @@ import {
   PluginManagerError,
   type PluginRuntime,
   type RepositoryRecord,
+  type SkippedEntry,
   makePluginId,
   normalizeUrl,
   resolveUrl,
 } from './types.ts';
+import { shortenLinks } from './repository-link.ts';
 
 export const MAX_MANIFEST_BYTES = 2 * 1024 * 1024;
 
@@ -71,6 +73,29 @@ function parseJson(bytes: Uint8Array): unknown {
   }
 }
 
+function skippedEntry(entry: unknown, index: number, err: unknown): SkippedEntry {
+  if (!(err instanceof PluginManagerError)) throw err;
+  const name = isRecord(entry)
+    ? (asNonEmptyString(entry.name) ?? asNonEmptyString(entry.internalName) ?? asNonEmptyString(entry.id))
+    : null;
+  return { name: name ?? `Entry ${index + 1}`, reason: shortenLinks(err.message) };
+}
+
+function broken(reason: string): PluginManagerError {
+  return new PluginManagerError('INVALID_ENTRY', reason);
+}
+
+/** A repository fails only when nothing in it can be used. An empty one without broken entries is allowed. */
+export function assertUsable(catalog: CatalogPlugin[], skipped: SkippedEntry[]): void {
+  const first = skipped[0];
+  if (catalog.length === 0 && first) {
+    throw new PluginManagerError(
+      'INVALID_REPOSITORY',
+      `Nothing usable in this repository. ${first.name}: ${first.reason}`,
+    );
+  }
+}
+
 /**
  * Parses CloudStream repositories (`pluginLists`) and Nuvio manifests (`scrapers`).
  * Enforces size limits and rejects invalid, empty, ambiguous or unknown formats (PM-1, T1.1).
@@ -125,15 +150,18 @@ function parseCloudstreamRepository(
   }
   const seen = new Set<string>();
   const pluginListUrls: string[] = [];
+  const skipped: SkippedEntry[] = [];
   for (let i = 0; i < rawLists.length; i++) {
-    const raw = asNonEmptyString(rawLists[i]);
-    if (!raw) {
-      throw new PluginManagerError('INVALID_REPOSITORY', `pluginLists[${i}] must be a URL string`);
-    }
-    const resolved = resolveUrl(repositoryUrl, raw);
-    if (!seen.has(resolved)) {
-      seen.add(resolved);
-      pluginListUrls.push(resolved);
+    try {
+      const raw = asNonEmptyString(rawLists[i]);
+      if (!raw) throw broken('Not a URL');
+      const resolved = resolveUrl(repositoryUrl, raw);
+      if (!seen.has(resolved)) {
+        seen.add(resolved);
+        pluginListUrls.push(resolved);
+      }
+    } catch (err) {
+      skipped.push(skippedEntry(rawLists[i], i, err));
     }
   }
   return {
@@ -146,6 +174,7 @@ function parseCloudstreamRepository(
       lastRefreshedAt: null,
       consentAccepted: false,
       lastError: null,
+      skipped,
     },
     catalog: [],
   };
@@ -160,7 +189,7 @@ export async function parseCloudstreamPluginList(
     maxBytes?: number;
     platformSupport?: Pick<PluginRuntime, 'unsupportedReason'>;
   },
-): Promise<CatalogPlugin[]> {
+): Promise<{ catalog: CatalogPlugin[]; skipped: SkippedEntry[] }> {
   const normalizedRepoUrl = normalizeUrl(repositoryUrl);
   const normalizedListUrl = normalizeUrl(listUrl);
   checkSize(rawBytes, options?.maxBytes ?? MAX_MANIFEST_BYTES, 'CloudStream plugin list');
@@ -172,34 +201,17 @@ export async function parseCloudstreamPluginList(
     );
   }
 
-  const plugins: CatalogPlugin[] = [];
-  for (let i = 0; i < root.length; i++) {
-    const obj = root[i];
-    if (!isRecord(obj)) {
-      throw new PluginManagerError(
-        'INVALID_PLUGIN_LIST',
-        `Plugin entry at index ${i} is not an object`,
-      );
-    }
+  const catalog: CatalogPlugin[] = [];
+  const skipped: SkippedEntry[] = [];
+  const parseEntry = async (obj: unknown): Promise<CatalogPlugin> => {
+    if (!isRecord(obj)) throw broken('Not an object');
     const internalName = asNonEmptyString(obj.internalName) ?? asNonEmptyString(obj.name);
-    if (!internalName) {
-      throw new PluginManagerError(
-        'INVALID_PLUGIN_LIST',
-        `Plugin entry at index ${i} is missing internalName`,
-      );
-    }
+    if (!internalName) throw broken('Missing internalName');
     const name = asNonEmptyString(obj.name) ?? internalName;
     const rawFileUrl = asNonEmptyString(obj.url);
-    if (!rawFileUrl) {
-      throw new PluginManagerError('INVALID_PLUGIN_LIST', `Plugin '${internalName}' is missing url`);
-    }
+    if (!rawFileUrl) throw broken('Missing url');
     const version = asVersionString(obj.version);
-    if (!version) {
-      throw new PluginManagerError(
-        'INVALID_PLUGIN_LIST',
-        `Plugin '${internalName}' is missing version`,
-      );
-    }
+    if (!version) throw broken('Missing version');
     const fileUrl = resolveUrl(normalizedListUrl, rawFileUrl);
     const fileHash = asNonEmptyString(obj.fileHash)?.replace(/^sha256[-:]/i, '').toLowerCase() ?? null;
     const authorDisabled = obj.status === 0;
@@ -227,9 +239,17 @@ export async function parseCloudstreamPluginList(
       unsupportedReason: null,
     };
     plugin.unsupportedReason = options?.platformSupport?.unsupportedReason(plugin) ?? null;
-    plugins.push(plugin);
+    return plugin;
+  };
+
+  for (let i = 0; i < root.length; i++) {
+    try {
+      catalog.push(await parseEntry(root[i]));
+    } catch (err) {
+      skipped.push(skippedEntry(root[i], i, err));
+    }
   }
-  return plugins;
+  return { catalog, skipped };
 }
 
 async function parseNuvioRepository(
@@ -244,35 +264,22 @@ async function parseNuvioRepository(
   }
 
   const catalog: CatalogPlugin[] = [];
-  for (let i = 0; i < rawScrapers.length; i++) {
-    const obj = rawScrapers[i];
-    if (!isRecord(obj)) {
-      throw new PluginManagerError(
-        'INVALID_REPOSITORY',
-        `scrapers[${i}] must be a JSON object`,
-      );
-    }
+  const skipped: SkippedEntry[] = [];
+  const seen = new Set<string>();
+  const parseEntry = async (obj: unknown): Promise<CatalogPlugin> => {
+    if (!isRecord(obj)) throw broken('Not an object');
     const name = asNonEmptyString(obj.name) ?? asNonEmptyString(obj.id);
-    if (!name) {
-      throw new PluginManagerError('INVALID_REPOSITORY', `scrapers[${i}] is missing name`);
-    }
+    if (!name) throw broken('Missing name');
     const internalName = asNonEmptyString(obj.id) ?? name;
     const filename = asNonEmptyString(obj.filename) ?? asNonEmptyString(obj.url);
-    if (!filename) {
-      throw new PluginManagerError(
-        'INVALID_REPOSITORY',
-        `Nuvio plugin '${internalName}' is missing filename`,
-      );
-    }
+    if (!filename) throw broken('Missing filename');
     const version = asVersionString(obj.version);
-    if (!version) {
-      throw new PluginManagerError(
-        'INVALID_REPOSITORY',
-        `Nuvio plugin '${internalName}' is missing version`,
-      );
-    }
+    if (!version) throw broken('Missing version');
     const fileUrl = resolveUrl(repositoryUrl, filename);
     const tvType = asNonEmptyString(obj.tvType);
+    const supported = asStringArray(obj.supportedPlatforms).map((p) => p.toLowerCase());
+    const disabled = asStringArray(obj.disabledPlatforms).map((p) => p.toLowerCase());
+    const forAndroid = (supported.length === 0 || supported.includes('android')) && !disabled.includes('android');
     const plugin: CatalogPlugin = {
       id: await makePluginId('nuvio', repositoryUrl, internalName, sha256),
       origin: 'nuvio',
@@ -284,16 +291,30 @@ async function parseNuvioRepository(
       fileHash: asNonEmptyString(obj.fileHash)?.toLowerCase() ?? null,
       authorDisabled: obj.enabled === false,
       description: asNonEmptyString(obj.description),
-      language: asNonEmptyString(obj.language),
+      language: asStringArray(obj.contentLanguage).join(', ') || asNonEmptyString(obj.language),
       types: asStringArray(obj.supportedTypes),
       tvTypes: tvType ? [tvType] : [],
       apiVersion: null,
       iconUrl: safeResolveOrNull(repositoryUrl, obj.logo),
       unsupportedReason: null,
     };
-    plugin.unsupportedReason = platformSupport?.unsupportedReason(plugin) ?? null;
-    catalog.push(plugin);
+    plugin.unsupportedReason =
+      platformSupport?.unsupportedReason(plugin) ?? (forAndroid ? null : 'Not made for Android');
+    return plugin;
+  };
+
+  for (let i = 0; i < rawScrapers.length; i++) {
+    try {
+      const plugin = await parseEntry(rawScrapers[i]);
+      if (!seen.has(plugin.id)) {
+        seen.add(plugin.id);
+        catalog.push(plugin);
+      }
+    } catch (err) {
+      skipped.push(skippedEntry(rawScrapers[i], i, err));
+    }
   }
+  assertUsable(catalog, skipped);
 
   return {
     record: {
@@ -305,6 +326,7 @@ async function parseNuvioRepository(
       lastRefreshedAt: null,
       consentAccepted: false,
       lastError: null,
+      skipped,
     },
     catalog,
   };

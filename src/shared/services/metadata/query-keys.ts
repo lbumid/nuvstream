@@ -13,8 +13,12 @@ export const catalogKeys = {
   personExternalIds: (id: number) => [...catalogKeys.all, 'personExternalIds', id] as const,
   personImages: (id: number) => [...catalogKeys.all, 'personImages', id] as const,
   collection: (id: number) => [...catalogKeys.all, 'collection', id] as const,
+  company: (id: number) => [...catalogKeys.all, 'company', id] as const,
+  companyTitles: (id: number, type: 'movie' | 'tv') => [...catalogKeys.all, 'companyTitles', type, id] as const,
   omdbRatings: (imdbId: string) => [...catalogKeys.all, 'omdbRatings', imdbId] as const,
   images: (id: number, type: 'movie' | 'tv') => [...catalogKeys.all, 'images', type, id] as const,
   section: (id: string, type: 'movie' | 'tv') => [...catalogKeys.all, 'section', id, type] as const,
+  genre: (id: string) => [...catalogKeys.all, 'genre', id] as const,
+  genreArt: (id: string) => [...catalogKeys.all, 'genreArt', id] as const,
   infiniteSearch: (query: string) => [...catalogKeys.all, 'infiniteSearch', query] as const,
 };
