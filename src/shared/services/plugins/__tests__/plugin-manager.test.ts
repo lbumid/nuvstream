@@ -235,6 +235,7 @@ describe('T1.3 & T1.6 update rules', () => {
       apiVersion: 1,
       iconUrl: null,
       unsupportedReason: null,
+      installError: null,
     });
 
     assert.equal(evaluateUpdate(installed, cat('10')).kind, 'new-version');
@@ -286,6 +287,7 @@ describe('T1.3 & T1.6 update rules', () => {
       apiVersion: null,
       iconUrl: null,
       unsupportedReason: null,
+      installError: null,
     });
 
     assert.equal(evaluateUpdate(installed, cat('1.2.10')).kind, 'blocked-rollback');
@@ -433,6 +435,41 @@ describe('Phase 1 PluginManager integration (with ky + Drizzle + real SQLite)', 
         assert.deepEqual(h.manager.listInstalledPlugins().map((p) => p.id), [id2]);
         assert.equal(fs.existsSync(file1), false);
         assert.equal(fs.existsSync(file2), true);
+      });
+    } finally {
+      h.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('a first install that fails stays marked failed until a later install succeeds', async () => {
+    const dir = makeTempDir('nuv-failed-install-');
+    const routes = new Map<string, RouteHandler>();
+    const h = createHarness(dir);
+    try {
+      await withServer(routes, async (base) => {
+        routes.set('/repo.json', (res) => sendText(res, csRepo(base)));
+        routes.set('/list.json', (res) => sendText(res, JSON.stringify([csEntry('cs-flaky', `${base}/flaky.cs3`, 1)])));
+        routes.set('/flaky.cs3', (res) => sendText(res, 'bytes'));
+
+        await h.manager.addRepository(`${base}/repo.json`);
+        const id = await makePluginId('cloudstream', `${base}/repo.json`, 'cs-flaky', nodeSha256);
+        const failedCatalog = () => h.manager.listCatalogPlugins().find((p) => p.id === id)!;
+
+        h.setTestLoad(async () => {
+          throw new Error('boom');
+        });
+        await assert.rejects(() => h.manager.installPlugin(id, true));
+        assert.match(failedCatalog().installError ?? '', /boom/);
+
+        // A refresh keeps the failure, so it is not offered again as new.
+        await h.manager.refreshRepository(`${base}/repo.json`);
+        assert.match(failedCatalog().installError ?? '', /boom/);
+
+        h.setTestLoad(async () => {});
+        await h.manager.installPlugin(id, true);
+        assert.equal(failedCatalog().installError, null);
+        assert.equal(h.manager.listInstalledPlugins().length, 1);
       });
     } finally {
       h.close();

@@ -66,6 +66,7 @@ function makeCatalog(id: string, types: string[]): CatalogPlugin {
     apiVersion: null,
     iconUrl: null,
     unsupportedReason: null,
+    installError: null,
   };
 }
 

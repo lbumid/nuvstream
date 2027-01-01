@@ -1,4 +1,4 @@
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import type { RepositoryRecord } from '@/shared/services/plugins/types';
 import { Button, Notice } from '@/shared/ui/controls';
@@ -10,15 +10,18 @@ type Props = {
   /** How many of them can still be installed. */
   missing: number;
   busy: boolean;
+  onOpen: () => void;
   onInstallAll: () => void;
   onRefresh: () => void;
   onRemove: () => void;
 };
 
-export function RepositoryRow({ repo, count, missing, busy, onInstallAll, onRefresh, onRemove }: Props) {
+export function RepositoryRow({ repo, count, missing, busy, onOpen, onInstallAll, onRefresh, onRemove }: Props) {
   return (
     <View className="gap-2 rounded-2xl border border-border p-3">
-      <Text className="text-base font-t3-bold text-foreground">{repo.name}</Text>
+      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Open ${repo.name}`} className="active:opacity-60">
+        <Text className="text-base font-t3-bold text-foreground">{repo.name}</Text>
+      </Pressable>
       <Text className="font-t3-regular text-xs text-foreground-muted" numberOfLines={2}>
         {`${repo.origin === 'nuvio' ? 'Nuvio' : 'CloudStream'} · ${count} plugins · ${repo.url}`}
       </Text>

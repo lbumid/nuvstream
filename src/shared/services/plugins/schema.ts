@@ -31,6 +31,8 @@ export const catalogPlugins = sqliteTable(
     apiVersion: integer('api_version'),
     iconUrl: text('icon_url'),
     unsupportedReason: text('unsupported_reason'),
+    /** Why the last install attempt failed. Set until a later install succeeds. */
+    installError: text('install_error'),
   },
   (table) => [index('idx_catalog_repo').on(table.repositoryUrl)],
 );

@@ -11,10 +11,18 @@ import { type ProviderTest, type TestStep, testProvider } from './test-provider'
 
 export type TestState = { running: true; steps: TestStep[] } | ({ running: false } & ProviderTest);
 
-type State = { results: ReadonlyMap<string, TestState>; batch: { done: number; total: number } | null };
+export type BatchCounts = { done: number; total: number; passed: number; failed: number };
+/** What the last batch came to, kept after it ends. */
+export type BatchReport = BatchCounts & { stopped: boolean };
+
+type State = {
+  results: ReadonlyMap<string, TestState>;
+  batch: BatchCounts | null;
+  report: BatchReport | null;
+};
 
 /** Results are kept while the app runs, so they survive moving between screens. */
-let state: State = { results: new Map(), batch: null };
+let state: State = { results: new Map(), batch: null, report: null };
 const listeners = new Set<() => void>();
 let stopRequested = false;
 
@@ -102,18 +110,22 @@ export async function runProviderTests(plugins: InstalledPlugin[]): Promise<void
   stopRequested = false;
   const waiting = plugins.flatMap((plugin) => pluginProviders(plugin).map((provider) => ({ plugin, provider })));
   const total = waiting.length;
-  let done = 0;
-  set({ batch: { done, total } });
+  const counts: BatchCounts = { done: 0, total, passed: 0, failed: 0 };
+  set({ batch: { ...counts }, report: null });
   const worker = async () => {
     for (let next = waiting.shift(); next && !stopRequested; next = waiting.shift()) {
       await runOne(next.plugin, next.provider);
-      set({ batch: { done: ++done, total } });
+      const result = state.results.get(next.provider.id);
+      if (result && !result.running && result.status === 'error') counts.failed++;
+      else counts.passed++;
+      counts.done++;
+      set({ batch: { ...counts } });
     }
   };
   try {
     await Promise.all([worker(), worker(), worker()]);
   } finally {
-    set({ batch: null });
+    set({ batch: null, report: { ...counts, stopped: stopRequested } });
   }
 }
 

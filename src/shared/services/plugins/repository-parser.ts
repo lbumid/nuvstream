@@ -237,6 +237,7 @@ export async function parseCloudstreamPluginList(
       apiVersion,
       iconUrl: safeResolveOrNull(normalizedListUrl, obj.iconUrl),
       unsupportedReason: null,
+      installError: null,
     };
     plugin.unsupportedReason = options?.platformSupport?.unsupportedReason(plugin) ?? null;
     return plugin;
@@ -297,6 +298,7 @@ async function parseNuvioRepository(
       apiVersion: null,
       iconUrl: safeResolveOrNull(repositoryUrl, obj.logo),
       unsupportedReason: null,
+      installError: null,
     };
     plugin.unsupportedReason =
       platformSupport?.unsupportedReason(plugin) ?? (forAndroid ? null : 'Not made for Android');
