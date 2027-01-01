@@ -59,6 +59,35 @@ function normalizeHeaders(raw: unknown): Record<string, string> {
   return out;
 }
 
+/** Bytes from a number, or from text such as "1.5 GB" or "1,4 GiB". */
+function parseSizeBytes(raw: unknown): number | undefined {
+  if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? raw : undefined;
+  if (typeof raw !== 'string') return undefined;
+  const match = /^\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)\s*([KMGT])i?B\s*$/i.exec(raw);
+  if (!match) return undefined;
+  const text = match[1]!;
+  // A comma before exactly three digits separates thousands; otherwise it is the decimal point.
+  const value = Number(/,\d{3}(?!\d)/.test(text) ? text.replace(/,/g, '') : text.replace(',', '.'));
+  const power = 'KMGT'.indexOf(match[2]!.toUpperCase()) + 1;
+  return value > 0 ? Math.round(value * 1024 ** power) : undefined;
+}
+
+type BehaviorHints = { videoSize?: unknown; clearKeys?: unknown; proxyHeaders?: { request?: unknown } };
+
+const entrySize = (entry: Record<string, unknown>) =>
+  parseSizeBytes(entry.sizeBytes) ??
+  parseSizeBytes(entry.size) ??
+  parseSizeBytes((entry.behaviorHints as BehaviorHints | undefined)?.videoSize);
+
+/** The entry's headers over its proxy headers, comparing names without case. */
+function entryHeaders(entry: Record<string, unknown>): Record<string, string> {
+  const own = normalizeHeaders(entry.headers);
+  const names = new Set(Object.keys(own).map((name) => name.toLowerCase()));
+  const proxy = normalizeHeaders((entry.behaviorHints as BehaviorHints | undefined)?.proxyHeaders?.request);
+  const extra = Object.entries(proxy).filter(([name]) => !names.has(name.toLowerCase()));
+  return { ...Object.fromEntries(extra), ...own };
+}
+
 function normalizeSubtitles(raw: unknown): SubtitleTrack[] {
   if (!Array.isArray(raw)) return [];
   const out: SubtitleTrack[] = [];
@@ -132,7 +161,7 @@ export function normalizeNuvioStreams(
         provider: typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : provider,
         title: typeof obj.title === 'string' ? obj.title : undefined,
         quality: parseQualityHeight(obj.quality ?? obj.title ?? obj.name),
-        sizeBytes: typeof obj.size === 'number' && obj.size > 0 ? obj.size : undefined,
+        sizeBytes: entrySize(obj),
         subtitles: normalizeSubtitles(obj.subtitles),
         ...torrentFields(torrent),
       });
@@ -141,18 +170,11 @@ export function normalizeNuvioStreams(
     if (!isValidHttpUrl(obj.url)) continue;
     const url = obj.url.trim();
     const type = inferStreamType(url, typeof obj.type === 'string' ? obj.type : undefined);
-    const headers = withDefaultUserAgent(normalizeHeaders(obj.headers));
+    const headers = withDefaultUserAgent(entryHeaders(obj));
     const subtitles = normalizeSubtitles(obj.subtitles);
-    const clearKeys = parseClearKeys(obj.clearKeys ?? (obj.behaviorHints as Record<string, unknown> | undefined)?.clearKeys);
+    const clearKeys = parseClearKeys(obj.clearKeys ?? (obj.behaviorHints as BehaviorHints | undefined)?.clearKeys);
     const drm = Boolean(obj.drm) || clearKeys !== undefined;
     const quality = parseQualityHeight(obj.quality ?? obj.title ?? obj.name);
-    const sizeBytes =
-      typeof obj.sizeBytes === 'number' && Number.isFinite(obj.sizeBytes) && obj.sizeBytes > 0
-        ? obj.sizeBytes
-        : typeof obj.size === 'number' && Number.isFinite(obj.size) && obj.size > 0
-          ? obj.size
-          : undefined;
-
     out.push({
       id: simpleId(pluginId, url, i),
       origin: 'nuvio',
@@ -162,7 +184,7 @@ export function normalizeNuvioStreams(
       url,
       type,
       quality,
-      sizeBytes,
+      sizeBytes: entrySize(obj),
       headers,
       subtitles,
       drm,

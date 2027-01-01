@@ -12,13 +12,19 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.lagradost.cloudstream3.CommonActivity
 import com.lagradost.cloudstream3.APIHolder
+import com.lagradost.cloudstream3.AnimeLoadResponse
 import com.lagradost.cloudstream3.AnimeSearchResponse
+import com.lagradost.cloudstream3.DubStatus
+import com.lagradost.cloudstream3.Episode
+import com.lagradost.cloudstream3.LiveStreamLoadResponse
+import com.lagradost.cloudstream3.LoadResponse
 import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.MovieLoadResponse
 import com.lagradost.cloudstream3.MovieSearchResponse
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.SubtitleFile
+import com.lagradost.cloudstream3.TorrentLoadResponse
 import com.lagradost.cloudstream3.TvSeriesLoadResponse
 import com.lagradost.cloudstream3.TvSeriesSearchResponse
 import com.lagradost.cloudstream3.utils.DrmExtractorLink
@@ -263,43 +269,7 @@ class EngineModule : Module() {
         withTimeout(BROWSE_TIMEOUT_MS) {
           val api = loadPrimaryApi(pathOrUri)
           val response = api.load(url) ?: error("Provider returned no details")
-          val out = JSONObject()
-            .put("provider", api.name)
-            .put("hasDownloadSupport", api.hasDownloadSupport)
-            .put("name", response.name)
-            .put("url", response.url)
-            .put("posterUrl", response.posterUrl ?: JSONObject.NULL)
-            .put("plot", response.plot ?: JSONObject.NULL)
-            .put("year", response.year ?: JSONObject.NULL)
-            .put("type", response.type.name)
-
-          when (response) {
-            is MovieLoadResponse -> {
-              out.put("dataUrl", response.dataUrl)
-              out.put("episodes", JSONArray())
-            }
-            is TvSeriesLoadResponse -> {
-              val eps = JSONArray()
-              for (ep in response.episodes) {
-                eps.put(
-                  JSONObject()
-                    .put("name", ep.name ?: JSONObject.NULL)
-                    .put("season", ep.season ?: JSONObject.NULL)
-                    .put("episode", ep.episode ?: JSONObject.NULL)
-                    .put("data", ep.data)
-                    .put("posterUrl", ep.posterUrl ?: JSONObject.NULL)
-                    .put("description", ep.description ?: JSONObject.NULL),
-                )
-              }
-              out.put("dataUrl", JSONObject.NULL)
-              out.put("episodes", eps)
-            }
-            else -> {
-              out.put("dataUrl", response.url)
-              out.put("episodes", JSONArray())
-            }
-          }
-          out.toString()
+          serializePage(api, response).toString()
         }
       }
     }
@@ -473,6 +443,48 @@ class EngineModule : Module() {
       VideoRequestInterceptors.set(link.url.trim(), interceptor)
     }
   }
+
+  private fun serializePage(api: MainAPI, response: LoadResponse): JSONObject {
+    var dataUrl: String? = null
+    val episodes = JSONArray()
+    when (response) {
+      is MovieLoadResponse -> dataUrl = response.dataUrl
+      is LiveStreamLoadResponse -> dataUrl = response.dataUrl
+      is TorrentLoadResponse -> dataUrl = response.torrent ?: response.magnet
+      is TvSeriesLoadResponse -> response.episodes.forEach { episodes.put(serializeEpisode(it, it.episode, null)) }
+      // Sorted so that the order is the same on every load: unmarked, subbed, dubbed.
+      is AnimeLoadResponse -> response.episodes.entries.sortedBy { it.key.id }.forEach { (status, list) ->
+        val dub = when (status) {
+          DubStatus.Subbed -> "subbed"
+          DubStatus.Dubbed -> "dubbed"
+          DubStatus.None -> null
+        }
+        // CloudStream numbers an anime episode without a number by its place in the list.
+        list.forEachIndexed { index, ep -> episodes.put(serializeEpisode(ep, ep.episode ?: (index + 1), dub)) }
+      }
+      else -> dataUrl = response.url
+    }
+    return JSONObject()
+      .put("provider", api.name)
+      .put("hasDownloadSupport", api.hasDownloadSupport)
+      .put("name", response.name)
+      .put("url", response.url)
+      .put("posterUrl", response.posterUrl ?: JSONObject.NULL)
+      .put("plot", response.plot ?: JSONObject.NULL)
+      .put("year", response.year ?: JSONObject.NULL)
+      .put("type", response.type.name)
+      .put("dataUrl", dataUrl ?: JSONObject.NULL)
+      .put("episodes", episodes)
+  }
+
+  private fun serializeEpisode(ep: Episode, number: Int?, dub: String?): JSONObject = JSONObject()
+    .put("name", ep.name ?: JSONObject.NULL)
+    .put("season", ep.season ?: JSONObject.NULL)
+    .put("episode", number ?: JSONObject.NULL)
+    .put("data", ep.data)
+    .put("posterUrl", ep.posterUrl ?: JSONObject.NULL)
+    .put("description", ep.description ?: JSONObject.NULL)
+    .put("dub", dub ?: JSONObject.NULL)
 
   private fun yearOf(item: SearchResponse): Int? = when (item) {
     is MovieSearchResponse -> item.year

@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Screen } from '@/shared/ui/screen';
 import { ThemedSwitch } from '@/shared/ui/themed-switch';
 import { Button, Chip, EmptyState, Input, Notice, SegmentedControl } from '@/shared/ui/controls';
+import { splitLanguages } from '@/shared/services/plugins/languages';
 import type { CatalogPlugin, InstalledPlugin, RepositoryRecord } from '@/shared/services/plugins/types';
 import { SHORT_DISCLAIMER } from '@/shared/services/legal/disclaimer';
 import { usePluginManager } from '@/shared/services/plugins/use-plugin-manager';
@@ -52,7 +53,7 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
   const installedIds = useMemo(() => new Set(pm.installed.map((p) => p.id)), [pm.installed]);
   const catalog = useMemo(() => new Map(pm.catalog.map((p) => [p.id, p])), [pm.catalog]);
   const languages = useMemo(
-    () => [...new Set(pm.catalog.map((p) => p.language).filter((l): l is string => Boolean(l)))].sort(),
+    () => [...new Set(pm.catalog.flatMap((p) => splitLanguages(p.language)))].sort(),
     [pm.catalog],
   );
 
@@ -63,7 +64,7 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
       !p.unsupportedReason &&
       !p.authorDisabled &&
       matches(p.name) &&
-      (language === null || p.language === language),
+      (language === null || splitLanguages(p.language).includes(language)),
   );
 
   const providers = pm.installed.filter((p) => {

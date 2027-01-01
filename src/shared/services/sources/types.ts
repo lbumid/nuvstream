@@ -110,6 +110,8 @@ export type CloudstreamEpisode = {
   data: string;
   posterUrl: string | null;
   description: string | null;
+  /** Set on anime pages, which list an episode once for each dub. */
+  dub?: 'subbed' | 'dubbed' | null;
 };
 
 export type CloudstreamLoadResponse = {

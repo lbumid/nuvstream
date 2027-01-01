@@ -186,7 +186,7 @@ Titles are normalized for case, accents, punctuation and spacing. TMDB alternati
 | Possible | Title and type agree, but the year is missing or one year off, or there are several candidates | Ask the user |
 | No match | Anything else | Show nothing for that provider |
 
-Episodes match on season and episode number. If the numbering differs, ask the user. Save the user's choice for that title and plugin.
+Episodes match on season and episode number. Of subbed and dubbed listings of one episode, subbed is used first. If the numbering differs, ask the user. Save the user's choice for that title and plugin.
 
 ## 8. Engine module interface
 

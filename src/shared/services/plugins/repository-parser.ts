@@ -273,6 +273,9 @@ async function parseNuvioRepository(
     }
     const fileUrl = resolveUrl(repositoryUrl, filename);
     const tvType = asNonEmptyString(obj.tvType);
+    const supported = asStringArray(obj.supportedPlatforms).map((p) => p.toLowerCase());
+    const disabled = asStringArray(obj.disabledPlatforms).map((p) => p.toLowerCase());
+    const forAndroid = (supported.length === 0 || supported.includes('android')) && !disabled.includes('android');
     const plugin: CatalogPlugin = {
       id: await makePluginId('nuvio', repositoryUrl, internalName, sha256),
       origin: 'nuvio',
@@ -284,14 +287,15 @@ async function parseNuvioRepository(
       fileHash: asNonEmptyString(obj.fileHash)?.toLowerCase() ?? null,
       authorDisabled: obj.enabled === false,
       description: asNonEmptyString(obj.description),
-      language: asNonEmptyString(obj.language),
+      language: asStringArray(obj.contentLanguage).join(', ') || asNonEmptyString(obj.language),
       types: asStringArray(obj.supportedTypes),
       tvTypes: tvType ? [tvType] : [],
       apiVersion: null,
       iconUrl: safeResolveOrNull(repositoryUrl, obj.logo),
       unsupportedReason: null,
     };
-    plugin.unsupportedReason = platformSupport?.unsupportedReason(plugin) ?? null;
+    plugin.unsupportedReason =
+      platformSupport?.unsupportedReason(plugin) ?? (forAndroid ? null : 'Not made for Android');
     catalog.push(plugin);
   }
 

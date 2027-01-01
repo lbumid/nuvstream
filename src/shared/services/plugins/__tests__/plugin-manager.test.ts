@@ -9,6 +9,7 @@ import { sql } from 'drizzle-orm';
 
 import { LATEST_SCHEMA_VERSION, PluginStore, getUserVersion, migrateDatabase } from '../database.ts';
 import { createKyHttpFetcher } from '../http.ts';
+import { splitLanguages } from '../languages.ts';
 import { PluginManager } from '../plugin-manager.ts';
 import { parseCloudstreamPluginList, parseRepository } from '../repository-parser.ts';
 import { SafeModeGuard } from '../safe-mode.ts';
@@ -111,6 +112,37 @@ describe('T1.1 repository parser', () => {
     assert.equal(list[0]!.fileHash, 'abc123');
     assert.equal(list[0]!.authorDisabled, false);
     assert.equal(list[1]!.authorDisabled, true);
+  });
+
+  const parseNuvio = (scrapers: object[]) =>
+    parseRepository(
+      'https://example.test/nuvio/manifest.json',
+      new TextEncoder().encode(
+        JSON.stringify({
+          name: 'Nuvio Sample',
+          scrapers: scrapers.map((s, i) => ({ id: `p${i}`, name: `P${i}`, version: '1', filename: `p${i}.js`, ...s })),
+        }),
+      ),
+      nodeSha256,
+    );
+
+  it('C1.2 keeps contentLanguage so each language can be filtered', async () => {
+    const { catalog } = await parseNuvio([{ contentLanguage: ['en', 'hi'] }, { language: 'fr' }, {}]);
+    assert.deepEqual(catalog.map((p) => p.language), ['en, hi', 'fr', null]);
+    assert.deepEqual(catalog.map((p) => splitLanguages(p.language)), [['en', 'hi'], ['fr'], []]);
+  });
+
+  it('C1.3 marks a plugin for another platform unsupported', async () => {
+    const { catalog } = await parseNuvio([
+      { supportedPlatforms: ['iOS'] },
+      { disabledPlatforms: ['Android'] },
+      { supportedPlatforms: ['ANDROID', 'ios'] },
+      { supportedPlatforms: [], disabledPlatforms: ['ios'] },
+    ]);
+    assert.deepEqual(
+      catalog.map((p) => p.unsupportedReason),
+      ['Not made for Android', 'Not made for Android', null, null],
+    );
   });
 
   it('detects Nuvio manifest and resolves relative URLs', async () => {

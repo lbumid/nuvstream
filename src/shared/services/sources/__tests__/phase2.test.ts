@@ -327,3 +327,38 @@ describe('Phase 2 source resolver, settings, TMDB & redaction', () => {
     }
   });
 });
+describe('C1.4 Nuvio sizes and proxy headers', () => {
+  const normalize = (entries: object[]) => normalizeNuvioStreams('p', 'P', JSON.stringify(entries));
+
+  it('reads text, number and behaviorHints sizes', () => {
+    const url = 'https://cdn.test/v.mp4';
+    const sizes = normalize([
+      { url, size: '1.5 GB' },
+      { url, size: '700MB' },
+      { url, size: '1,4 GiB' },
+      { url, sizeBytes: 1234 },
+      { url, size: 'unknown', behaviorHints: { videoSize: 5678 } },
+      { url, size: '1-2 GB' },
+      { url, size: -5 },
+      { infoHash: 'a'.repeat(40), size: '2 GB' },
+    ]).map((s) => s.sizeBytes);
+    assert.deepEqual(sizes, [
+      1.5 * 1024 ** 3, 700 * 1024 ** 2, Math.round(1.4 * 1024 ** 3), 1234, 5678, undefined, undefined, 2 * 1024 ** 3,
+    ]);
+  });
+
+  it('sends proxy headers, with explicit headers winning', () => {
+    const [source] = normalize([
+      {
+        url: 'https://cdn.test/v.mp4',
+        headers: { referer: 'https://own.test' },
+        behaviorHints: { proxyHeaders: { request: { Referer: 'https://proxy.test', Origin: 'https://proxy.test' } } },
+      },
+    ]);
+    assert.deepEqual(source!.headers, {
+      Origin: 'https://proxy.test',
+      referer: 'https://own.test',
+      'User-Agent': DEFAULT_USER_AGENT,
+    });
+  });
+});

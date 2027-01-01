@@ -5,11 +5,12 @@ import { ScrollView, View } from 'react-native';
 import { findDownload } from '@/shared/services/downloads/library';
 import { playDownload } from '@/shared/services/downloads/play-download';
 import { useDownloads } from '@/shared/services/downloads/use-downloads';
+import { type Dub, episodesOfDub, hasBothDubs } from '@/shared/services/matching/dub';
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import { resolvePlayLabel } from '@/shared/services/player/play-label';
 import { cloudstreamLoad } from '@/shared/services/sources/platform';
 import type { CloudstreamEpisode } from '@/shared/services/sources/types';
-import { Button, Notice } from '@/shared/ui/controls';
+import { Button, Notice, SegmentedControl } from '@/shared/ui/controls';
 import { DetailsSkeleton } from '@/shared/ui/skeleton/page-skeletons';
 
 import { DetailsActionsSection } from './details-actions-section';
@@ -31,6 +32,7 @@ export function ExtensionDetailsScreen({ pluginId, url, title }: { pluginId: str
   const mediaKey = `cs:${pluginId}:${url}`;
   const progress = useTitleProgress(mediaKey);
   const [pickedSeason, setPickedSeason] = useState<number | null>(null);
+  const [pickedDub, setPickedDub] = useState<Dub | null>(null);
 
   const page = useQuery({
     queryKey: ['extension-title', pluginId, url],
@@ -62,6 +64,10 @@ export function ExtensionDetailsScreen({ pluginId, url, title }: { pluginId: str
     ...(/anime|ova/i.test(meta.type) ? { animeTitles: [name] } : {}),
   };
   const ref = (data: string) => ({ kind: 'cloudstream' as const, pluginId, provider: meta.provider, data });
+  // Starts on the dub that was watched last, so that it can be continued.
+  const dub =
+    pickedDub ?? meta.episodes.find((e) => `cs:${pluginId}:${e.data}` === progress[0]?.resumeKey)?.dub ?? 'subbed';
+  const episodes = episodesOfDub(meta.episodes, dub);
 
   const episodeTarget = (episode: CloudstreamEpisode, index: number): PlayTarget => {
     const number = episode.episode ?? index + 1;
@@ -82,7 +88,7 @@ export function ExtensionDetailsScreen({ pluginId, url, title }: { pluginId: str
       info: {
         ...info,
         episodeLine: [label, episode.name].filter(Boolean).join(' • '),
-        series: { kind: 'cloudstream', pluginId, provider: meta.provider, episodes: meta.episodes, data: episode.data },
+        series: { kind: 'cloudstream', pluginId, provider: meta.provider, episodes, data: episode.data },
       },
     };
   };
@@ -97,9 +103,9 @@ export function ExtensionDetailsScreen({ pluginId, url, title }: { pluginId: str
         }
       : null;
 
-  const seasons = [...new Set(meta.episodes.flatMap((e) => (e.season ? [e.season] : [])))].sort((a, b) => a - b);
-  const season = pickedSeason ?? seasons[0];
-  const rows: EpisodeRow[] = meta.episodes
+  const seasons = [...new Set(episodes.flatMap((e) => (e.season ? [e.season] : [])))].sort((a, b) => a - b);
+  const season = pickedSeason !== null && seasons.includes(pickedSeason) ? pickedSeason : seasons[0];
+  const rows: EpisodeRow[] = episodes
     .map((episode, index) => ({ episode, target: episodeTarget(episode, index) }))
     .filter(({ episode }) => seasons.length === 0 || episode.season === season)
     .map(({ episode, target }) => ({
@@ -142,6 +148,18 @@ export function ExtensionDetailsScreen({ pluginId, url, title }: { pluginId: str
           pinned={record ? <DownloadButton record={record} onPlay={playDownload} /> : null}
         />
         <DetailsSynopsisSection overview={meta.plot} />
+        {hasBothDubs(meta.episodes) ? (
+          <View className="mt-7 px-4">
+            <SegmentedControl
+              options={[
+                ['subbed', 'Subbed'],
+                ['dubbed', 'Dubbed'],
+              ]}
+              value={dub}
+              onChange={setPickedDub}
+            />
+          </View>
+        ) : null}
         {meta.episodes.length > 0 ? (
           <DetailsEpisodesSection
             seasons={seasons.map((n) => ({ number: n, name: `Season ${n}` }))}
