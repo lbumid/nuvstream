@@ -250,7 +250,17 @@ export class PluginManager {
       }
 
       const existing = this.store.getInstalledPlugin(pluginId);
-      const installed = await this.performInstall(catalog, existing, false);
+      let installed: InstalledPlugin;
+      try {
+        installed = await this.performInstall(catalog, existing, false);
+      } catch (err) {
+        // A first install that fails is kept as failed, so it is not offered again as new.
+        if (!existing) {
+          this.store.setCatalogInstallError(pluginId, err instanceof Error ? err.message : String(err));
+        }
+        throw err;
+      }
+      this.store.setCatalogInstallError(pluginId, null);
       if (!repo.consentAccepted && consentAccepted) {
         this.store.setRepositoryConsent(repo.url, true);
       }
@@ -590,6 +600,7 @@ export class PluginManager {
         apiVersion: null,
         iconUrl: null,
         unsupportedReason: null,
+        installError: null,
       };
       if (!this.fileStore.exists(existing.activePath)) {
         const failed: InstalledPlugin = {

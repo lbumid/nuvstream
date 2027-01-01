@@ -4,9 +4,11 @@ import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ExtensionCard, iconPixels } from '@/features/extensions/extension-card';
+import { askBeforeInstall, codeWarning } from '@/features/extensions/install-consent';
+import { TestProgress, TestReport } from '@/features/extensions/test-progress';
 import { RepositoryRow } from '@/features/extensions/repository-row';
 import type { Addon } from '@/shared/services/addons/store';
-import { addonCard, installableCard, installedCard } from '@/shared/services/providers/card';
+import { addonCard, hasUpdate, installableCard, installedCard } from '@/shared/services/providers/card';
 import { useColors } from '@/shared/theme/index';
 import { ActionMenu } from '@/shared/ui/action-menu';
 import { showAlert } from '@/shared/ui/alert-dialog';
@@ -33,6 +35,7 @@ import { languageName } from '@/shared/services/player/languages';
 import { splitLanguages } from '@/shared/services/plugins/languages';
 import { LanguageSheet } from '@/shared/ui/language-sheet';
 import { getPluginManager } from '@/shared/services/plugins/platform';
+import { routes } from '@/shared/navigation/routes';
 import { splitLinks } from '@/shared/services/plugins/repository-link';
 import type { CatalogPlugin, InstalledPlugin, RepositoryRecord } from '@/shared/services/plugins/types';
 import { SHORT_DISCLAIMER } from '@/shared/services/legal/disclaimer';
@@ -59,10 +62,6 @@ type Row =
 
 const originName = (origin: string) => (origin === 'nuvio' ? 'Nuvio' : 'CloudStream');
 
-/** Said before third-party code is installed for the first time. */
-const codeWarning = (repos: RepositoryRecord[]) =>
-  `Plugins from ${repos.map((r) => `"${r.name}"`).join(', ')} run inside the app and can read app data.\n\n${SHORT_DISCLAIMER}`;
-
 export default function ExtensionsTab() {
   return <ExtensionsScreen back={false} />;
 }
@@ -74,6 +73,7 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
   const pm = usePluginManager();
   const [tab, setTab] = useState<Tab>('repositories');
   const [repoUrl, setRepoUrl] = useState('');
+  const [adding, setAdding] = useState(false);
   const [filter, setFilter] = useState('');
   const [language, setLanguage] = useState<string | null>(null);
   const [pickingLanguage, setPickingLanguage] = useState(false);
@@ -127,11 +127,13 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
   );
 
   const matches = (name: string) => name.toLowerCase().includes(filter.trim().toLowerCase());
+  // A provider whose install failed is not offered again; its repository page shows why.
   const installable = offered.filter(
     (p) =>
       !installedIds.has(p.id) &&
       !p.unsupportedReason &&
       !p.authorDisabled &&
+      !p.installError &&
       matches(p.name) &&
       (language === null || splitLanguages(p.language).includes(language)),
   );
@@ -197,29 +199,20 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
             ]
           : pm.repositories.map((repo) => ({ kind: 'repository', repo }));
 
-  /** Plugins are third-party code, so the first install from a repository asks first. */
-  const confirmInstall = (plugins: CatalogPlugin[], install: () => void) => {
-    const unaccepted = pm.repositories.filter(
-      (r) => !r.consentAccepted && plugins.some((p) => p.repositoryUrl === r.url),
-    );
-    if (unaccepted.length === 0) return install();
-    showAlert(
-      'Third-party code warning',
-      codeWarning(unaccepted),
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Install', onPress: install },
-      ],
-      { icon: ShieldPlusIcon },
-    );
-  };
+  const confirmInstall = (plugins: CatalogPlugin[], install: () => void) => askBeforeInstall(pm.repositories, plugins, install);
 
   const addRepositories = async () => {
     const links = splitLinks(repoUrl);
     if (!links.length) return;
-    const { added, failed, installable: found } = await pm.addRepositories(links);
-    // Links that failed stay in the field, to be corrected.
-    setRepoUrl(failed.join('\n'));
+    setAdding(true);
+    let result: Awaited<ReturnType<typeof pm.addRepositories>>;
+    try {
+      result = await pm.addRepositories(links);
+    } finally {
+      setAdding(false);
+    }
+    const { added, installable: found } = result;
+    setRepoUrl('');
     if (!found.length) return;
     const label = `Install all (${found.length})`;
     showAlert(
@@ -258,13 +251,16 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
     if (row.kind === 'repository') {
       const { repo } = row;
       const plugins = pm.catalog.filter((p) => p.repositoryUrl === repo.url);
-      const missing = plugins.filter((p) => !installedIds.has(p.id) && !p.unsupportedReason && !p.authorDisabled);
+      const missing = plugins.filter(
+        (p) => !installedIds.has(p.id) && !p.unsupportedReason && !p.authorDisabled && !p.installError,
+      );
       return (
         <RepositoryRow
           repo={repo}
           count={plugins.length}
           missing={missing.length}
           busy={pm.busy}
+          onOpen={() => router.push(routes.repository(repo.url))}
           onInstallAll={() => confirmInstall(missing, () => void pm.installAll(missing.map((p) => p.id)))}
           onRefresh={() => void pm.refreshRepository(repo.url)}
           onRemove={() =>
@@ -347,7 +343,8 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
     }
 
     const { plugin } = row;
-    const base = installedCard(plugin, catalog.get(plugin.id), repoName(plugin.repositoryUrl), iconPixels);
+    const current = catalog.get(plugin.id);
+    const base = installedCard(plugin, current, repoName(plugin.repositoryUrl), iconPixels);
     const bdixRank = bdix.ids.indexOf(plugin.id);
     return (
       <ExtensionCard
@@ -355,6 +352,9 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
         test={testSummary(extensionTest(tests.results, plugin))}
         onPress={() => router.push({ pathname: '/provider', params: { pluginId: plugin.id } })}
       >
+        {hasUpdate(plugin, current) ? (
+          <Button label="Update" variant="secondary" disabled={pm.busy} onPress={() => void pm.updatePlugin(plugin.id)} />
+        ) : null}
         <ThemedSwitch
           value={plugin.enabled}
           accessibilityLabel={`Enable ${plugin.name}`}
@@ -397,13 +397,14 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
                   <Input
                     value={repoUrl}
                     onChangeText={setRepoUrl}
+                    editable={!adding}
                     multiline
                     placeholder="Repository or add-on link, or several"
                     keyboardType="url"
                     accessibilityLabel="Repository and add-on links"
                     className="max-h-32 flex-1"
                   />
-                  <Button label="Add" disabled={pm.busy} onPress={() => void addRepositories()} />
+                  <Button label={adding ? 'Adding…' : 'Add'} disabled={adding} onPress={() => void addRepositories()} />
                 </View>
                 <Text className="px-2 font-t3-regular text-xs text-foreground-muted">{SHORT_DISCLAIMER}</Text>
               </View>
@@ -434,11 +435,16 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
                     <Chip key={option} label={option} selected={shown === option} onPress={() => setShown(option)} />
                   ))}
                 </ScrollView>
-                <Text className="font-t3-regular text-sm text-foreground-muted">
-                  {tests.batch
-                    ? `Testing ${tests.batch.done} of ${tests.batch.total}…`
-                    : `${shownCount} shown · ${enabledCount} enabled · tap a card to open it`}
-                </Text>
+                {tests.batch ? (
+                  <TestProgress {...tests.batch} />
+                ) : (
+                  <>
+                    <Text className="font-t3-regular text-sm text-foreground-muted">
+                      {`${shownCount} shown · ${enabledCount} enabled · tap a card to open it`}
+                    </Text>
+                    {tests.report ? <TestReport report={tests.report} /> : null}
+                  </>
+                )}
                 <View className="flex-row flex-wrap gap-2">
                   <Button label="Enable all" variant="secondary" onPress={() => void setShownEnabled(true)} />
                   <Button label="Disable all" variant="secondary" onPress={() => void setShownEnabled(false)} />

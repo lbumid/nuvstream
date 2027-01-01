@@ -203,6 +203,10 @@ export const MIGRATIONS: readonly SqlMigration[] = [
       'ALTER TABLE downloads ADD COLUMN provider_id TEXT',
     ],
   },
+  {
+    version: 11,
+    statements: ['ALTER TABLE catalog_plugins ADD COLUMN install_error TEXT'],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
@@ -290,6 +294,7 @@ function mapCatalog(row: typeof catalogPlugins.$inferSelect): CatalogPlugin {
     apiVersion: row.apiVersion ?? null,
     iconUrl: row.iconUrl ?? null,
     unsupportedReason: row.unsupportedReason ?? null,
+    installError: row.installError ?? null,
   };
 }
 
@@ -410,8 +415,15 @@ export class PluginStore {
 
   replaceCatalogForRepository(repositoryUrl: string, plugins: CatalogPlugin[]): void {
     this.transaction(() => {
+      // A refresh keeps the failed installs, so they stay failed until installed again.
+      const failures = new Map(
+        this.listCatalogPlugins(repositoryUrl)
+          .filter((p) => p.installError)
+          .map((p) => [p.id, p.installError]),
+      );
       this.db.delete(catalogPlugins).where(eq(catalogPlugins.repositoryUrl, repositoryUrl)).run();
       for (const p of plugins) {
+        const installError = failures.get(p.id) ?? p.installError;
         this.db
           .insert(catalogPlugins)
           .values({
@@ -431,6 +443,7 @@ export class PluginStore {
             apiVersion: p.apiVersion,
             iconUrl: p.iconUrl,
             unsupportedReason: p.unsupportedReason,
+            installError,
           })
           .onConflictDoUpdate({
             target: catalogPlugins.id,
@@ -450,11 +463,17 @@ export class PluginStore {
               apiVersion: p.apiVersion,
               iconUrl: p.iconUrl,
               unsupportedReason: p.unsupportedReason,
+              installError,
             },
           })
           .run();
       }
     });
+  }
+
+  /** Records why an install failed, or clears it with null. */
+  setCatalogInstallError(pluginId: string, error: string | null): void {
+    this.db.update(catalogPlugins).set({ installError: error }).where(eq(catalogPlugins.id, pluginId)).run();
   }
 
   listCatalogPlugins(repositoryUrl: string | null = null): CatalogPlugin[] {

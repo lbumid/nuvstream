@@ -178,7 +178,7 @@ test('migration 10 keeps rows saved before', withDb((file) => {
 
   const second = openTestDrizzleDb(file);
   const store = new PluginStore(second.db);
-  assert.equal(getUserVersion(second.db), 10);
+  assert.equal(getUserVersion(second.db), 11);
   const saved = store.getInstalledPlugin('p')!;
   assert.deepEqual([saved.providers, saved.disabledProviders, saved.enabled], [null, [], true]);
   assert.equal(new DownloadStore(second.db).get('d')!.providerId, null);

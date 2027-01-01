@@ -28,6 +28,8 @@ export const routes = {
     pathname: '/catalog/[type]/[id]',
     params: { type: 'genre', id, title },
   }),
+  /** One repository with its providers, installed and not installed. */
+  repository: (url: string): Href => ({ pathname: '/repository', params: { url } }),
   lists: () => '/lists' as Href,
   list: (id: string, title: string): Href => ({
     pathname: '/catalog/[type]/[id]',

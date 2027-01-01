@@ -72,6 +72,11 @@ function languageList(languages: (string | null)[]): string {
   return known.length > 3 ? `${known.slice(0, 3).join(', ')} +${known.length - 3}` : known.join(', ');
 }
 
+/** A newer version is in the repository than the one installed, or the store marks it so. */
+export function hasUpdate(plugin: InstalledPlugin, catalog: CatalogPlugin | null | undefined): boolean {
+  return plugin.status === 'update' || Boolean(catalog && catalog.version !== plugin.version);
+}
+
 export function installedCard(
   plugin: InstalledPlugin,
   catalog: CatalogPlugin | null | undefined,
@@ -83,7 +88,7 @@ export function installedCard(
   const count =
     providers.length > 1 &&
     (plugin.enabled ? `${on} of ${providers.length} providers on` : `${providers.length} providers`);
-  const update = plugin.status === 'update' || Boolean(catalog && catalog.version !== plugin.version);
+  const update = hasUpdate(plugin, catalog);
   return {
     name: plugin.name,
     icon: iconAddress(catalog?.iconUrl, iconPixels),

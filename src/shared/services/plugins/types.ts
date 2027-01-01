@@ -63,6 +63,8 @@ export type CatalogPlugin = {
   apiVersion: number | null;
   iconUrl: string | null;
   unsupportedReason: string | null;
+  /** Why the last install attempt failed; null when it has not failed. */
+  installError: string | null;
 };
 
 /** One provider (`MainAPI`) that a CloudStream extension registers. */
