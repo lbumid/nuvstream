@@ -6,6 +6,7 @@ import { adultAllowed, getContentPreferences } from '@/shared/services/plugins/c
 import { recordErrorReport } from '@/shared/services/errorReports/platform';
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import type { InstalledPlugin } from '@/shared/services/plugins/types';
+import { getBdixPreferences } from '@/shared/services/providers/bdix';
 import { autoDisableIfBotVerification, type BotVerificationTarget } from '@/shared/services/providers/bot-verification';
 import { TmdbClient } from '@/shared/services/metadata/tmdb-client';
 import { toast } from '@/shared/ui/toast';
@@ -166,6 +167,7 @@ export async function createSourceResolverRuntime(): Promise<SourceResolverRunti
     loadAddon: (url) => fetchAddonJson(url),
     getImdbId: tmdbClient ? async (id, type) => (await tmdbClient.getDetails(id, type)).imdbId : undefined,
     onProviderError: (target, err) => handleBotVerificationError(target, err),
+    getBdixPriority: () => getBdixPreferences(manager.store).ids,
   };
 }
 

@@ -3,7 +3,14 @@ import { test } from 'node:test';
 
 import type { StreamSource } from '../../sources/types.ts';
 import { createPlaybackSession } from '../playback-session.ts';
-import { STALL_WINDOW_MS, addStall, fallbackSession, lowerQualityIndex } from '../recovery.ts';
+import {
+  LONG_STALL_MS,
+  STALL_WINDOW_MS,
+  addStall,
+  fallbackSession,
+  lowerQualityIndex,
+  sameQualityFasterIndex,
+} from '../recovery.ts';
 
 const source = (provider: string, quality?: number, type: StreamSource['type'] = 'file'): StreamSource => ({
   id: `${provider}-${quality}-${type}`,
@@ -39,6 +46,27 @@ test('fallback tries every source once and then stops', () => {
     tried.push(current.activeIndex);
   }
   assert.deepEqual(tried, [0, 1, 2]);
+});
+
+test('buffering threshold is 5 seconds and prefers a faster same-quality server first', () => {
+  assert.equal(LONG_STALL_MS, 5_000);
+  const list = [
+    source('slow', 1080),
+    source('other-slow', 1080),
+    source('fast', 1080),
+    source('lower', 720),
+    source('torrent', 1080, 'torrent'),
+  ];
+  assert.equal(
+    sameQualityFasterIndex(session(list), { slow: 1200, 'other-slow': 800, fast: 180 }),
+    2,
+  );
+  // Once the faster server is marked failed, falls back to the remaining same-quality server.
+  const afterFastFailed = { ...session(list, 2), failedIndices: [0, 2] };
+  assert.equal(sameQualityFasterIndex(afterFastFailed, { 'other-slow': 800 }), 1);
+  // Returns null when no same-quality non-torrent server remains.
+  const onlyLowerLeft = { ...session(list, 1), failedIndices: [0, 2] };
+  assert.equal(sameQualityFasterIndex(onlyLowerLeft), null);
 });
 
 test('a slow network goes one quality down, staying with the provider', () => {

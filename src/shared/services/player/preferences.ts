@@ -50,6 +50,8 @@ export type PlayerPreferences = {
   preferredQuality: string;
   /** Open the provider/source picker sheet on Play instead of going directly to the player. */
   showProviderPicker: boolean;
+  /** After 5s of buffering, lower resolution if no faster same-quality server is available. */
+  autoLowerQualityOnBuffer: boolean;
 };
 
 export const ENGINES = [['auto', 'Automatic'], ['exo', 'ExoPlayer'], ['mpv', 'MPV']] as const;
@@ -89,6 +91,7 @@ export const DEFAULT_PREFERENCES: PlayerPreferences = {
   animeSkipClientId: '',
   preferredQuality: 'auto',
   showProviderPicker: false,
+  autoLowerQualityOnBuffer: true,
 };
 
 /** Anything missing, broken or of the wrong type falls back to its default. */
