@@ -1,21 +1,12 @@
 import type { ReactNode } from 'react';
 import { useId, useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import Svg, { Circle, Defs, Line, Pattern } from 'react-native-svg';
 
 import { useColors } from '@/shared/theme/index';
 import { type Icon } from '@/shared/ui/icons';
+import { Pressable } from '@/shared/ui/pressable';
 
 type DialogAction = {
   label: string;

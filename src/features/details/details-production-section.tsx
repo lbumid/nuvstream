@@ -1,10 +1,11 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
 import { routes } from '@/shared/navigation/routes';
 import type { CatalogProductionCompany } from '@/shared/services/metadata/catalog.types';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
+import { Pressable } from '@/shared/ui/pressable';
 
 /** Deduplicates production companies by id and normalized name. */
 export function dedupeCompanies(companies: CatalogProductionCompany[]): CatalogProductionCompany[] {

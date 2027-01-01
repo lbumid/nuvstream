@@ -1,6 +1,7 @@
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
 import { XIcon } from '@/shared/ui/icons';
+import { Pressable } from '@/shared/ui/pressable';
 import { IconButton } from './parts';
 
 export type InfoSection = { title: string; rows: [string, string | null | undefined][] };

@@ -1,8 +1,9 @@
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { useColors } from '@/shared/theme/index';
 import { AppDialog, DialogActionButton } from '@/shared/ui/dialogs';
 import { CheckIcon } from '@/shared/ui/icons';
+import { Pressable } from '@/shared/ui/pressable';
 
 /**
  * Centered modal for picking languages, styled after the app's themed option dialog.

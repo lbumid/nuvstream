@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showAlert } from '@/shared/ui/alert-dialog';
@@ -16,6 +16,7 @@ import { usePluginManager } from '@/shared/services/plugins/use-plugin-manager';
 import { pluginProviders } from '@/shared/services/providers/providers';
 import { runProviderTest, testSummary, useProviderTests } from '@/shared/services/providers/test-store';
 import { useColors } from '@/shared/theme/index';
+import { Pressable } from '@/shared/ui/pressable';
 
 /** One provider: its switch, a test that runs it for real, and everything else done to it. */
 export default function ProviderScreen() {

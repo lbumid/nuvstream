@@ -1,13 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Modal, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showAlert } from '@/shared/ui/alert-dialog';
@@ -22,6 +15,7 @@ import { Input, Notice } from '@/shared/ui/controls';
 import { ArrowLeftIcon, DeleteIcon, LockIcon, PencilIcon, PlusIcon } from '@/shared/ui/icons';
 import { ProfileAvatar } from '@/shared/ui/profile-avatar';
 import { ThemedSwitch } from '@/shared/ui/themed-switch';
+import { Pressable } from '@/shared/ui/pressable';
 
 const KEYPAD_ROWS: readonly (readonly (string | 'empty' | 'back')[])[] = [
   ['1', '2', '3'],
@@ -58,7 +52,6 @@ function PinKeypadModal({
 
   const handleDigit = async (digit: string) => {
     if (digits.length >= 4 || busy) return;
-    haptic('tick');
     setError(null);
     const next = digits + digit;
     setDigits(next);
@@ -82,7 +75,6 @@ function PinKeypadModal({
 
   const handleBackspace = () => {
     if (!digits.length || busy) return;
-    haptic('tick');
     setDigits((prev) => prev.slice(0, -1));
     setError(null);
   };

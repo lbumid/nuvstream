@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { haptic } from '@/shared/ui/haptics';
@@ -11,6 +11,7 @@ import { TrailerPlayer } from '@/shared/services/youtube/trailer-player';
 import { heroHeightFor } from '@/shared/ui/hero-carousel';
 import { STAR, useColors } from '@/shared/theme/index';
 import { DETAILS_TITLE_HEIGHT } from '@/shared/ui/skeleton/page-skeletons';
+import { Pressable } from '@/shared/ui/pressable';
 
 export function useBackdropHeight() {
   return heroHeightFor(useWindowDimensions().height);

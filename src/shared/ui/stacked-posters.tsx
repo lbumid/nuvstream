@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
+import { Pressable } from '@/shared/ui/pressable';
 
 const FALLBACK_COLORS = ['#4f2d4b', '#1f4e56', '#6b3e26', '#2b3a67', '#3f4b18'];
 const SWIPE_THRESHOLD = 20;

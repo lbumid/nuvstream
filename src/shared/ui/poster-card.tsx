@@ -1,11 +1,12 @@
 import { Image } from 'expo-image';
 import { useRef } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { useLayoutStore } from '@/shared/state/use-layout-store';
 import { StarIcon } from '@/shared/ui/icons';
 import { STAR } from '@/shared/theme/index';
 import { openTitleMenu, type MenuTitle, type ViewRef } from '@/shared/ui/title-menu';
+import { Pressable } from '@/shared/ui/pressable';
 
 type Props = {
   title: string;

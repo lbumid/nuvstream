@@ -7,7 +7,7 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, type VideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -109,6 +109,7 @@ import { readSyncedProgress, scrobbler } from '@/shared/services/sync/service';
 import { P2P_CONSENT } from '@/shared/services/torrent/settings';
 import { torrentStatus } from '@/shared/services/torrent/status';
 import { useTorrent } from '@/shared/services/torrent/use-torrent';
+import { Pressable } from '@/shared/ui/pressable';
 
 const HIDE_MS = 3500;
 const LOCK_REVEAL_MS = 2000;

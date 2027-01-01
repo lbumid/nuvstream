@@ -1,6 +1,6 @@
 import { LegendList } from '@legendapp/list/react-native';
 import { router, type Href } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { ChevronRightIcon } from '@/shared/ui/icons';
 import { useLayoutStore } from '@/shared/state/use-layout-store';
@@ -12,6 +12,7 @@ import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { PosterCard } from './poster-card';
 import { menuTitle } from './title-menu';
 import { useColors } from '@/shared/theme/index';
+import { Pressable } from '@/shared/ui/pressable';
 
 type Props = {
   title: string;

@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { routes } from '@/shared/navigation/routes';
 import type { CatalogCrewMember } from '@/shared/services/metadata/catalog.types';
+import { Pressable } from '@/shared/ui/pressable';
 
 type Props = {
   overview?: string | null;

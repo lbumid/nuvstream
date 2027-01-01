@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { StarIcon } from '@/shared/ui/icons';
 import type { CatalogItem, MediaType } from '@/shared/services/metadata/catalog.types';
@@ -10,6 +10,7 @@ import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 
 import { STAR } from '@/shared/theme/index';
 import { menuTitle, openTitleMenu, type ViewRef } from '@/shared/ui/title-menu';
+import { Pressable } from '@/shared/ui/pressable';
 
 /** The wide card of the list view: a full backdrop with rating, type and a short overview over it. */
 export function MediaCard({ item, mediaType, onPress }: { item: CatalogItem; mediaType: MediaType; onPress: () => void }) {

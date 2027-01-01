@@ -2,7 +2,7 @@ import { BottomSheet, BottomSheetView } from '@expo/ui/community/bottom-sheet';
 import { Image } from 'expo-image';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
 import { youtubeWatchUrl } from '@/shared/services/youtube/resolver.service';
 import { TrailerPlayer } from '@/shared/services/youtube/trailer-player';
@@ -10,6 +10,7 @@ import type { TrailerPlayback } from '@/shared/services/youtube/use-trailer-play
 import { useColors } from '@/shared/theme/index';
 import { CheckIcon, ChevronDownIcon, PlayIcon, XIcon } from '@/shared/ui/icons';
 import { Skeleton } from '@/shared/ui/skeleton/skeleton';
+import { Pressable } from '@/shared/ui/pressable';
 
 export type TrailerItem = {
   id: string;

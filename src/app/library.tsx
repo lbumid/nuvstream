@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { showAlert } from '@/shared/ui/alert-dialog';
@@ -16,6 +16,7 @@ import { playDownload } from '@/shared/services/downloads/play-download';
 import type { DownloadRecord } from '@/shared/services/downloads/types';
 import { useDownloads } from '@/shared/services/downloads/use-downloads';
 import { useColors } from '@/shared/theme/index';
+import { Pressable } from '@/shared/ui/pressable';
 
 /** The files of one movie or series. Tap to play, pause or resume; long-press to select several. */
 export default function LibraryScreen() {

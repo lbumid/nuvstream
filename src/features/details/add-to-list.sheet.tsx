@@ -1,6 +1,6 @@
 import { BottomSheet } from '@expo/ui/community/bottom-sheet';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatListMeta, type ListItem } from '@/shared/services/library/lists.repository';
@@ -9,6 +9,7 @@ import { useColors } from '@/shared/theme/index';
 import { PromptDialog } from '@/shared/ui/dialogs';
 import { CheckIcon, PlusIcon } from '@/shared/ui/icons';
 import { StackedPosters } from '@/shared/ui/stacked-posters';
+import { Pressable } from '@/shared/ui/pressable';
 
 /** Bottom sheet for ticking the lists a title belongs to, and for making a new one. */
 export function AddToListSheet({ item, onClose }: { item: ListItem; onClose: () => void }) {

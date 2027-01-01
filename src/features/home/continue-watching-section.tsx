@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { routes } from '@/shared/navigation/routes';
 import { parseAddonMediaKey } from '@/shared/services/addons/catalog';
@@ -12,6 +12,7 @@ import { PosterCard } from '@/shared/ui/poster-card';
 import { PosterRow } from '@/shared/ui/poster-row';
 import { SectionHeader } from '@/shared/ui/section-header';
 import { useWatchedChanges } from '@/shared/state/use-watched';
+import { Pressable } from '@/shared/ui/pressable';
 
 /** The details page the entry came from, or null when there is none to return to. */
 function pageOf(item: WatchProgress) {

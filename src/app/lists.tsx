@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { routes } from '@/shared/navigation/routes';
@@ -12,6 +12,7 @@ import { ArrowUpDownIcon, PlusIcon } from '@/shared/ui/icons';
 import { useNavBarInset, useNavBarScroll } from '@/shared/ui/nav-bar-state';
 import { Screen } from '@/shared/ui/screen';
 import { StackedPosters } from '@/shared/ui/stacked-posters';
+import { Pressable } from '@/shared/ui/pressable';
 
 type ListSort = 'created' | 'name' | 'items';
 

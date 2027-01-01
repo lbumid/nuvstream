@@ -1,9 +1,10 @@
 // The grouped settings list of the T3 Code mobile app (MIT; see src/shared/theme/T3CODE-LICENSE).
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useColors } from '@/shared/theme/index';
+import { Pressable } from '@/shared/ui/pressable';
 
 import { ChevronRightIcon, type Icon } from './icons';
 import { useNavBarInset, useNavBarScroll } from './nav-bar-state';

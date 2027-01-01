@@ -1,11 +1,12 @@
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import type { ListItem } from '@/shared/services/library/lists.repository';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { Trash2Icon } from '@/shared/ui/icons';
+import { Pressable } from '@/shared/ui/pressable';
 
 const ACTION_WIDTH = 96;
 const OPEN_THRESHOLD = 44;

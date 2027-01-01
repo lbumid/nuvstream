@@ -1,7 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, Modal, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { FlatList, Modal, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
@@ -10,6 +10,7 @@ import { type DialogOption, OptionPickerDialog } from '@/shared/ui/dialogs';
 import { haptic } from '@/shared/ui/haptics';
 import { CheckIcon, CircleCheckIcon, DownloadIcon, XIcon } from '@/shared/ui/icons';
 import { toast } from '@/shared/ui/toast';
+import { Pressable } from '@/shared/ui/pressable';
 
 export type ArtworkTab = 'backdrops' | 'posters';
 type DownloadResolution = 'original' | 'w1280' | 'w780' | 'w500' | 'w342';
@@ -127,13 +128,11 @@ function ArtworksViewerModal({ tab, onTabChange, onClose, backdrops, posters }: 
 
   const toggleSelectAll = () => {
     if (items.length === 0) return;
-    haptic();
     setSelected(allSelected ? new Set() : new Set(items.map((a) => a.file_path)));
   };
 
   const jumpTo = (nextIndex: number) => {
     if (nextIndex === safeIndex) return;
-    haptic();
     setIndex(nextIndex);
     mainListRef.current?.scrollToIndex({ index: nextIndex, animated: true });
   };

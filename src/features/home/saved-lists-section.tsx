@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { routes } from '@/shared/navigation/routes';
 import { type ListWithItems, useListsStore } from '@/shared/state/use-lists-store';
@@ -9,6 +9,7 @@ import { LayersIcon } from '@/shared/ui/icons';
 import { PosterRow } from '@/shared/ui/poster-row';
 import { SectionHeader } from '@/shared/ui/section-header';
 import { StackedPosters } from '@/shared/ui/stacked-posters';
+import { Pressable } from '@/shared/ui/pressable';
 
 /** The list's posters as the same stacked deck the list sheet uses; the seed keeps each list's fallback colours apart. */
 function CollectionCover({ list, seed }: { list: ListWithItems; seed: number }) {

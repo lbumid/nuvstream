@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 
 import { getDownloadManager, requestDownloadNotifications } from '@/shared/services/downloads/platform';
 import {
@@ -12,6 +12,7 @@ import type { SourceCacheSnapshot } from '@/shared/services/sources/source-cache
 import { useColors } from '@/shared/theme/index';
 import { OptionPickerDialog } from '@/shared/ui/dialogs';
 import { ChevronDownIcon, DownloadIcon, GlobeIcon, SlidersHorizontalIcon } from '@/shared/ui/icons';
+import { Pressable } from '@/shared/ui/pressable';
 import { toast } from '@/shared/ui/toast';
 
 import { DownloadButton } from './download-button';

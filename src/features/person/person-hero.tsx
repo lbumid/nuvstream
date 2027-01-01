@@ -2,13 +2,14 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { CalendarDaysIcon, ChevronDownIcon, ChevronUpIcon, FilmIcon, type Icon, MapPinIcon, StarIcon } from '@/shared/ui/icons';
 import type { CatalogPerson, CatalogPersonExternalIds } from '@/shared/services/metadata/catalog.types';
 import { ageOn, initials } from '@/shared/services/metadata/metadata.utils';
 import { tmdbImageUrl } from '@/shared/services/metadata/tmdb.service';
 import { useColors } from '@/shared/theme/index';
+import { Pressable } from '@/shared/ui/pressable';
 
 import { ImageViewer } from './image-viewer';
 
