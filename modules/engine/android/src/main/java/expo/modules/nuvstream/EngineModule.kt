@@ -15,9 +15,11 @@ import com.lagradost.cloudstream3.AnimeLoadResponse
 import com.lagradost.cloudstream3.AnimeSearchResponse
 import com.lagradost.cloudstream3.DubStatus
 import com.lagradost.cloudstream3.Episode
+import com.lagradost.cloudstream3.HomePageList
 import com.lagradost.cloudstream3.LiveStreamLoadResponse
 import com.lagradost.cloudstream3.LoadResponse
 import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MainPageData
 import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.MovieLoadResponse
 import com.lagradost.cloudstream3.MovieSearchResponse
@@ -41,7 +43,13 @@ import expo.modules.nuvstream.player.PlayerOptions
 import expo.modules.nuvstream.player.PlayerOptionsRecord
 import expo.modules.video.VideoPlayerHooks
 import expo.modules.video.VideoRequestInterceptors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import nuvstream.nuvio.NuvioRuntime
@@ -239,17 +247,12 @@ class EngineModule : Module() {
         withTimeout(BROWSE_TIMEOUT_MS) {
           val api = loadApi(pathOrUri, provider)
           val sections = JSONArray()
-          val pages = api.mainPage
-          for (mp in pages) {
-            val req = MainPageRequest(mp.data, mp.name, mp.horizontalImages)
-            val res = api.getMainPage(page, req) ?: continue
-            for (list in res.items) {
-              sections.put(
-                JSONObject()
-                  .put("name", list.name)
-                  .put("items", serializeSearchResponses(list.list)),
-              )
-            }
+          for (list in loadHomeSections(api, page)) {
+            sections.put(
+              JSONObject()
+                .put("name", list.name)
+                .put("items", serializeSearchResponses(list.list)),
+            )
           }
           JSONObject()
             .put("provider", api.name)
@@ -451,6 +454,31 @@ class EngineModule : Module() {
     val apis = loadApis(pathOrUri)
     if (provider.isNullOrBlank()) return apis.first()
     return apis.firstOrNull { it.name == provider } ?: error("Provider not found: $provider")
+  }
+
+  /** One section that fails or is too slow is left out, unless none of them load. */
+  private suspend fun loadHomeSections(api: MainAPI, page: Int): List<HomePageList> = coroutineScope {
+    suspend fun load(section: MainPageData): Result<List<HomePageList>> = try {
+      val request = MainPageRequest(name = section.name, data = section.data, horizontalImages = section.horizontalImages)
+      Result.success(withTimeout(HOME_SECTION_TIMEOUT_MS) { api.getMainPage(page, request)?.items.orEmpty() })
+    } catch (e: TimeoutCancellationException) {
+      Result.failure(e)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Throwable) {
+      Result.failure(e)
+    }
+
+    val results = if (api.sequentialMainPage) {
+      api.mainPage.mapIndexed { index, section ->
+        if (index > 0) delay(api.sequentialMainPageDelay)
+        load(section)
+      }
+    } else {
+      api.mainPage.map { async { load(it) } }.awaitAll()
+    }
+    if (results.isNotEmpty() && results.all { it.isFailure }) results.first().getOrThrow()
+    results.flatMap { it.getOrDefault(emptyList()) }
   }
 
   private fun describeProviders(apis: List<MainAPI>): String = JSONArray(
@@ -678,6 +706,7 @@ class EngineModule : Module() {
     const val CRASH_THRESHOLD = 2
     const val TEST_TIMEOUT_MS = 30_000L
     const val BROWSE_TIMEOUT_MS = 30_000L
+    const val HOME_SECTION_TIMEOUT_MS = 25_000L
     const val LOAD_LINKS_TIMEOUT_MS = 60_000L
     val crashHandlerInstalled = AtomicBoolean(false)
   }
