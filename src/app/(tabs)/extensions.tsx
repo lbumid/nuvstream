@@ -1,18 +1,28 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { FlatList, ScrollView, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ExtensionCard, iconPixels } from '@/features/extensions/extension-card';
 import { RepositoryRow } from '@/features/extensions/repository-row';
 import type { Addon } from '@/shared/services/addons/store';
 import { addonCard, installableCard, installedCard } from '@/shared/services/providers/card';
+import { useColors } from '@/shared/theme/index';
 import { ActionMenu } from '@/shared/ui/action-menu';
 import { showAlert } from '@/shared/ui/alert-dialog';
-import { ShieldPlusIcon, Trash2Icon } from '@/shared/ui/icons';
+import { ArrowDownIcon, ArrowUpIcon, ShieldPlusIcon, Trash2Icon } from '@/shared/ui/icons';
 import { Screen } from '@/shared/ui/screen';
 import { ThemedSwitch } from '@/shared/ui/themed-switch';
 import { Button, Chip, EmptyState, Input, Notice, SegmentedControl } from '@/shared/ui/controls';
+import {
+  DEFAULT_BDIX_PREFERENCES,
+  getBdixPreferences,
+  moveBdixProvider,
+  saveBdixPreferences,
+  sortBdixByWorking,
+  toggleBdixProvider,
+  type BdixPreferences,
+} from '@/shared/services/providers/bdix';
 import {
   adultAllowed,
   DEFAULT_CONTENT_PREFERENCES,
@@ -35,7 +45,7 @@ import {
   useProviderTests,
 } from '@/shared/services/providers/test-store';
 
-type Tab = 'installed' | 'available' | 'repositories';
+type Tab = 'installed' | 'available' | 'bdix' | 'repositories';
 
 const SHOWN = ['All', 'Nuvio', 'CloudStream', 'Add-ons', 'Enabled', 'Disabled', 'Failed test'] as const;
 
@@ -43,7 +53,9 @@ type Row =
   | { kind: 'installed'; plugin: InstalledPlugin }
   | { kind: 'available'; plugin: CatalogPlugin }
   | { kind: 'repository'; repo: RepositoryRecord }
-  | { kind: 'addon'; addon: Addon };
+  | { kind: 'addon'; addon: Addon }
+  | { kind: 'bdix'; plugin: InstalledPlugin; rank: number }
+  | { kind: 'bdix-candidate'; plugin: InstalledPlugin };
 
 const originName = (origin: string) => (origin === 'nuvio' ? 'Nuvio' : 'CloudStream');
 
@@ -58,6 +70,7 @@ export default function ExtensionsTab() {
 /** Also opened from Settings while its tab is hidden. */
 export function ExtensionsScreen({ back = true }: { back?: boolean }) {
   const insets = useSafeAreaInsets();
+  const colors = useColors();
   const pm = usePluginManager();
   const [tab, setTab] = useState<Tab>('repositories');
   const [repoUrl, setRepoUrl] = useState('');
@@ -87,11 +100,19 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
   const installedIds = useMemo(() => new Set(pm.installed.map((p) => p.id)), [pm.installed]);
   const catalog = useMemo(() => new Map(pm.catalog.map((p) => [p.id, p])), [pm.catalog]);
   const [preferences, setPreferences] = useState(DEFAULT_CONTENT_PREFERENCES);
+  const [bdix, setBdix] = useState<BdixPreferences>(DEFAULT_BDIX_PREFERENCES);
   useFocusEffect(
     useCallback(() => {
-      void getPluginManager().then((m) => setPreferences(getContentPreferences(m.store)));
+      void getPluginManager().then((m) => {
+        setPreferences(getContentPreferences(m.store));
+        setBdix(getBdixPreferences(m.store));
+      });
     }, []),
   );
+  const updateBdix = useCallback((next: BdixPreferences) => {
+    setBdix(next);
+    void getPluginManager().then((m) => saveBdixPreferences(m.store, next));
+  }, []);
   /** What Settings, under General, leaves on offer. */
   const offered = useMemo(
     () =>
@@ -141,6 +162,24 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
     if (urls.length) await pm.setAddonsEnabled(urls, enabled);
   };
 
+  const installedById = useMemo(() => new Map(pm.installed.map((p) => [p.id, p])), [pm.installed]);
+  const bdixPlugins = useMemo(
+    () => bdix.ids.map((id) => installedById.get(id)).filter((p): p is InstalledPlugin => Boolean(p)),
+    [bdix.ids, installedById],
+  );
+  const bdixCandidates = pm.installed.filter((p) => !bdix.ids.includes(p.id) && matches(p.name));
+  const sortBdixWorking = () => {
+    updateBdix(
+      sortBdixByWorking(bdix, (id) => {
+        const plugin = installedById.get(id);
+        if (!plugin) return 'untested';
+        const result = extensionTest(tests.results, plugin);
+        if (!result || result.running) return 'untested';
+        return result.status === 'works' ? 'working' : 'failed';
+      }),
+    );
+  };
+
   const rows: Row[] =
     tab === 'installed'
       ? [
@@ -149,7 +188,14 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
         ]
       : tab === 'available'
         ? installable.map((plugin) => ({ kind: 'available', plugin }))
-        : pm.repositories.map((repo) => ({ kind: 'repository', repo }));
+        : tab === 'bdix'
+          ? [
+              ...bdixPlugins
+                .filter((p) => matches(p.name))
+                .map((plugin, index): Row => ({ kind: 'bdix', plugin, rank: index + 1 })),
+              ...bdixCandidates.map((plugin): Row => ({ kind: 'bdix-candidate', plugin })),
+            ]
+          : pm.repositories.map((repo) => ({ kind: 'repository', repo }));
 
   /** Plugins are third-party code, so the first install from a repository asks first. */
   const confirmInstall = (plugins: CatalogPlugin[], install: () => void) => {
@@ -243,10 +289,69 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
       );
     }
 
+    if (row.kind === 'bdix') {
+      const { plugin, rank } = row;
+      const base = installedCard(plugin, catalog.get(plugin.id), repoName(plugin.repositoryUrl), iconPixels);
+      const isFirst = rank === 1;
+      const isLast = rank === bdixPlugins.length;
+      return (
+        <ExtensionCard
+          card={{ ...base, meta: `BDIX #${rank} · ${base.meta}` }}
+          test={testSummary(extensionTest(tests.results, plugin))}
+          onPress={() => router.push({ pathname: '/provider', params: { pluginId: plugin.id } })}
+        >
+          <View className="flex-row items-center gap-1">
+            <Pressable
+              disabled={isFirst}
+              onPress={() => updateBdix(moveBdixProvider(bdix, plugin.id, 'up'))}
+              accessibilityRole="button"
+              accessibilityLabel={`Move ${plugin.name} up`}
+              className={`rounded-lg border border-border p-1.5 active:opacity-70 ${isFirst ? 'opacity-30' : ''}`}
+            >
+              <ArrowUpIcon size={14} color={colors.foreground} />
+            </Pressable>
+            <Pressable
+              disabled={isLast}
+              onPress={() => updateBdix(moveBdixProvider(bdix, plugin.id, 'down'))}
+              accessibilityRole="button"
+              accessibilityLabel={`Move ${plugin.name} down`}
+              className={`rounded-lg border border-border p-1.5 active:opacity-70 ${isLast ? 'opacity-30' : ''}`}
+            >
+              <ArrowDownIcon size={14} color={colors.foreground} />
+            </Pressable>
+            <ThemedSwitch
+              value
+              accessibilityLabel={`Remove ${plugin.name} from BDIX`}
+              onValueChange={() => updateBdix(toggleBdixProvider(bdix, plugin.id))}
+            />
+          </View>
+        </ExtensionCard>
+      );
+    }
+
+    if (row.kind === 'bdix-candidate') {
+      const { plugin } = row;
+      return (
+        <ExtensionCard
+          card={installedCard(plugin, catalog.get(plugin.id), repoName(plugin.repositoryUrl), iconPixels)}
+          test={testSummary(extensionTest(tests.results, plugin))}
+          onPress={() => router.push({ pathname: '/provider', params: { pluginId: plugin.id } })}
+        >
+          <Button
+            label="Mark BDIX"
+            variant="secondary"
+            onPress={() => updateBdix(toggleBdixProvider(bdix, plugin.id))}
+          />
+        </ExtensionCard>
+      );
+    }
+
     const { plugin } = row;
+    const base = installedCard(plugin, catalog.get(plugin.id), repoName(plugin.repositoryUrl), iconPixels);
+    const bdixRank = bdix.ids.indexOf(plugin.id);
     return (
       <ExtensionCard
-        card={installedCard(plugin, catalog.get(plugin.id), repoName(plugin.repositoryUrl), iconPixels)}
+        card={bdixRank >= 0 ? { ...base, meta: `BDIX #${bdixRank + 1} · ${base.meta}` } : base}
         test={testSummary(extensionTest(tests.results, plugin))}
         onPress={() => router.push({ pathname: '/provider', params: { pluginId: plugin.id } })}
       >
@@ -352,6 +457,29 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
               </>
             ) : null}
 
+            {tab === 'bdix' ? (
+              <View className="gap-2">
+                <Notice
+                  tone="info"
+                  text="BDIX providers are fetched first in priority order. Use arrows to reorder, or test and sort working ones to the top."
+                />
+                {bdixPlugins.length > 0 ? (
+                  <View className="flex-row flex-wrap gap-2">
+                    {tests.batch ? (
+                      <Button label="Stop test" variant="secondary" onPress={stopProviderTests} />
+                    ) : (
+                      <Button
+                        label={`Test BDIX (${bdixPlugins.length})`}
+                        variant="secondary"
+                        onPress={() => void runProviderTests(bdixPlugins)}
+                      />
+                    )}
+                    <Button label="Sort by working" variant="secondary" onPress={sortBdixWorking} />
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+
             {pm.busy ? <Text className="font-t3-regular text-sm text-foreground-muted">Working…</Text> : null}
             {pm.error ? <Notice text={pm.error} /> : null}
             {pm.message ? <Notice text={pm.message} tone="info" /> : null}
@@ -359,14 +487,30 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
         }
         keyboardShouldPersistTaps="handled"
         keyExtractor={(row) =>
-          row.kind === 'repository' ? row.repo.url : row.kind === 'addon' ? row.addon.id : row.plugin.id
+          row.kind === 'repository'
+            ? row.repo.url
+            : row.kind === 'addon'
+              ? row.addon.id
+              : row.kind === 'bdix'
+                ? `bdix:${row.plugin.id}`
+                : row.kind === 'bdix-candidate'
+                  ? `bdix-cand:${row.plugin.id}`
+                  : row.plugin.id
         }
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 + (back ? insets.bottom : 0), gap: 10 }}
         renderItem={({ item }) => renderRow(item)}
         ListEmptyComponent={
           <EmptyState
             title={
-              pm.loading ? 'Loading…' : tab === 'repositories' ? 'No repositories' : tab === 'available' ? 'Nothing to install' : 'Nothing installed'
+              pm.loading
+                ? 'Loading…'
+                : tab === 'repositories'
+                  ? 'No repositories'
+                  : tab === 'available'
+                    ? 'Nothing to install'
+                    : tab === 'bdix'
+                      ? 'No installed providers'
+                      : 'Nothing installed'
             }
             detail={
               pm.loading
@@ -375,7 +519,9 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
                   ? 'Paste CloudStream repository, Nuvio manifest or add-on links above.'
                   : tab === 'available'
                     ? 'Add a repository, or everything from your repositories is installed.'
-                    : 'Install extensions from Browse, or add an add-on under Repos.'
+                    : tab === 'bdix'
+                      ? 'Install providers first, then mark your BDIX providers here.'
+                      : 'Install extensions from Browse, or add an add-on under Repos.'
             }
           />
         }

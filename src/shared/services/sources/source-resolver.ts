@@ -6,6 +6,7 @@ import type { Addon } from '../addons/store.ts';
 import { parseAddonStreams } from '../addons/streams.ts';
 import { resourceUrl } from '../addons/url.ts';
 import type { CatalogPlugin, InstalledPlugin } from '../plugins/types.ts';
+import { sortByBdixPriority } from '../providers/bdix.ts';
 import { type Provider, pluginProviders, providerNamed } from '../providers/providers.ts';
 import { isBotVerificationError } from '../providers/bot-verification.ts';
 import type { ResolvedTmdbRef } from '../metadata/types.ts';
@@ -57,6 +58,8 @@ export type SourceResolverRuntime = {
   getImdbId?(tmdbId: number, mediaType: 'movie' | 'tv'): Promise<string | null>;
   /** Called with the raw error whenever a provider fails (e.g., to auto-disable bot-gated providers). */
   onProviderError?(target: ProviderErrorTarget, error: unknown): void;
+  /** Ordered provider/plugin IDs marked as BDIX so they are fetched first. */
+  getBdixPriority?(): readonly string[];
 };
 
 export type ResolveOptions = {
@@ -178,8 +181,13 @@ export async function resolveSources(
     return added;
   };
 
+  const bdixIds = options.runtime.getBdixPriority?.() ?? [];
   const enabledAddons = () =>
-    (options.runtime.listAddons?.() ?? []).flatMap((a) => (a.enabled && a.manifest ? [{ ...a, manifest: a.manifest }] : []));
+    sortByBdixPriority(
+      (options.runtime.listAddons?.() ?? []).flatMap((a) => (a.enabled && a.manifest ? [{ ...a, manifest: a.manifest }] : [])),
+      bdixIds,
+      (a) => ({ id: a.id, pluginId: a.id }),
+    );
 
   /** One add-on's state, from everything it is asked for. One request failing keeps what another found. */
   const askAddon = async (addon: Addon, requests: (() => Promise<StreamSource[]>)[]) => {
@@ -306,18 +314,26 @@ export async function resolveSources(
       (p) => p.enabled && (options.runtime.allows?.(p) ?? true) && (options.only?.(p) ?? true),
     );
 
-  const targets = options.plugins.filter((plugin) => {
-    if (plugin.origin !== 'nuvio' || wanted(plugin).length === 0) return false;
-    const catalog = options.runtime.getCatalogMetadata?.(plugin.id);
-    return supportsMediaType(mediaType, catalog);
-  });
+  const targets = sortByBdixPriority(
+    options.plugins.filter((plugin) => {
+      if (plugin.origin !== 'nuvio' || wanted(plugin).length === 0) return false;
+      const catalog = options.runtime.getCatalogMetadata?.(plugin.id);
+      return supportsMediaType(mediaType, catalog);
+    }),
+    bdixIds,
+    (plugin) => ({ id: plugin.id, pluginId: plugin.id }),
+  );
 
   // CloudStream extensions have their own catalogues, so the title is looked up in each one.
   const canSearch = Boolean(ref.title && options.runtime.searchCloudstream && options.runtime.loadCloudstream);
   const searchable = canSearch
-    ? options.plugins
-        .filter((p) => p.origin === 'cloudstream')
-        .flatMap((plugin) => wanted(plugin).map((provider) => ({ plugin, provider })))
+    ? sortByBdixPriority(
+        options.plugins
+          .filter((p) => p.origin === 'cloudstream')
+          .flatMap((plugin) => wanted(plugin).map((provider) => ({ plugin, provider }))),
+        bdixIds,
+        (entry) => ({ id: entry.provider.id, pluginId: entry.plugin.id }),
+      )
     : [];
   const query: CloudstreamTarget = {
     id: Number(tmdbId),

@@ -84,7 +84,15 @@ import {
   formatTime,
   type PlaybackSession,
 } from '@/shared/services/player/playback-session';
-import { LONG_STALL_MS, START_TIMEOUT_MS, addStall, fallbackSession, isNetworkError, lowerQualityIndex } from '@/shared/services/player/recovery';
+import {
+  LONG_STALL_MS,
+  START_TIMEOUT_MS,
+  addStall,
+  fallbackSession,
+  isNetworkError,
+  lowerQualityIndex,
+  sameQualityFasterIndex,
+} from '@/shared/services/player/recovery';
 import { getResumePosition, saveResumePosition } from '@/shared/services/player/resume-store';
 import { takePendingPlaybackSession } from '@/shared/services/player/session-bridge';
 import { findLanguage, languageName, numberRepeats } from '@/shared/services/player/languages';
@@ -878,9 +886,21 @@ function Player({
   const dropQuality = () => {
     if (!session) return;
     stalls.current = [];
+    const cached = session.info.ref ? sourceCache.peek(session.info.ref) : null;
+    const fasterIndex = sameQualityFasterIndex(session, cached?.latencies ?? {});
+    if (fasterIndex !== null) {
+      const failedIndices = [...new Set([...session.failedIndices, session.activeIndex])];
+      const next = { ...selectSource(session, fasterIndex, currentPosition()), failedIndices };
+      switchTo(next);
+      const q = next.sources[fasterIndex]?.quality;
+      setMessage({ text: `Slow server. Switched to faster server${q ? ` (${q}p)` : ''}`, long: true });
+      return;
+    }
+    if (!preferences.autoLowerQualityOnBuffer) return;
     const index = lowerQualityIndex(session);
     if (index === null) return;
-    const next = selectSource(session, index, currentPosition());
+    const failedIndices = [...new Set([...session.failedIndices, session.activeIndex])];
+    const next = { ...selectSource(session, index, currentPosition()), failedIndices };
     switchTo(next);
     const q = next.sources[index]?.quality;
     setMessage({ text: `Slow network. Switched to ${q ? `${q}p` : 'lower quality'}`, long: true });

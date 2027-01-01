@@ -25,6 +25,7 @@ export { default as EyeIcon } from 'lucide-react-native/icons/eye';
 export { default as EyeOffIcon } from 'lucide-react-native/icons/eye-off';
 export { default as FastForwardIcon } from 'lucide-react-native/icons/fast-forward';
 export { default as GaugeIcon } from 'lucide-react-native/icons/gauge';
+export { default as GlobeIcon } from 'lucide-react-native/icons/globe';
 export { default as HouseIcon } from 'lucide-react-native/icons/house';
 export { default as LibraryIcon } from 'lucide-react-native/icons/library';
 export { default as InfoIcon } from 'lucide-react-native/icons/info';

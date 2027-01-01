@@ -94,6 +94,11 @@ export default function PlayerSettingsScreen() {
             'Show provider picker on play',
             'Choose a source from the provider list before opening the player.',
           )}
+          {toggle(
+            'autoLowerQualityOnBuffer',
+            'Change resolution on buffering',
+            'After 5 seconds of buffering, try a faster server with the same quality, then lower resolution if needed.',
+          )}
           <View className="gap-4 p-4">
             <Choices
               label="Preferred stream quality"
