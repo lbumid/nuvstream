@@ -147,6 +147,7 @@ export default function SettingsScreen() {
             onPress={() => router.push('/watch-sync')}
           />
           <ListRow icon={KeyRoundIcon} label="TMDB API key" onPress={() => router.push('/tmdb')} />
+          <ListRow icon={DownloadIcon} label="Import from CloudStream" onPress={() => router.push('/import-cloudstream')} />
         </ListSection>
 
         <ListSection title="Extensions">

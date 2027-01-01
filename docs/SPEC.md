@@ -244,3 +244,13 @@ These are initial targets, to be measured on named test devices in Phase 3.
 8. **Settings:** TMDB key, updates and safe mode.
 
 Every screen needs loading, empty, partial, error and offline states.
+
+## 12. Importing a CloudStream backup
+
+Settings > Import from CloudStream reads a `CS3_Backup_*.txt` file, up to 20 MB. A summary shows what it holds, and nothing changes before Import is pressed.
+
+- **IM-1** Repositories are added as a pasted link is. Nothing is installed. A failure shows the host only.
+- **IM-2** Favorites go to Favorites. Bookmarks go to the lists Watching, Completed, On hold, Dropped and Plan to watch, made only when needed.
+- **IM-3** Titles are matched to TMDB by the saved IMDb or TMDB id, then by exact title, type and year. Without a year there must be a single exact title. The rest are listed. Without a TMDB key only repositories are imported.
+- **IM-4** Watch progress is kept for movies and for episodes with a season and number. CloudStream only records when the last watched episode was played, so any other entry never replaces progress already in Nuvstream.
+- **IM-5** Only the CloudStream account with the most data is imported. Subscriptions, "marked as watched" ticks, settings, plugins and logins are not.
