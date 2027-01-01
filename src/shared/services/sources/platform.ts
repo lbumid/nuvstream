@@ -2,6 +2,7 @@ import engine from '@engine';
 
 import { fetchAddonJson, fillAddonManifests } from '@/shared/services/addons/load';
 import { listAddons } from '@/shared/services/addons/store';
+import { adultAllowed, getContentPreferences } from '@/shared/services/plugins/content-preferences';
 import { recordErrorReport } from '@/shared/services/errorReports/platform';
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import type { InstalledPlugin } from '@/shared/services/plugins/types';
@@ -130,6 +131,11 @@ export async function createSourceResolverRuntime(): Promise<SourceResolverRunti
     },
     resolveImdbId: tmdbClient ? (imdbId) => tmdbClient.findByImdbId(imdbId) : undefined,
     listAddons: () => listAddons(manager.store),
+    allows: (provider) => {
+      const catalog = manager.store.getCatalogPlugin(provider.pluginId);
+      const types = [...provider.types, ...(catalog?.tvTypes ?? []), ...(catalog?.types ?? [])];
+      return adultAllowed(types, getContentPreferences(manager.store));
+    },
     loadAddon: (url) => fetchAddonJson(url),
     getImdbId: tmdbClient ? async (id, type) => (await tmdbClient.getDetails(id, type)).imdbId : undefined,
   };

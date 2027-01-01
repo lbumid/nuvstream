@@ -12,7 +12,16 @@ import { Trash2Icon } from '@/shared/ui/icons';
 import { Screen } from '@/shared/ui/screen';
 import { ThemedSwitch } from '@/shared/ui/themed-switch';
 import { Button, Chip, EmptyState, Input, Notice, SegmentedControl } from '@/shared/ui/controls';
+import {
+  adultAllowed,
+  DEFAULT_CONTENT_PREFERENCES,
+  getContentPreferences,
+  languageAllowed,
+} from '@/shared/services/plugins/content-preferences';
+import { languageName } from '@/shared/services/player/languages';
 import { splitLanguages } from '@/shared/services/plugins/languages';
+import { LanguageSheet } from '@/shared/ui/language-sheet';
+import { getPluginManager } from '@/shared/services/plugins/platform';
 import { splitLinks } from '@/shared/services/plugins/repository-link';
 import type { CatalogPlugin, InstalledPlugin, RepositoryRecord } from '@/shared/services/plugins/types';
 import { SHORT_DISCLAIMER } from '@/shared/services/legal/disclaimer';
@@ -53,6 +62,7 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
   const [repoUrl, setRepoUrl] = useState('');
   const [filter, setFilter] = useState('');
   const [language, setLanguage] = useState<string | null>(null);
+  const [pickingLanguage, setPickingLanguage] = useState(false);
   const [shown, setShown] = useState<(typeof SHOWN)[number]>('All');
   const [menuAddon, setMenuAddon] = useState<Addon | null>(null);
   const tests = useProviderTests();
@@ -75,13 +85,27 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
 
   const installedIds = useMemo(() => new Set(pm.installed.map((p) => p.id)), [pm.installed]);
   const catalog = useMemo(() => new Map(pm.catalog.map((p) => [p.id, p])), [pm.catalog]);
+  const [preferences, setPreferences] = useState(DEFAULT_CONTENT_PREFERENCES);
+  useFocusEffect(
+    useCallback(() => {
+      void getPluginManager().then((m) => setPreferences(getContentPreferences(m.store)));
+    }, []),
+  );
+  /** What Settings, under General, leaves on offer. */
+  const offered = useMemo(
+    () =>
+      pm.catalog.filter(
+        (p) => adultAllowed([...p.types, ...p.tvTypes], preferences) && languageAllowed(p.language, preferences),
+      ),
+    [pm.catalog, preferences],
+  );
   const languages = useMemo(
-    () => [...new Set(pm.catalog.flatMap((p) => splitLanguages(p.language)))].sort(),
-    [pm.catalog],
+    () => [...new Set(offered.flatMap((p) => splitLanguages(p.language)))].sort((a, b) => languageName(a).localeCompare(languageName(b))),
+    [offered],
   );
 
   const matches = (name: string) => name.toLowerCase().includes(filter.trim().toLowerCase());
-  const installable = pm.catalog.filter(
+  const installable = offered.filter(
     (p) =>
       !installedIds.has(p.id) &&
       !p.unsupportedReason &&
@@ -240,7 +264,7 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
             <SegmentedControl
               options={[
                 ['installed', `Installed ${installedCount}`],
-                ['available', `Browse ${pm.catalog.filter((p) => !installedIds.has(p.id)).length}`],
+                ['available', `Browse ${offered.filter((p) => !installedIds.has(p.id)).length}`],
                 ['repositories', `Repos ${pm.repositories.length}`],
               ]}
               value={tab}
@@ -272,12 +296,11 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
             )}
 
             {tab === 'available' && languages.length > 1 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                <Chip label="Any language" selected={language === null} onPress={() => setLanguage(null)} />
-                {languages.map((l) => (
-                  <Chip key={l} label={l} selected={language === l} onPress={() => setLanguage(l)} />
-                ))}
-              </ScrollView>
+              <Button
+                label={`Language: ${language === null ? 'Any' : languageName(language)}`}
+                variant="secondary"
+                onPress={() => setPickingLanguage(true)}
+              />
             ) : null}
 
             {tab === 'available' && installable.length > 1 ? (
@@ -364,6 +387,16 @@ export function ExtensionsScreen({ back = true }: { back?: boolean }) {
             : []
         }
       />
+      {pickingLanguage ? (
+        <LanguageSheet
+          title="Language"
+          emptyLabel="Any language"
+          options={languages.map((l) => [l, languageName(l)] as const)}
+          selected={language === null ? [] : [language]}
+          onChange={([next]) => setLanguage(next ?? null)}
+          onClose={() => setPickingLanguage(false)}
+        />
+      ) : null}
     </Screen>
   );
 }
