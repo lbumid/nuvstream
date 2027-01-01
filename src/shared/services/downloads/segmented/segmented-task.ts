@@ -16,7 +16,7 @@ export type SegmentedIo = {
   getFreeDiskBytes(): Promise<number | null>;
 };
 
-const PARALLEL_FILES = 4;
+const DEFAULT_CONNECTIONS = 4;
 const ATTEMPTS = 3;
 const HEADROOM_BYTES = 50 * 1024 * 1024;
 
@@ -33,6 +33,7 @@ export function createSegmentedTask(
   record: DownloadRecord,
   io: SegmentedIo,
   onProgress: (bytesDownloaded: number, totalBytes: number | null) => void,
+  connections = DEFAULT_CONNECTIONS,
 ): DownloadTaskHandle {
   const controller = new AbortController();
   const { signal } = controller;
@@ -90,7 +91,7 @@ export function createSegmentedTask(
         }
       }
     };
-    await Promise.all(Array.from({ length: PARALLEL_FILES }, worker));
+    await Promise.all(Array.from({ length: connections }, worker));
     signal.removeEventListener('abort', forward);
     signal.throwIfAborted();
     if (failure) throw failure;

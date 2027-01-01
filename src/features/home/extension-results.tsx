@@ -7,6 +7,7 @@ import { catalogTitle, createLimit, loadCatalog, searchCatalogs } from '@/shared
 import { fetchAddonJson } from '@/shared/services/addons/load';
 import { listAddons } from '@/shared/services/addons/store';
 import { normalizeCloudstreamType } from '@/shared/services/matching/matcher';
+import { adultAllowed, getContentPreferences, languageAllowed } from '@/shared/services/plugins/content-preferences';
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import { listProviders } from '@/shared/services/providers/providers';
 import { SearchCoordinator, type SearchGroup } from '@/shared/services/search/search-coordinator';
@@ -29,9 +30,16 @@ export function useExtensionSearch(query: string, filter: 'all' | 'movie' | 'tv'
     const timer = setTimeout(async () => {
       const manager = await getPluginManager();
       const plugins = manager.listInstalledPlugins().filter((p) => p.origin === 'cloudstream');
+      const preferences = getContentPreferences(manager.store);
+      const catalog = new Map(manager.listCatalogPlugins().map((p) => [p.id, p]));
       await search.search(query, [
-        ...listProviders(plugins)
-          .filter((provider) => provider.enabled)
+        ...listProviders(plugins, [], (id) => catalog.get(id) ?? null)
+          .filter(
+            (provider) =>
+              provider.enabled &&
+              adultAllowed(provider.types, preferences) &&
+              languageAllowed(provider.language, preferences),
+          )
           .map((provider) => {
             const plugin = plugins.find((p) => p.id === provider.pluginId)!;
             return {
