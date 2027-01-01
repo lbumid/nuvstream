@@ -122,9 +122,9 @@ export default function SearchScreen() {
               <Text className="font-t3-regular text-sm text-foreground-muted">No results match your active filters.</Text>
               <Button label="Reset filters" variant="secondary" onPress={() => setFilters(EMPTY_CATALOG_FILTERS)} />
             </View>
-          ) : (
+          ) : extensions.length === 0 ? (
             <Text className="font-t3-regular text-sm text-foreground-muted">{`No results found for "${query}".`}</Text>
-          )}
+          ) : null}
           {extensionRows}
         </ScrollView>
       )}

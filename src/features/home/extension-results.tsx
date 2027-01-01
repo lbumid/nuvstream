@@ -77,6 +77,8 @@ export function useExtensionSearch(query: string, filter: 'all' | 'movie' | 'tv'
     .map((group) => ({
       ...group,
       csItems: group.csItems.filter((item) => {
+        // Some sites answer with entries that have no name.
+        if (!item.name.trim()) return false;
         const type = normalizeCloudstreamType(item.type);
         return filter === 'all' || type === null || type === filter;
       }),

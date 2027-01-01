@@ -55,7 +55,7 @@ export function ExtensionCard({ card, test, onPress, children }: Props) {
             {card.meta}
           </Text>
           {card.offers ? (
-            <Text className="font-t3-regular text-xs text-foreground-muted" numberOfLines={1}>
+            <Text className="font-t3-regular text-xs text-foreground-muted" numberOfLines={2}>
               {card.offers}
             </Text>
           ) : null}
