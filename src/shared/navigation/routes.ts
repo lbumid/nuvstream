@@ -10,6 +10,15 @@ export const routes = {
     pathname: '/details/[type]/[id]',
     params: { type: 'extension', id: pluginId, url, title },
   }),
+  /** A title from an add-on's catalog. Only the add-on's id goes in, never its address. */
+  addonTitle: (addonId: string, itemType: string, itemId: string, title: string): Href => ({
+    pathname: '/details/[type]/[id]',
+    params: { type: 'addon', id: addonId, itemType, itemId, title },
+  }),
+  addonCatalog: (addonId: string, catalogType: string, catalogId: string, title: string): Href => ({
+    pathname: '/catalog/[type]/[id]',
+    params: { type: 'addon', id: addonId, catalogType, catalogId, title },
+  }),
   catalog: (type: MediaType, section: string, title: string): Href => ({
     pathname: '/catalog/[type]/[id]',
     params: { type, id: section, title },

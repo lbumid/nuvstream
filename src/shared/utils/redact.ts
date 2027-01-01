@@ -46,6 +46,9 @@ export function hideAddress(manifestUrl: string): void {
   if (/^[a-z]+:\/\/[^/]+\/./i.test(base)) hiddenAddresses.add(base);
 }
 
+/** For addresses that would be saved, such as a poster served by the add-on itself. */
+export const holdsHiddenAddress = (url: string) => [...hiddenAddresses].some((address) => url.includes(address));
+
 /** Removes URL queries, bearer tokens, cookie/auth assignments, and known secrets from logs. */
 export function redactSecrets(input: string, knownSecrets: readonly string[] = []): string {
   let out = input.replace(URL_REGEX, (match) => redactUrl(match));

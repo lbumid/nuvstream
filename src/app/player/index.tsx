@@ -482,7 +482,7 @@ function Player({
 
   const series = session?.info.series;
   const hasSeries = Boolean(series);
-  const episodeNumbers = series?.kind === 'tmdb' ? `${series.season}:${series.episode}` : null;
+  const episodeNumbers = series && series.kind !== 'cloudstream' ? `${episodeOf(series).season}:${episodeOf(series).episode}` : null;
   const [introDb, setIntroDb] = useState<Segment[]>([]);
   useEffect(() => {
     setIntroDb([]);
@@ -1448,6 +1448,10 @@ function Player({
 
 const episodeOf = (series: NonNullable<PlaybackSession['info']['series']>) => {
   if (series.kind === 'tmdb') return { season: series.season, episode: series.episode };
+  if (series.kind === 'addon') {
+    const at = series.videos.findIndex((video) => video.id === series.videoId);
+    return { season: series.videos[at]?.season ?? 1, episode: series.videos[at]?.episode ?? at + 1 };
+  }
   const index = series.episodes.findIndex((ep) => ep.data === series.data);
   return { season: series.episodes[index]?.season ?? 1, episode: series.episodes[index]?.episode ?? index + 1 };
 };

@@ -1,17 +1,46 @@
 export type AddonResource = { name: string; types: string[]; idPrefixes: string[] };
 
+export type AddonExtra = { name: string; isRequired: boolean; options: string[] };
+
+export type AddonCatalog = { type: string; id: string; name: string; extra: AddonExtra[] };
+
+const MAX_CATALOGS = 50;
+
 export type AddonManifest = {
   id: string;
   name: string;
   logo: string | null;
   types: string[];
   resources: AddonResource[];
+  catalogs: AddonCatalog[];
 };
 
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v !== '') : [];
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
+function parseCatalogs(value: unknown): AddonCatalog[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, MAX_CATALOGS).flatMap((entry: unknown): AddonCatalog[] => {
+    const raw = (entry ?? {}) as Record<string, unknown>;
+    const type = text(raw.type);
+    const id = text(raw.id);
+    if (!type || !id || type.includes(':')) return [];
+    const extra = new Map<string, AddonExtra>();
+    for (const item of Array.isArray(raw.extra) ? raw.extra : []) {
+      const name = text(item?.name);
+      if (name) extra.set(name, { name, isRequired: item.isRequired === true, options: strings(item.options).slice(0, 100) });
+    }
+    // The older form lists only the names.
+    const required = strings(raw.extraRequired);
+    for (const name of [...strings(raw.extraSupported), ...required]) {
+      const known = extra.get(name) ?? { name, isRequired: false, options: [] };
+      extra.set(name, { ...known, isRequired: known.isRequired || required.includes(name) });
+    }
+    return [{ type, id, name: text(raw.name).slice(0, 80) || id, extra: [...extra.values()] }];
+  });
+}
 
 /** Null when this is not an add-on manifest, such as a repository's. */
 export function parseAddonManifest(json: unknown): AddonManifest | null {
@@ -36,7 +65,7 @@ export function parseAddonManifest(json: unknown): AddonManifest | null {
       },
     ];
   });
-  return { id: text(root.id), name: text(root.name).slice(0, 80), logo: text(root.logo) || null, types, resources };
+  return { id: text(root.id), name: text(root.name).slice(0, 80), logo: text(root.logo) || null, types, resources, catalogs: parseCatalogs(root.catalogs) };
 }
 
 export const addonOffers = (manifest: AddonManifest, resource: string) =>

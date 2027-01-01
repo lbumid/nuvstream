@@ -6,6 +6,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { useNavBarInset, useNavBarScroll } from '@/shared/ui/nav-bar-state';
 import { ProfileHeaderButton } from '@/shared/ui/profile-button';
 
+import { AddonRails } from '@/features/home/addon-rails';
 import { ContinueWatchingSection } from '@/features/home/continue-watching-section';
 import { ExitConfirm } from '@/features/home/exit-confirm';
 import { HomeHeroSection } from '@/features/home/home-hero-section';
@@ -53,6 +54,7 @@ export default function HomeScreen() {
             const Section = SECTIONS[id];
             return <Section key={id} />;
           })}
+        <AddonRails />
       </Animated.ScrollView>
       <ExitConfirm />
     </View>

@@ -77,6 +77,8 @@ Code under `nuvstream/` in the module must not import Android classes, so it can
 - **DS-1** Show TMDB rows, title details, seasons and episodes.
 - **DS-2** Search TMDB and enabled CloudStream extensions together. Show each provider's results as they arrive.
 - **DS-3** Open a CloudStream extension's own home page, search and details.
+- **DS-4a** Home adds a row for each catalog of an enabled add-on that needs no required extra; "See all" pages by `skip`. Search also asks catalogs that take `search`. A failing or empty catalog shows nothing.
+- **DS-4b** An add-on entry with an IMDb or TMDB id opens the TMDB details page. Any other id (or an IMDb id TMDB cannot resolve) opens a page built from an add-on's `meta` resource, with its videos as episodes.
 - **DS-4** One provider failing or timing out never hides results from another.
 
 ### Sources
@@ -89,6 +91,7 @@ Code under `nuvstream/` in the module must not import Android classes, so it can
 - **SR-7** Match TMDB titles to CloudStream items using section 7.
 - **SR-8** Ask each enabled add-on whose `stream` resource covers the type and id: the IMDb id (`tt…` or `tt…:season:episode`), or `tmdb:` when the add-on names it. Direct, HLS, DASH and torrent results become sources with origin `addon`; website, YouTube and Usenet results are left out. One add-on failing never hides the others.
 - **SR-9** Add-on subtitles come from the same saved add-ons, including those saved before add-ons had their own table.
+- **SR-10** A video from an add-on page is asked of every enabled add-on whose `stream` resource covers its type and id, and also takes the streams inside the listing add-on's `meta`. What is saved names the add-on by id, never by address.
 
 ### Playback
 - **PL-1** Play MP4, HLS and DASH with source headers.

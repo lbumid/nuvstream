@@ -6,7 +6,7 @@ export type SearchGroupStatus = 'loading' | 'found' | 'empty' | 'error';
 export type SearchGroup = {
   id: string;
   label: string;
-  origin: 'tmdb' | 'cloudstream';
+  origin: 'tmdb' | 'cloudstream' | 'addon';
   pluginId?: string;
   status: SearchGroupStatus;
   tmdbItems: TmdbSummary[];
@@ -17,7 +17,7 @@ export type SearchGroup = {
 export type SearchProviderTask = {
   id: string;
   label: string;
-  origin: 'tmdb' | 'cloudstream';
+  origin: 'tmdb' | 'cloudstream' | 'addon';
   pluginId?: string;
   run: (query: string, signal: AbortSignal) => Promise<{
     tmdbItems?: TmdbSummary[];

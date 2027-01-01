@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { routes } from '@/shared/navigation/routes';
+import { catalogTitle, createLimit, loadCatalog, searchCatalogs } from '@/shared/services/addons/catalog';
+import { fetchAddonJson } from '@/shared/services/addons/load';
+import { listAddons } from '@/shared/services/addons/store';
 import { normalizeCloudstreamType } from '@/shared/services/matching/matcher';
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import { SearchCoordinator, type SearchGroup } from '@/shared/services/search/search-coordinator';
@@ -10,7 +13,10 @@ import { cloudstreamSearch } from '@/shared/services/sources/platform';
 import { PosterCard } from '@/shared/ui/poster-card';
 import { PosterRow } from '@/shared/ui/poster-row';
 
-/** What CloudStream extensions find, which includes titles TMDB does not list. */
+const addonLimit = createLimit(4);
+const MAX_PER_GROUP = 30;
+
+/** What CloudStream extensions and add-ons find, which includes titles TMDB does not list. */
 export function useExtensionSearch(query: string, filter: 'all' | 'movie' | 'tv') {
   const [groups, setGroups] = useState<SearchGroup[]>([]);
   const coordinator = useRef<SearchCoordinator | null>(null);
@@ -21,16 +27,34 @@ export function useExtensionSearch(query: string, filter: 'all' | 'movie' | 'tv'
     const timer = setTimeout(async () => {
       const manager = await getPluginManager();
       const plugins = manager.listInstalledPlugins().filter((p) => p.enabled && p.origin === 'cloudstream');
-      await search.search(
-        query,
-        plugins.map((plugin) => ({
+      await search.search(query, [
+        ...plugins.map((plugin) => ({
           id: plugin.id,
           label: plugin.name,
-          origin: 'cloudstream',
+          origin: 'cloudstream' as const,
           pluginId: plugin.id,
-          run: async (text) => ({ csItems: (await cloudstreamSearch(plugin, text)).items }),
+          run: async (text: string) => ({ csItems: (await cloudstreamSearch(plugin, text)).items }),
         })),
-      );
+        ...searchCatalogs(listAddons(manager.store)).map(({ addon, catalog }) => ({
+          id: `${addon.id}:${catalog.type}:${catalog.id}`,
+          label: `${addon.name} · ${catalogTitle(catalog)}`,
+          origin: 'addon' as const,
+          pluginId: addon.id,
+          run: async (text: string, signal: AbortSignal) => {
+            const found = await addonLimit(() => loadCatalog(addon, catalog, [['search', text]], fetchAddonJson), signal);
+            return {
+              csItems: found.items.slice(0, MAX_PER_GROUP).map((item) => ({
+                name: item.name,
+                url: item.id,
+                apiName: addon.name,
+                type: item.type,
+                posterUrl: item.poster,
+                year: null,
+              })),
+            };
+          },
+        })),
+      ]);
     }, 250);
     return () => {
       clearTimeout(timer);
@@ -60,7 +84,13 @@ export function ExtensionResults({ groups }: { groups: SearchGroup[] }) {
             title={item.name}
             subtitle={item.type}
             posterUrl={item.posterUrl}
-            onPress={() => router.push(routes.extensionDetails(group.pluginId!, item.url, item.name))}
+            onPress={() =>
+              router.push(
+                group.origin === 'addon'
+                  ? routes.addonTitle(group.pluginId!, item.type!, item.url, item.name)
+                  : routes.extensionDetails(group.pluginId!, item.url, item.name),
+              )
+            }
           />
         ))}
       </PosterRow>

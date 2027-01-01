@@ -1,6 +1,7 @@
 import { redactSecrets } from '../../utils/redact.ts';
 import { AddonError } from '../addons/load.ts';
-import { addonOffers, addonVideoId } from '../addons/manifest.ts';
+import { addonAccepts, addonOffers, addonVideoId } from '../addons/manifest.ts';
+import { embeddedStreams } from '../addons/meta.ts';
 import type { Addon } from '../addons/store.ts';
 import { parseAddonStreams } from '../addons/streams.ts';
 import { resourceUrl } from '../addons/url.ts';
@@ -159,6 +160,54 @@ export async function resolveSources(
     return added;
   };
 
+  const enabledAddons = () =>
+    (options.runtime.listAddons?.() ?? []).flatMap((a) => (a.enabled && a.manifest ? [{ ...a, manifest: a.manifest }] : []));
+
+  /** One add-on's state, from everything it is asked for. One request failing keeps what another found. */
+  const askAddon = async (addon: Addon, requests: (() => Promise<StreamSource[]>)[]) => {
+    if (requests.length === 0 || options.signal?.aborted) return;
+    const state = { pluginId: addon.id, provider: addon.name, origin: 'addon' as const };
+    emitProvider({ ...state, status: 'searching', count: 0 });
+    let count = 0;
+    const results = await Promise.allSettled(
+      requests.map(async (request) => {
+        count += emitSources(await withTimeout(request(), timeoutMs, addon.name, options.signal));
+      }),
+    );
+    if (options.signal?.aborted) return;
+    const failed = results.find((r) => r.status === 'rejected');
+    if (count > 0 || !failed) return emitProvider({ ...state, status: count > 0 ? 'found' : 'empty', count });
+    // Other errors may name the address, so their text is not passed on.
+    const err: unknown = failed.reason;
+    const timedOut = err instanceof Error && err.name === 'TimeoutError';
+    const error = timedOut ? 'Timed out' : err instanceof AddonError ? err.message : 'The add-on failed.';
+    emitProvider({ ...state, status: timedOut ? 'timeout' : 'failed', count: 0, error });
+  };
+
+  const streamRequest = (addon: Addon, type: string, id: string) => async () =>
+    parseAddonStreams(addon, await options.runtime.loadAddon!(resourceUrl(addon.manifestUrl, 'stream', type, id)));
+
+  // A title only add-ons know: every add-on that takes the id is asked, and the one that
+  // listed it may hold streams in its details.
+  if (ref.kind === 'addon') {
+    const { loadAddon } = options.runtime;
+    if (!loadAddon) return { sources: [], providers: [] };
+    await Promise.all(
+      enabledAddons().map((addon) => {
+        const requests: (() => Promise<StreamSource[]>)[] = [];
+        if (addonAccepts(addon.manifest, 'stream', ref.type, ref.id)) requests.push(streamRequest(addon, ref.type, ref.id));
+        if (addon.id === ref.addonId && addonAccepts(addon.manifest, 'meta', ref.type, ref.metaId)) {
+          requests.push(async () => {
+            const meta = await loadAddon(resourceUrl(addon.manifestUrl, 'meta', ref.type, ref.metaId));
+            return parseAddonStreams(addon, { streams: embeddedStreams(meta, ref.id) });
+          });
+        }
+        return askAddon(addon, requests);
+      }),
+    );
+    return { sources: allSources, providers: providerStates };
+  }
+
   if (ref.kind === 'cloudstream') {
     const plugin = options.plugins.find((p) => p.id === ref.pluginId && p.enabled);
     if (!plugin) {
@@ -278,10 +327,8 @@ export async function resolveSources(
 
   // Add-ons know titles by IMDb id, some by TMDB id.
   const askAddons = async () => {
-    const { listAddons, loadAddon, getImdbId } = options.runtime;
-    const addons = (listAddons?.() ?? []).flatMap((a) =>
-      a.enabled && a.manifest && addonOffers(a.manifest, 'stream') ? [{ ...a, manifest: a.manifest }] : [],
-    );
+    const { loadAddon, getImdbId } = options.runtime;
+    const addons = enabledAddons().filter((a) => addonOffers(a.manifest, 'stream'));
     if (!loadAddon || addons.length === 0) return;
     if (!imdbId && getImdbId) {
       // Without it the add-ons that take TMDB ids are still asked.
@@ -289,23 +336,9 @@ export async function resolveSources(
     }
     const video = { mediaType, imdbId, tmdbId, season: ref.season, episode: ref.episode };
     await Promise.all(
-      addons.map(async (addon) => {
+      addons.map((addon) => {
         const target = addonVideoId(addon.manifest, 'stream', video);
-        if (!target || options.signal?.aborted) return;
-        const state = { pluginId: addon.id, provider: addon.name, origin: 'addon' as const };
-        emitProvider({ ...state, status: 'searching', count: 0 });
-        try {
-          const url = resourceUrl(addon.manifestUrl, 'stream', target.type, target.id);
-          const response = await withTimeout(loadAddon(url), timeoutMs, addon.name, options.signal);
-          const count = emitSources(parseAddonStreams(addon, response));
-          emitProvider({ ...state, status: count > 0 ? 'found' : 'empty', count });
-        } catch (err) {
-          if (options.signal?.aborted) return;
-          // Other errors may name the address, so their text is not passed on.
-          const timedOut = err instanceof Error && err.name === 'TimeoutError';
-          const error = timedOut ? 'Timed out' : err instanceof AddonError ? err.message : 'The add-on failed.';
-          emitProvider({ ...state, status: timedOut ? 'timeout' : 'failed', count: 0, error });
-        }
+        return askAddon(addon, target ? [streamRequest(addon, target.type, target.id)] : []);
       }),
     );
   };

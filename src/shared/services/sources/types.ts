@@ -51,6 +51,17 @@ export type MediaRef =
       pluginId: string;
       provider: string;
       data: string;
+    }
+  | {
+      /** A video of a title that only an add-on knows. */
+      kind: 'addon';
+      addonId: string;
+      type: string;
+      /** The video's id, and that of the title it belongs to. */
+      id: string;
+      metaId: string;
+      season?: number;
+      episode?: number;
     };
 
 export type ProviderStatus =

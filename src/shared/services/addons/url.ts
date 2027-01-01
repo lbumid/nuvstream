@@ -27,6 +27,9 @@ export function addonHost(url: string): string {
 const encodeSegment = (value: string) =>
   encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
+export const extraSegment = (extras: [name: string, value: string | number][]) =>
+  extras.map(([name, value]) => `${encodeSegment(name)}=${encodeSegment(String(value))}`).join('&');
+
 /** `extra` is an already encoded path segment. */
 export function resourceUrl(manifestUrl: string, resource: string, type: string, id: string, extra?: string): string {
   const cut = manifestUrl.indexOf('?');
