@@ -14,6 +14,7 @@ import type {
   ManagerSettings,
   Origin,
   PluginStatus,
+  ProviderInfo,
   RepositoryRecord,
 } from './types.ts';
 
@@ -174,6 +175,34 @@ export const MIGRATIONS: readonly SqlMigration[] = [
       )`,
     ],
   },
+  {
+    version: 8,
+    statements: ['ALTER TABLE repositories ADD COLUMN skipped TEXT'],
+  },
+  {
+    version: 9,
+    statements: [
+      `CREATE TABLE IF NOT EXISTS addons (
+        url TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        logo TEXT,
+        manifest TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL,
+        last_error TEXT,
+        added_at INTEGER NOT NULL
+      )`,
+    ],
+  },
+  {
+    version: 10,
+    statements: [
+      'ALTER TABLE installed_plugins ADD COLUMN providers TEXT',
+      'ALTER TABLE installed_plugins ADD COLUMN disabled_providers TEXT',
+      'ALTER TABLE watch_progress ADD COLUMN provider TEXT',
+      'ALTER TABLE downloads ADD COLUMN provider_id TEXT',
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
@@ -209,6 +238,26 @@ function decodeStringList(raw: string | null | undefined): string[] {
   }
 }
 
+function decodeProviders(raw: string | null): ProviderInfo[] | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function decodeSkipped(raw: string | null): RepositoryRecord['skipped'] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 function mapRepo(row: typeof repositories.$inferSelect): RepositoryRecord {
   return {
     url: row.url,
@@ -219,6 +268,7 @@ function mapRepo(row: typeof repositories.$inferSelect): RepositoryRecord {
     lastRefreshedAt: row.lastRefreshedAt ?? null,
     consentAccepted: row.consentAccepted,
     lastError: row.lastError ?? null,
+    skipped: decodeSkipped(row.skipped),
   };
 }
 
@@ -265,11 +315,14 @@ function mapInstalled(row: typeof installedPlugins.$inferSelect): InstalledPlugi
     unsupportedReason: row.unsupportedReason ?? null,
     installedAt: row.installedAt,
     updatedAt: row.updatedAt,
+    providers: decodeProviders(row.providers),
+    disabledProviders: decodeStringList(row.disabledProviders),
   };
 }
 
 export class PluginStore {
-  private readonly db: PluginDrizzleDb;
+  /** For repositories of other tables, such as add-ons. */
+  readonly db: PluginDrizzleDb;
   private txDepth = 0;
 
   constructor(db: PluginDrizzleDb) {
@@ -318,6 +371,7 @@ export class PluginStore {
       lastRefreshedAt: repo.lastRefreshedAt,
       consentAccepted: repo.consentAccepted,
       lastError: repo.lastError,
+      skipped: JSON.stringify(repo.skipped),
     };
     this.db
       .insert(repositories)
@@ -332,6 +386,7 @@ export class PluginStore {
           lastRefreshedAt: values.lastRefreshedAt,
           consentAccepted: values.consentAccepted,
           lastError: values.lastError,
+          skipped: values.skipped,
         },
       })
       .run();
@@ -462,6 +517,8 @@ export class PluginStore {
       unsupportedReason: plugin.unsupportedReason,
       installedAt: plugin.installedAt,
       updatedAt: plugin.updatedAt,
+      providers: plugin.providers ? JSON.stringify(plugin.providers) : null,
+      disabledProviders: JSON.stringify(plugin.disabledProviders ?? []),
     };
     this.db
       .insert(installedPlugins)
@@ -488,6 +545,8 @@ export class PluginStore {
           unsupportedReason: values.unsupportedReason,
           installedAt: values.installedAt,
           updatedAt: values.updatedAt,
+          providers: values.providers,
+          disabledProviders: values.disabledProviders,
         },
       })
       .run();

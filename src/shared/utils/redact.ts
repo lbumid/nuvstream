@@ -37,6 +37,18 @@ export function redactHeaders(
   return out;
 }
 
+const hiddenAddresses = new Set<string>();
+
+/** Keeps an add-on's address, whose path can hold keys, out of logs and reports. */
+export function hideAddress(manifestUrl: string): void {
+  const base = manifestUrl.split('?')[0]!.replace(/\/manifest\.json$/i, '');
+  // An address that is only a host has nothing to hide.
+  if (/^[a-z]+:\/\/[^/]+\/./i.test(base)) hiddenAddresses.add(base);
+}
+
+/** For addresses that would be saved, such as a poster served by the add-on itself. */
+export const holdsHiddenAddress = (url: string) => [...hiddenAddresses].some((address) => url.includes(address));
+
 /** Removes URL queries, bearer tokens, cookie/auth assignments, and known secrets from logs. */
 export function redactSecrets(input: string, knownSecrets: readonly string[] = []): string {
   let out = input.replace(URL_REGEX, (match) => redactUrl(match));
@@ -45,6 +57,7 @@ export function redactSecrets(input: string, knownSecrets: readonly string[] = [
     /((?:authorization|cookie|set-cookie|api[_-]?key|access[_-]?token|token)\s*[:=]\s*)([^\s,;]+)/gi,
     '$1[redacted]',
   );
+  for (const address of hiddenAddresses) out = out.split(address).join('[add-on address]');
   for (const secret of knownSecrets) {
     if (!secret || secret.length < 4) continue;
     out = out.split(secret).join('[redacted]');

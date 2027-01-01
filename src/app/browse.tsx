@@ -10,25 +10,26 @@ import { Button, Input } from '@/shared/ui/controls';
 import { useColors } from '@/shared/theme/index';
 import { getPluginManager } from '@/shared/services/plugins/platform';
 import type { InstalledPlugin } from '@/shared/services/plugins/types';
+import { type Provider, providerNamed } from '@/shared/services/providers/providers';
 import { cloudstreamHome, cloudstreamSearch } from '@/shared/services/sources/platform';
 import type { CloudstreamHomeSection } from '@/shared/services/sources/types';
 
 export default function BrowseScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { pluginId } = useLocalSearchParams<{ pluginId: string }>();
-  const [selected, setSelected] = useState<InstalledPlugin | null>(null);
+  const { pluginId, provider } = useLocalSearchParams<{ pluginId: string; provider?: string }>();
+  const [selected, setSelected] = useState<{ plugin: InstalledPlugin; provider: Provider } | null>(null);
   const [sections, setSections] = useState<CloudstreamHomeSection[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
 
-  const loadHome = useCallback(async (plugin: InstalledPlugin) => {
-    setSelected(plugin);
+  const loadHome = useCallback(async (plugin: InstalledPlugin, target: Provider) => {
+    setSelected({ plugin, provider: target });
     setLoading(true);
     setError(null);
     try {
-      const home = await cloudstreamHome(plugin, 1);
+      const home = await cloudstreamHome(plugin, 1, target.engineName);
       setSections(home.sections);
     } catch (err) {
       setSections([]);
@@ -42,18 +43,18 @@ export default function BrowseScreen() {
     getPluginManager()
       .then((manager) => {
         const plugin = manager.listInstalledPlugins().find((p) => p.id === pluginId);
-        if (plugin) void loadHome(plugin);
+        if (plugin) void loadHome(plugin, providerNamed(plugin, provider));
         else setError('This extension is not installed.');
       })
       .catch((err) => setError(String(err)));
-  }, [pluginId, loadHome]);
+  }, [pluginId, provider, loadHome]);
 
   const runExtensionSearch = async () => {
     if (!selected || !query.trim()) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await cloudstreamSearch(selected, query.trim(), 1);
+      const res = await cloudstreamSearch(selected.plugin, query.trim(), 1, selected.provider.engineName);
       setSections([{ name: `Search: ${query.trim()}`, items: res.items }]);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -63,19 +64,19 @@ export default function BrowseScreen() {
   };
 
   return (
-    <Screen title={selected?.name ?? 'Browse'}>
+    <Screen title={selected?.provider.name ?? 'Browse'}>
           {selected ? (
             <View className="flex-row items-center gap-2 border-b border-border px-4 py-2.5">
               <Input
                 value={query}
                 onChangeText={setQuery}
                 onSubmitEditing={() => void runExtensionSearch()}
-                placeholder={`Search ${selected.name}`}
+                placeholder={`Search ${selected.provider.name}`}
                 returnKeyType="search"
                 className="flex-1"
               />
               <Button label="Search" onPress={() => void runExtensionSearch()} />
-              <Button label="Home" variant="plain" onPress={() => void loadHome(selected)} />
+              <Button label="Home" variant="plain" onPress={() => void loadHome(selected.plugin, selected.provider)} />
             </View>
           ) : null}
 
@@ -83,7 +84,7 @@ export default function BrowseScreen() {
             {loading ? (
               <View className="items-center py-16">
                 <ActivityIndicator size="large" color={colors.primary} />
-                <Text className="font-t3-regular mt-3 text-sm text-foreground-muted">Loading {selected?.name}…</Text>
+                <Text className="font-t3-regular mt-3 text-sm text-foreground-muted">Loading {selected?.provider.name}…</Text>
               </View>
             ) : error ? (
               <View className="m-4 rounded-2xl border border-danger-border bg-danger p-4">
@@ -111,7 +112,9 @@ export default function BrowseScreen() {
                         subtitle={item.type ?? item.apiName}
                         posterUrl={item.posterUrl}
                         onPress={() =>
-                          router.push(routes.extensionDetails(selected?.id ?? '', item.url, item.name))
+                          router.push(
+                            routes.extensionDetails(selected?.plugin.id ?? '', item.url, item.name, selected?.provider.engineName),
+                          )
                         }
                       />
                     )}

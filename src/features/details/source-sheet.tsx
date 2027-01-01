@@ -52,7 +52,7 @@ export function SourceSheet({ picker }: { picker: ReturnType<typeof useSourcePic
 
   // The player gets all of them, so it can change provider by itself.
   const all = [...sources].sort((a, b) => (b.quality ?? 0) - (a.quality ?? 0));
-  const shown = all.filter((s) => provider === null || s.pluginId === provider);
+  const shown = all.filter((s) => provider === null || (s.providerId ?? s.pluginId) === provider);
   const found = providers.filter((p) => p.count > 0);
   const failed = providers.filter((p) => p.status === 'failed' || p.status === 'timeout');
   const waiting = providers.filter((p) => p.status === 'searching' || p.status === 'waiting').length;
@@ -106,10 +106,10 @@ export function SourceSheet({ picker }: { picker: ReturnType<typeof useSourcePic
               <Chip label="All" selected={provider === null} onPress={() => setProvider(null)} />
               {found.map((p) => (
                 <Chip
-                  key={p.pluginId}
+                  key={p.providerId}
                   label={`${p.provider} (${p.count})`}
-                  selected={provider === p.pluginId}
-                  onPress={() => setProvider(p.pluginId)}
+                  selected={provider === p.providerId}
+                  onPress={() => setProvider(p.providerId)}
                 />
               ))}
             </ScrollView>
@@ -152,7 +152,7 @@ export function SourceSheet({ picker }: { picker: ReturnType<typeof useSourcePic
           {!searching && sources.length === 0 ? (
             <Text className="font-t3-regular py-4 text-center text-foreground-muted">
               {providers.length === 0
-                ? 'No extensions are enabled. Add one in the Extensions tab.'
+                ? 'No extensions or add-ons are enabled. Add one in the Extensions tab.'
                 : 'No sources found. Try another provider.'}
             </Text>
           ) : null}
@@ -160,7 +160,7 @@ export function SourceSheet({ picker }: { picker: ReturnType<typeof useSourcePic
           {!searching && failed.length > 0 ? (
             <View className="gap-2 pt-2">
               {failed.map((p) => (
-                <Text key={p.pluginId} className="font-t3-regular text-xs text-danger-foreground" numberOfLines={2}>
+                <Text key={p.providerId} className="font-t3-regular text-xs text-danger-foreground" numberOfLines={2}>
                   {`${p.provider}: ${p.error ?? p.status}`}
                 </Text>
               ))}

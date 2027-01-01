@@ -2,7 +2,8 @@ import type {
   CloudstreamLoadResponse,
   CloudstreamSearchItem,
 } from '../sources/types.ts';
-import { type MatchQuery, matchEpisode, matchTitleToCandidates } from './matcher.ts';
+import { preferredDub } from './dub.ts';
+import { type MatchQuery, matchEpisode, matchTitleToCandidates, normalizeCloudstreamType } from './matcher.ts';
 
 export type CloudstreamTarget = MatchQuery & { season?: number; episode?: number };
 
@@ -56,7 +57,13 @@ export function linkData(
     listing.season === null && query.year !== null && loaded.year !== null && Math.abs(query.year - loaded.year) > 1;
   if (otherYear) return null;
   if (query.mediaType === 'movie') {
-    return loaded.episodes.length === 0 ? loaded.dataUrl : null;
+    if (loaded.episodes.length === 0) return loaded.dataUrl;
+    // An anime film is listed as one episode for each dub.
+    const [first] = loaded.episodes;
+    const isFilm =
+      normalizeCloudstreamType(loaded.type) === 'movie' &&
+      loaded.episodes.every((e) => e.dub && e.season === first!.season && e.episode === first!.episode);
+    return isFilm ? (preferredDub(loaded.episodes)?.data ?? null) : null;
   }
   if (query.season === undefined || query.episode === undefined) return null;
   const result = matchEpisode(query.season, query.episode, loaded.episodes);
@@ -64,7 +71,7 @@ export function linkData(
   // Some providers give no season numbers when a listing holds only one season.
   const onlySeason = listing.season === query.season || query.season === 1;
   const numbered = loaded.episodes.filter((e) => e.episode === query.episode);
-  return onlySeason && numbered.length === 1 && loaded.episodes.every((e) => e.season === null)
-    ? numbered[0]!.data
+  return onlySeason && loaded.episodes.every((e) => e.season === null)
+    ? (preferredDub(numbered)?.data ?? null)
     : null;
 }

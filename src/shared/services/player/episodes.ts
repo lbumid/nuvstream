@@ -7,12 +7,13 @@ import { resolveSources } from '@/shared/services/sources/source-resolver';
 import type { MediaRef, StreamSource } from '@/shared/services/sources/types';
 import { TmdbClient } from '@/shared/services/metadata/tmdb-client';
 import { episodeAfter, rankSources } from './next-episode';
-import type { EpisodeItem, SeriesContext } from './series';
+import { addonEpisodes, type EpisodeItem, type SeriesContext } from './series';
 
 /** How long to wait for the provider in use once another one has answered. */
 const SAME_PROVIDER_WAIT_MS = 8000;
 
 export async function listEpisodes(series: SeriesContext, season: number): Promise<EpisodeItem[]> {
+  if (series.kind === 'addon') return addonEpisodes(series);
   if (series.kind === 'cloudstream') {
     return series.episodes.map((ep, i) => ({
       key: `${i}-${ep.data}`,
@@ -23,8 +24,8 @@ export async function listEpisodes(series: SeriesContext, season: number): Promi
       season: ep.season,
       episode: ep.episode ?? i + 1,
       name: ep.name,
-      ref: { kind: 'cloudstream', pluginId: series.pluginId, provider: series.provider, data: ep.data },
-      resumeKey: `cs:${series.pluginId}:${ep.data}`,
+      ref: { kind: 'cloudstream', pluginId: series.pluginId, provider: series.provider, scope: series.scope, data: ep.data },
+      resumeKey: `cs:${series.scope ?? series.pluginId}:${ep.data}`,
     }));
   }
   const apiKey = getTmdbApiKey((await getPluginManager()).store);

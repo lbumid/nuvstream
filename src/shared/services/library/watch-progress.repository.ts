@@ -3,7 +3,7 @@ import { desc, eq } from 'drizzle-orm';
 import type { PluginDrizzleDb } from '../plugins/database.ts';
 import { watchProgress } from './schema.ts';
 
-export type WatchProgress = typeof watchProgress.$inferSelect;
+export type WatchProgress = Omit<typeof watchProgress.$inferSelect, 'provider'> & { provider?: string | null };
 
 /** From this far in, a movie or episode counts as watched. */
 export const COMPLETED_AT = 0.9;
@@ -20,12 +20,12 @@ export function tmdbMediaKey(resumeKey: string): string | null {
 }
 
 export function saveWatchProgress(db: PluginDrizzleDb, progress: WatchProgress): void {
-  const { resumeKey, pluginId, pageUrl, ...rest } = progress;
+  const { resumeKey, pluginId, pageUrl, provider = null, ...rest } = progress;
   const values = { ...rest, position: Math.floor(progress.position), duration: Math.floor(progress.duration) };
   // Playing a download does not know the extension's page, so that must not erase it.
-  const page = pluginId && pageUrl ? { pluginId, pageUrl } : {};
+  const page = pluginId && pageUrl ? { pluginId, pageUrl, provider } : {};
   db.insert(watchProgress)
-    .values({ resumeKey, pluginId, pageUrl, ...values })
+    .values({ resumeKey, pluginId, pageUrl, provider, ...values })
     .onConflictDoUpdate({ target: watchProgress.resumeKey, set: { ...values, ...page } })
     .run();
 }

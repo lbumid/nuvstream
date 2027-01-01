@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { addAddon, fillAddonManifests } from '@/shared/services/addons/load';
+import { type Addon, listAddons, removeAddon, updateAddon } from '@/shared/services/addons/store';
+import { addonHost, manifestUrlFrom } from '@/shared/services/addons/url';
 import { recordErrorReport } from '@/shared/services/errorReports/platform';
 import { getPluginManager } from './platform';
+import { linkLabel } from './repository-link';
 import type {
   CatalogPlugin,
   InstalledPlugin,
@@ -16,6 +20,7 @@ export type PluginManagerSnapshot = {
   installed: InstalledPlugin[];
   settings: ManagerSettings;
   safeMode: SafeModeState;
+  addons: Addon[];
 };
 
 const EMPTY_SNAPSHOT: PluginManagerSnapshot = {
@@ -24,7 +29,13 @@ const EMPTY_SNAPSHOT: PluginManagerSnapshot = {
   installed: [],
   settings: { autoUpdateEnabled: false },
   safeMode: { active: false, crashTimestamps: [], triggeredAt: null },
+  addons: [],
 };
+
+/** A pasted link may be an add-on's, which can hold keys: messages keep the host only. */
+const hostsOnly = (text: string) => text.replace(/[a-z][a-z0-9+.-]*:\/\/[^\s'"]+/gi, addonHost);
+const hostLabel = (link: string) => (link.includes('/') ? addonHost(manifestUrlFrom(link) ?? link) : linkLabel(link));
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function usePluginManager() {
   const [snapshot, setSnapshot] = useState<PluginManagerSnapshot>(EMPTY_SNAPSHOT);
@@ -42,7 +53,19 @@ export function usePluginManager() {
       installed: manager.listInstalledPlugins(),
       settings: manager.getSettings(),
       safeMode,
+      addons: listAddons(manager.store),
     });
+    void fillAddonManifests(manager.store)
+      .then((filled) => {
+        if (filled) setSnapshot((current) => ({ ...current, addons: listAddons(manager.store) }));
+      })
+      .catch(() => undefined);
+    void manager
+      .fillProviders()
+      .then((filled) => {
+        if (filled) setSnapshot((current) => ({ ...current, installed: manager.listInstalledPlugins() }));
+      })
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -94,11 +117,61 @@ export function usePluginManager() {
       setMessage(null);
     },
     reload,
-    addRepository: (url: string) =>
-      runAction(async () => {
+    /** Adds the repository and add-on links one after another and says which could be added and what can now be installed. */
+    addRepositories: async (links: string[]) => {
+      const added = new Map<string, RepositoryRecord>();
+      const failed: string[] = [];
+      let installable: CatalogPlugin[] = [];
+      await runAction(async () => {
         const manager = await getPluginManager();
-        const repo = await manager.addRepository(url);
-        return `Added ${repo.name} (${repo.origin})`;
+        const errors: string[] = [];
+        let addons = 0;
+        for (const link of links) {
+          try {
+            if (/^stremio:/i.test(link)) {
+              await addAddon(manager.store, link);
+              addons++;
+              continue;
+            }
+            try {
+              const repo = await manager.addRepository(link);
+              added.set(repo.url, repo);
+            } catch (err) {
+              // Not a repository: it may be an add-on. If not that either, say why the repository failed.
+              await addAddon(manager.store, link).catch(() => {
+                throw err;
+              });
+              addons++;
+            }
+          } catch (err) {
+            const reason = hostsOnly(err instanceof Error ? err.message : String(err));
+            recordErrorReport({ category: 'plugin_error', error: new Error(reason), context: { operation: 'addRepository' } });
+            failed.push(link);
+            errors.push(`${hostLabel(link)}: ${reason}`);
+          }
+        }
+        if (errors.length) setError(errors.join('\n'));
+        const addonCount = count(addons, 'add-on', 'add-ons');
+        const where = `${addons === 1 ? 'The add-on is' : 'The add-ons are'} under Installed.`;
+        if (!added.size) return addons ? `Added ${addonCount}. ${where}` : undefined;
+
+        const catalog = [...added.keys()].flatMap((url) => manager.listCatalogPlugins(url));
+        const installed = new Set(manager.listInstalledPlugins().map((p) => p.id));
+        installable = catalog.filter((p) => !installed.has(p.id) && !p.unsupportedReason && !p.authorDisabled);
+        const skipped = [...added.values()].reduce((sum, repo) => sum + repo.skipped.length, 0);
+        return `Added ${count(added.size, 'repository', 'repositories')}: ${count(catalog.length, 'extension', 'extensions')}${skipped ? `, skipped ${skipped}` : ''}${addons ? `, ${addonCount}. ${where}` : '.'}`;
+      });
+      return { added: [...added.values()], failed, installable };
+    },
+    setAddonsEnabled: async (manifestUrls: string[], enabled: boolean) => {
+      const { store } = await getPluginManager();
+      for (const url of manifestUrls) updateAddon(store, url, { enabled });
+      await reload();
+    },
+    removeAddon: (manifestUrl: string) =>
+      runAction(async () => {
+        removeAddon((await getPluginManager()).store, manifestUrl);
+        return 'Add-on removed';
       }),
     refreshRepository: (url: string) =>
       runAction(async () => {
@@ -157,6 +230,15 @@ export function usePluginManager() {
       setError(null);
       try {
         await (await getPluginManager()).setPluginsEnabled(pluginIds, enabled);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+      await reload();
+    },
+    setProviderEnabled: async (pluginId: string, name: string, enabled: boolean) => {
+      setError(null);
+      try {
+        await (await getPluginManager()).setProviderEnabled(pluginId, name, enabled);
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       }

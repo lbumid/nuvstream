@@ -8,6 +8,8 @@ export const watchProgress = sqliteTable('watch_progress', {
   episodeLine: text('episode_line'),
   pluginId: text('plugin_id'),
   pageUrl: text('page_url'),
+  /** Which of an extension's providers the page belongs to. */
+  provider: text('provider'),
   position: integer('position').notNull(),
   duration: integer('duration').notNull(),
   updatedAt: integer('updated_at').notNull(),

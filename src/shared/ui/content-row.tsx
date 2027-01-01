@@ -23,6 +23,37 @@ type Props = {
 
 /** A titled horizontal row of posters; the title opens the full list. */
 export function ContentRow({ title, items, mediaType, seeAll }: Props) {
+  return (
+    <PosterRail
+      title={title}
+      seeAll={seeAll}
+      data={dedupeMedia(items)}
+      keyOf={(item) => `${item.media_type ?? mediaType}-${item.id}`}
+      renderCard={(item) => {
+        const type = item.media_type === 'movie' || item.media_type === 'tv' ? item.media_type : mediaType;
+        return (
+          <PosterCard
+            title={titleOf(item)}
+            posterUrl={tmdbImageUrl(item.poster_path)}
+            menu={menuTitle(item, type)}
+            onPress={() => router.push(routes.details(type, item.id))}
+          />
+        );
+      }}
+    />
+  );
+}
+
+type RailProps<T> = {
+  title: string;
+  seeAll?: Href;
+  data: T[];
+  keyOf: (item: T) => string;
+  renderCard: (item: T) => React.ReactElement;
+};
+
+/** The heading and scroller of a row, for any kind of card. */
+export function PosterRail<T>({ title, seeAll, data, keyOf, renderCard }: RailProps<T>) {
   const colors = useColors();
   const { posterWidth, hideLabels } = useLayoutStore();
   return (
@@ -46,23 +77,13 @@ export function ContentRow({ title, items, mediaType, seeAll }: Props) {
       <LegendList
         horizontal
         recycleItems={false}
-        data={dedupeMedia(items)}
-        keyExtractor={(item: CatalogItem) => `${item.media_type ?? mediaType}-${item.id}`}
+        data={data}
+        keyExtractor={keyOf}
         estimatedItemSize={posterWidth + 12}
         showsHorizontalScrollIndicator={false}
         style={{ height: Math.round(posterWidth * 1.5) + (hideLabels ? 0 : 25) }}
         contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
-        renderItem={({ item }: { item: CatalogItem }) => {
-          const type = item.media_type === 'movie' || item.media_type === 'tv' ? item.media_type : mediaType;
-          return (
-            <PosterCard
-              title={titleOf(item)}
-              posterUrl={tmdbImageUrl(item.poster_path)}
-              menu={menuTitle(item, type)}
-              onPress={() => router.push(routes.details(type, item.id))}
-            />
-          );
-        }}
+        renderItem={({ item }: { item: T }) => renderCard(item)}
       />
     </View>
   );

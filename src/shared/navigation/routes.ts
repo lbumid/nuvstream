@@ -6,9 +6,19 @@ import type { MediaType } from '@/shared/services/metadata/catalog.types';
 export const routes = {
   home: () => '/' as Href,
   details: (type: MediaType, id: number) => `/details/${type}/${id}` as Href,
-  extensionDetails: (pluginId: string, url: string, title: string): Href => ({
+  /** `provider` names one of several providers of the extension. */
+  extensionDetails: (pluginId: string, url: string, title: string, provider?: string | null): Href => ({
     pathname: '/details/[type]/[id]',
-    params: { type: 'extension', id: pluginId, url, title },
+    params: { type: 'extension', id: pluginId, url, title, ...(provider ? { provider } : {}) },
+  }),
+  /** A title from an add-on's catalog. Only the add-on's id goes in, never its address. */
+  addonTitle: (addonId: string, itemType: string, itemId: string, title: string): Href => ({
+    pathname: '/details/[type]/[id]',
+    params: { type: 'addon', id: addonId, itemType, itemId, title },
+  }),
+  addonCatalog: (addonId: string, catalogType: string, catalogId: string, title: string): Href => ({
+    pathname: '/catalog/[type]/[id]',
+    params: { type: 'addon', id: addonId, catalogType, catalogId, title },
   }),
   catalog: (type: MediaType, section: string, title: string): Href => ({
     pathname: '/catalog/[type]/[id]',

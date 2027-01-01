@@ -19,7 +19,7 @@ import { DownloadStore } from './download-store';
 import { type ExportPlan, planDashExport, planHlsExport } from './export-plan';
 import { createNotificationTracker } from './notifications';
 import { createSpeedTracker } from './progress';
-import { pickRefreshedSource } from './refresh-source';
+import { pickRefreshedSource, refreshProvider } from './refresh-source';
 import { findDownloadSource } from './season-download';
 import { type SegmentedIo, createSegmentedTask } from './segmented/segmented-task';
 import type { DownloadExecutor, DownloadRecord, DownloadTaskHandle } from './types';
@@ -276,9 +276,19 @@ export async function saveToPhone(record: DownloadRecord): Promise<string> {
 async function refreshSource(record: DownloadRecord): Promise<StreamSource | null> {
   if (!record.mediaRef) return null;
   const plugins = (await getPluginManager()).listInstalledPlugins().filter((p) => p.id === record.pluginId);
+  const runtime = await createSourceResolverRuntime();
+  const listAddons = runtime.listAddons!;
+  // A plugin's download is not refreshed from an add-on that happens to share its name.
+  runtime.listAddons = () => {
+    if (record.origin !== 'addon') return [];
+    const all = listAddons();
+    const own = all.filter((a) => a.id === record.providerId);
+    return own.length ? own : all;
+  };
   const { sources } = await resolveSources(record.mediaRef, {
     plugins,
-    runtime: await createSourceResolverRuntime(),
+    runtime,
+    only: refreshProvider(record, plugins),
     onEvent: () => undefined,
   });
   return pickRefreshedSource(record, sources);

@@ -11,10 +11,15 @@ export type SubtitleTrack = {
   addon?: string;
 };
 
+/** Where a source came from. Add-ons are not plugins, so `Origin` leaves them out. */
+export type SourceOrigin = Origin | 'addon';
+
 export type StreamSource = {
   id: string;
-  origin: Origin;
+  origin: SourceOrigin;
   pluginId: string;
+  /** Which provider found it, as in `Provider.id`. */
+  providerId?: string;
   provider: string;
   title?: string;
   url: string;
@@ -48,6 +53,19 @@ export type MediaRef =
       pluginId: string;
       provider: string;
       data: string;
+      /** The key scope of a provider that is not the extension's first, see `keyScope`. */
+      scope?: string;
+    }
+  | {
+      /** A video of a title that only an add-on knows. */
+      kind: 'addon';
+      addonId: string;
+      type: string;
+      /** The video's id, and that of the title it belongs to. */
+      id: string;
+      metaId: string;
+      season?: number;
+      episode?: number;
     };
 
 export type ProviderStatus =
@@ -60,8 +78,10 @@ export type ProviderStatus =
 
 export type ProviderState = {
   pluginId: string;
+  /** What states and sources are told apart by, as in `Provider.id`. */
+  providerId: string;
   provider: string;
-  origin: Origin;
+  origin: SourceOrigin;
   status: ProviderStatus;
   count: number;
   error?: string;
@@ -72,7 +92,7 @@ export type SourceEvent =
   | { kind: 'source'; source: StreamSource };
 
 export type SourceFilter = {
-  origin?: Origin;
+  origin?: SourceOrigin;
   minQuality?: number;
   types?: StreamType[];
 };
@@ -110,6 +130,8 @@ export type CloudstreamEpisode = {
   data: string;
   posterUrl: string | null;
   description: string | null;
+  /** Set on anime pages, which list an episode once for each dub. */
+  dub?: 'subbed' | 'dubbed' | null;
 };
 
 export type CloudstreamLoadResponse = {

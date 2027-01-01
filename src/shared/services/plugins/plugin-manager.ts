@@ -2,9 +2,11 @@ import { PluginStore } from './database.ts';
 import {
   MAX_MANIFEST_BYTES,
   type ParsedRepository,
+  assertUsable,
   parseCloudstreamPluginList,
   parseRepository,
 } from './repository-parser.ts';
+import { linkLabel, readLink, readShortCodeTarget, shortenLinks } from './repository-link.ts';
 import { SafeModeGuard } from './safe-mode.ts';
 import {
   type BatchUpdateResult,
@@ -18,6 +20,7 @@ import {
   type PluginFileStore,
   PluginManagerError,
   type PluginRuntime,
+  type ProviderInfo,
   type RepositoryRecord,
   type SafeModeState,
   type UpdateInfo,
@@ -59,6 +62,29 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
   }
 }
 
+/** Whether the error means there is no repository at the address, so the next one is worth trying. */
+function holdsNoRepository(err: PluginManagerError): boolean {
+  if (err.code === 'HTTP_ERROR') return !err.retryable;
+  return err.code === 'INVALID_JSON' || err.code === 'UNKNOWN_REPOSITORY_FORMAT';
+}
+
+function listFailure(err: unknown): string {
+  if (err instanceof PluginManagerError) {
+    if (err.code === 'HTTP_ERROR') return err.message.split(' fetching ')[0]!;
+    if (err.code === 'NETWORK_ERROR') return 'Could not connect';
+  }
+  return shortenLinks(err instanceof Error ? err.message : String(err));
+}
+
+/** Some extensions change CloudStream's own screens, so they ask for classes only that app has. */
+function describeLoadError(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  if (message.includes('registered no CloudStream providers')) return 'It has no sources of its own, so it only helps the CloudStream app.';
+  return /(NoClassDefFound|ClassNotFound)[^\n]*com[./]lagradost/.test(message)
+    ? 'It needs the CloudStream app itself.'
+    : message;
+}
+
 /**
  * Pure TypeScript plugin manager covering PM-1..PM-13, SEC-1, SEC-2 and crash-safe installs.
  */
@@ -75,6 +101,8 @@ export class PluginManager {
   private readonly testTimeoutMs: number;
   private readonly stepHook?: (step: InstallStep) => void;
   private lock: Promise<void> = Promise.resolve();
+  private filling: Promise<number> | null = null;
+  private readonly filled = new Set<string>();
 
   constructor(options: PluginManagerOptions) {
     this.store = options.store;
@@ -149,47 +177,33 @@ export class PluginManager {
     return this.store.listInstalledPlugins(repositoryUrl ? normalizeUrl(repositoryUrl) : null);
   }
 
-  addRepository(url: string): Promise<RepositoryRecord> {
+  /** Takes any link form or short code. Adding a repository again refreshes it. */
+  addRepository(link: string): Promise<RepositoryRecord> {
     return this.runExclusive(async () => {
-      const normalized = normalizeUrl(url);
-      const existing = this.store.getRepository(normalized);
-      const parsed = await this.fetchAndParseRepository(normalized);
-      const record: RepositoryRecord = {
-        ...parsed.record,
-        lastRefreshedAt: this.clock(),
-        consentAccepted: existing?.consentAccepted ?? false,
-        lastError: null,
-      };
-      this.store.transaction(() => {
-        this.store.upsertRepository(record);
-        this.store.replaceCatalogForRepository(normalized, parsed.catalog);
-        this.syncInstalledStatuses(normalized, parsed.catalog);
-      });
-      return record;
+      const candidates = await this.repositoryAddresses(link);
+      const added = candidates.find((url) => this.store.getRepository(url));
+      const errors: PluginManagerError[] = [];
+      for (const url of added ? [added] : candidates) {
+        try {
+          return this.saveRepository(url, await this.fetchAndParseRepository(url));
+        } catch (err) {
+          if (!(err instanceof PluginManagerError) || !holdsNoRepository(err)) throw err;
+          errors.push(err);
+        }
+      }
+      // Something that was there but unreadable says more than a missing file.
+      throw errors.find((err) => err.code !== 'HTTP_ERROR') ?? errors[0];
     });
   }
 
   refreshRepository(url: string): Promise<RepositoryRecord> {
     return this.runExclusive(async () => {
       const normalized = normalizeUrl(url);
-      const existing = this.store.getRepository(normalized);
-      if (!existing) {
+      if (!this.store.getRepository(normalized)) {
         throw new PluginManagerError('REPOSITORY_NOT_FOUND', `Repository not found: ${normalized}`);
       }
       try {
-        const parsed = await this.fetchAndParseRepository(normalized);
-        const record: RepositoryRecord = {
-          ...parsed.record,
-          lastRefreshedAt: this.clock(),
-          consentAccepted: existing.consentAccepted,
-          lastError: null,
-        };
-        this.store.transaction(() => {
-          this.store.upsertRepository(record);
-          this.store.replaceCatalogForRepository(normalized, parsed.catalog);
-          this.syncInstalledStatuses(normalized, parsed.catalog);
-        });
-        return record;
+        return this.saveRepository(normalized, await this.fetchAndParseRepository(normalized));
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         this.store.setRepositoryError(normalized, message);
@@ -203,6 +217,7 @@ export class PluginManager {
       const normalized = normalizeUrl(url);
       const removed = this.store.removeRepositoryAndPlugins(normalized);
       for (const plugin of removed) {
+        await this.unload(plugin);
         await this.fileStore.deleteSafely(plugin.activePath);
         await this.fileStore.deleteSafely(plugin.previousPath);
       }
@@ -415,6 +430,7 @@ export class PluginManager {
         existing.origin,
         existing.previousFileHash,
       );
+      await this.unload(existing);
       await this.fileStore.moveReplacing(existing.previousPath, restoredTarget);
       await this.fileStore.markReadOnly(restoredTarget);
 
@@ -431,7 +447,10 @@ export class PluginManager {
         previousPath: null,
         lastError: null,
         updatedAt: this.clock(),
+        // The older file may register other providers, so they are read again.
+        providers: null,
       };
+      this.filled.delete(restoredTarget);
       this.store.transaction(() => {
         this.store.upsertInstalledPlugin(rolledBack);
       });
@@ -478,6 +497,63 @@ export class PluginManager {
     });
   }
 
+  /** Switches one provider of an extension. The extension's own switch stays as it is. */
+  setProviderEnabled(pluginId: string, name: string, enabled: boolean): Promise<InstalledPlugin> {
+    return this.runExclusive(async () => {
+      const existing = this.store.getInstalledPlugin(pluginId);
+      if (!existing) {
+        throw new PluginManagerError('PLUGIN_NOT_FOUND', `Plugin is not installed: ${pluginId}`);
+      }
+      if (enabled && (await this.safeMode.getState()).active) {
+        throw new PluginManagerError('SAFE_MODE_ACTIVE', 'Exit safe mode before enabling plugins');
+      }
+      const others = (existing.disabledProviders ?? []).filter((n) => n !== name);
+      const updated: InstalledPlugin = {
+        ...existing,
+        disabledProviders: enabled ? others : [...others, name],
+        updatedAt: this.clock(),
+      };
+      this.store.upsertInstalledPlugin(updated);
+      return updated;
+    });
+  }
+
+  /**
+   * Reads the providers of extensions installed before they were saved, one at a time and once per
+   * app start. Resolves with how many were filled in. Nothing is loaded in safe mode.
+   */
+  fillProviders(): Promise<number> {
+    this.filling ??= this.fillMissing().finally(() => {
+      this.filling = null;
+    });
+    return this.filling;
+  }
+
+  private async fillMissing(): Promise<number> {
+    const read = this.runtime.providers?.bind(this.runtime);
+    if (!read || (await this.safeMode.getState()).active) return 0;
+    const missing = (p: InstalledPlugin | null): p is InstalledPlugin =>
+      p !== null && p.origin === 'cloudstream' && p.enabled && !p.providers && !this.filled.has(p.activePath);
+    let count = 0;
+    for (const { id } of this.store.listInstalledPlugins().filter(missing)) {
+      await this.runExclusive(async () => {
+        // It may have changed while waiting.
+        const plugin = this.store.getInstalledPlugin(id);
+        if (!missing(plugin)) return;
+        this.filled.add(plugin.activePath);
+        const providers = await withTimeout(read(plugin.activePath), this.testTimeoutMs, `Loading ${plugin.name}`);
+        this.store.upsertInstalledPlugin({ ...plugin, providers });
+        count++;
+      }).catch(() => undefined);
+    }
+    return count;
+  }
+
+  private async unload(plugin: InstalledPlugin): Promise<void> {
+    if (plugin.origin !== 'cloudstream') return;
+    await this.runtime.unload?.(plugin.activePath).catch(() => undefined);
+  }
+
   uninstallPlugin(pluginId: string): Promise<void> {
     return this.runExclusive(async () => {
       const existing = this.store.getInstalledPlugin(pluginId);
@@ -485,6 +561,7 @@ export class PluginManager {
         throw new PluginManagerError('PLUGIN_NOT_FOUND', `Plugin is not installed: ${pluginId}`);
       }
       this.store.deleteInstalledPlugin(pluginId);
+      await this.unload(existing);
       await this.fileStore.deleteSafely(existing.activePath);
       await this.fileStore.deleteSafely(existing.previousPath);
     });
@@ -527,13 +604,14 @@ export class PluginManager {
 
       await this.fileStore.markReadOnly(existing.activePath);
       try {
-        await withTimeout(
+        const providers = await withTimeout(
           this.runtime.testLoad(existing.origin, existing.activePath, catalog),
           this.testTimeoutMs,
           `Testing ${existing.name}`,
         );
         const ok: InstalledPlugin = {
           ...existing,
+          providers: providers || existing.providers,
           status: 'ready',
           lastError: null,
           updatedAt: this.clock(),
@@ -642,14 +720,15 @@ export class PluginManager {
       });
       this.stepHook?.('test-loading');
 
+      let providers: ProviderInfo[] | null = null;
       try {
-        await withTimeout(
+        providers = (await withTimeout(
           this.runtime.testLoad(catalog.origin, tempPath, catalog),
           this.testTimeoutMs,
           `Loading ${catalog.name}`,
-        );
+        )) || null;
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = describeLoadError(err);
         if (existing) {
           this.store.upsertInstalledPlugin({
             ...existing,
@@ -693,6 +772,7 @@ export class PluginManager {
       });
       this.stepHook?.('activating-new');
 
+      if (existing) await this.unload(existing);
       await this.fileStore.moveReplacing(tempPath, targetActivePath);
       await this.fileStore.markReadOnly(targetActivePath);
 
@@ -719,6 +799,8 @@ export class PluginManager {
         unsupportedReason: null,
         installedAt: existing?.installedAt ?? now,
         updatedAt: now,
+        providers,
+        disabledProviders: existing?.disabledProviders ?? [],
       };
 
       await this.fileStore.writeJournal({
@@ -747,6 +829,33 @@ export class PluginManager {
     }
   }
 
+  private async repositoryAddresses(text: string): Promise<string[]> {
+    const link = readLink(text);
+    if (link.kind === 'addresses') return link.urls;
+    if (!this.http.resolveRedirect) {
+      throw new PluginManagerError('SHORT_CODE_NOT_FOUND', 'Short codes are not supported');
+    }
+    return readShortCodeTarget(link.url, await this.http.resolveRedirect(link.url));
+  }
+
+  private saveRepository(url: string, parsed: ParsedRepository): RepositoryRecord {
+    const record: RepositoryRecord = {
+      ...parsed.record,
+      lastRefreshedAt: this.clock(),
+      consentAccepted: this.store.getRepository(url)?.consentAccepted ?? false,
+      lastError: null,
+    };
+    this.store.transaction(() => {
+      // What was skipped may only be broken for now, so entries not seen this time are kept.
+      const seen = new Set(parsed.catalog.map((p) => p.id));
+      const kept = record.skipped.length ? this.store.listCatalogPlugins(url).filter((p) => !seen.has(p.id)) : [];
+      this.store.upsertRepository(record);
+      this.store.replaceCatalogForRepository(url, [...parsed.catalog, ...kept]);
+      this.syncInstalledStatuses(url, parsed.catalog);
+    });
+    return record;
+  }
+
   private async fetchAndParseRepository(url: string): Promise<ParsedRepository> {
     const raw = await this.http.fetchBytes(url, this.maxManifestBytes);
     const parsed = await parseRepository(url, raw, this.sha256, {
@@ -758,20 +867,27 @@ export class PluginManager {
     }
     const seen = new Set<string>();
     const catalog: CatalogPlugin[] = [];
+    const skipped = [...parsed.record.skipped];
     for (const listUrl of parsed.record.pluginListUrls) {
-      const listBytes = await this.http.fetchBytes(listUrl, this.maxManifestBytes);
-      const list = await parseCloudstreamPluginList(url, listUrl, listBytes, this.sha256, {
-        maxBytes: this.maxManifestBytes,
-        platformSupport: this.runtime,
-      });
-      for (const plugin of list) {
-        if (!seen.has(plugin.id)) {
-          seen.add(plugin.id);
-          catalog.push(plugin);
+      try {
+        const listBytes = await this.http.fetchBytes(listUrl, this.maxManifestBytes);
+        const list = await parseCloudstreamPluginList(url, listUrl, listBytes, this.sha256, {
+          maxBytes: this.maxManifestBytes,
+          platformSupport: this.runtime,
+        });
+        skipped.push(...list.skipped);
+        for (const plugin of list.catalog) {
+          if (!seen.has(plugin.id)) {
+            seen.add(plugin.id);
+            catalog.push(plugin);
+          }
         }
+      } catch (err) {
+        skipped.push({ name: linkLabel(listUrl), reason: listFailure(err) });
       }
     }
-    return { ...parsed, catalog };
+    assertUsable(catalog, skipped);
+    return { record: { ...parsed.record, skipped }, catalog };
   }
 
   private syncInstalledStatuses(repositoryUrl: string, catalog: CatalogPlugin[]): void {

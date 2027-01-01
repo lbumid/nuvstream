@@ -58,9 +58,12 @@ Code under `nuvstream/` in the module must not import Android classes, so it can
 ## 4. Functional requirements
 
 ### Plugin manager
-- **PM-1** Add a repository by URL. Detect the format from its content: `pluginLists` means CloudStream, `scrapers` means Nuvio.
-- **PM-2** Refresh and remove repositories. Removing one also removes its plugins after confirmation.
+- **PM-1** Add repositories by link: a URL with or without scheme or file name, a GitHub page, a `cloudstreamrepo://` or `cs.repo` link, or a CloudStream short code; several at once. Detect the format from its content: `pluginLists` means CloudStream, `scrapers` means Nuvio. Broken entries and plugin lists are skipped and shown; the repository fails only when nothing is usable. `cloudstreamrepo://` and `https://cs.repo` links open the app with the link filled in.
+- **PM-1a** The same box adds Stremio-style add-ons, recognised by their manifest (`id`, `resources`, `types`). `stremio://` links open the app like repository links. Each add-on has a switch and Remove, and is shown by name and host only. Add-ons are listed under Installed; tapping one offers Remove.
+- **PM-2** Refresh and remove repositories. A refresh that skipped anything keeps the saved entries it did not see. Removing one also removes its plugins after confirmation.
 - **PM-3** Install, uninstall, enable and disable each plugin separately.
+- **PM-3b** Installed plugins and extensions, installable entries and add-ons share one card: icon (first letter when there is none), name, kind, repository or host, language, version, what it offers, test result and last error. An extension with several providers shows how many are on, and its page lists them, each with a switch.
+- **PM-3a** An extension can register several providers. Each is searched, browsed, tested and switched on or off by itself; the extension's switch turns off all of them. Switches survive updates and rollback. A provider's id is the plugin id, plus `#` and its name when the extension has more than one.
 - **PM-4** Detect updates using the rules in section 6.
 - **PM-5** Update one or all. Automatic updates are optional and off by default.
 - **PM-6** Reject a file whose SHA-256 does not match the repository's hash.
@@ -76,16 +79,21 @@ Code under `nuvstream/` in the module must not import Android classes, so it can
 - **DS-1** Show TMDB rows, title details, seasons and episodes.
 - **DS-2** Search TMDB and enabled CloudStream extensions together. Show each provider's results as they arrive.
 - **DS-3** Open a CloudStream extension's own home page, search and details.
+- **DS-4a** Home adds a row for each catalog of an enabled add-on that needs no required extra; "See all" pages by `skip`. Search also asks catalogs that take `search`. A failing or empty catalog shows nothing.
+- **DS-4b** An add-on entry with an IMDb or TMDB id opens the TMDB details page. Any other id (or an IMDb id TMDB cannot resolve) opens a page built from an add-on's `meta` resource, with its videos as episodes.
 - **DS-4** One provider failing or timing out never hides results from another.
 
 ### Sources
 - **SR-1** For a TMDB title, call each enabled Nuvio plugin that supports its type.
-- **SR-2** For a CloudStream item, load links from that extension.
+- **SR-2** For a CloudStream item, load links from the provider it came from, or the extension's first when that is not saved.
 - **SR-3** Return both formats as `StreamSource` and stream them to the client as found.
 - **SR-4** Show each provider as waiting, searching, found, nothing found, failed or timed out.
 - **SR-5** Filter by origin, quality and type. Remove duplicates with the same URL and headers.
 - **SR-6** Convert IMDb IDs to TMDB IDs. Pass `series` instead of `tv` for episodes when the Nuvio manifest declares it.
 - **SR-7** Match TMDB titles to CloudStream items using section 7.
+- **SR-8** Ask each enabled add-on whose `stream` resource covers the type and id: the IMDb id (`tt…` or `tt…:season:episode`), or `tmdb:` when the add-on names it. Direct, HLS, DASH and torrent results become sources with origin `addon`; website, YouTube and Usenet results are left out. One add-on failing never hides the others.
+- **SR-9** Add-on subtitles come from the same saved add-ons, including those saved before add-ons had their own table.
+- **SR-10** A video from an add-on page is asked of every enabled add-on whose `stream` resource covers its type and id, and also takes the streams inside the listing add-on's `meta`. What is saved names the add-on by id, never by address.
 
 ### Playback
 - **PL-1** Play MP4, HLS and DASH with source headers.
@@ -110,7 +118,8 @@ Code under `nuvstream/` in the module must not import Android classes, so it can
 ## 5. Data model
 
 ```ts
-type Origin = "cloudstream" | "nuvio";
+type Origin = "cloudstream" | "nuvio";   // plugins
+type SourceOrigin = Origin | "addon";       // sources and downloads
 
 interface InstalledPlugin {
   id: string;                 // origin + hash of repository URL + internal name
@@ -132,8 +141,9 @@ type MediaRef =
 
 interface StreamSource {
   id: string;
-  origin: Origin;
-  pluginId: string;
+  origin: SourceOrigin;
+  pluginId: string;           // for add-ons, a hash of the manifest address
+  providerId?: string;        // see PM-3a
   provider: string;
   url: string;
   type: "file" | "hls" | "dash" | "torrent" | "unknown";
@@ -186,7 +196,7 @@ Titles are normalized for case, accents, punctuation and spacing. TMDB alternati
 | Possible | Title and type agree, but the year is missing or one year off, or there are several candidates | Ask the user |
 | No match | Anything else | Show nothing for that provider |
 
-Episodes match on season and episode number. If the numbering differs, ask the user. Save the user's choice for that title and plugin.
+Episodes match on season and episode number. Of subbed and dubbed listings of one episode, subbed is used first. If the numbering differs, ask the user. Save the user's choice for that title and plugin.
 
 ## 8. Engine module interface
 
@@ -208,7 +218,8 @@ TMDB calls are made by the TypeScript app. Errors carry `code`, `message` and `r
 - **SEC-3** Nuvio `fetch` blocks private, loopback and link-local addresses, including after redirects and DNS lookup.
 - **SEC-4** The app requests only the Android permissions its features need.
 - **SEC-5** Logs remove tokens, cookies, authorization headers and URL queries.
-- **SEC-6** No analytics. Requests go only to TMDB, repositories, plugins' own sites and stream hosts.
+- **SEC-6** No analytics. Requests go only to TMDB, repositories, plugins' own sites, add-ons and stream hosts.
+- **SEC-7** An add-on's address can hold account keys. Screens show only its host, and errors and reports never contain the address.
 
 **Remaining risk:** CloudStream extensions are compiled code that runs with every permission the app has, including its data. A hung or crashing extension also affects the app itself. Users must be told this before installing.
 
@@ -236,3 +247,13 @@ These are initial targets, to be measured on named test devices in Phase 3.
 8. **Settings:** TMDB key, updates and safe mode.
 
 Every screen needs loading, empty, partial, error and offline states.
+
+## 12. Importing a CloudStream backup
+
+Settings > Import from CloudStream reads a `CS3_Backup_*.txt` file, up to 20 MB. A summary shows what it holds, and nothing changes before Import is pressed.
+
+- **IM-1** Repositories are added as a pasted link is. Nothing is installed. A failure shows the host only.
+- **IM-2** Favorites go to Favorites. Bookmarks go to the lists Watching, Completed, On hold, Dropped and Plan to watch, made only when needed.
+- **IM-3** Titles are matched to TMDB by the saved IMDb or TMDB id, then by exact title, type and year. Without a year there must be a single exact title. The rest are listed. Without a TMDB key only repositories are imported.
+- **IM-4** Watch progress is kept for movies and for episodes with a season and number. CloudStream only records when the last watched episode was played, so any other entry never replaces progress already in Nuvstream.
+- **IM-5** Only the CloudStream account with the most data is imported. Subscriptions, "marked as watched" ticks, settings, plugins and logins are not.

@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { routes } from '@/shared/navigation/routes';
+import { parseAddonMediaKey } from '@/shared/services/addons/catalog';
 import { listContinueWatching, percentWatched, type WatchProgress } from '@/shared/services/library/watch-progress.repository';
 import { getDatabase } from '@/shared/services/plugins/platform';
 import { useLayoutStore } from '@/shared/state/use-layout-store';
@@ -16,7 +17,9 @@ import { useWatchedChanges } from '@/shared/state/use-watched';
 function pageOf(item: WatchProgress) {
   const tmdb = /^tmdb:(movie|tv):(\d+)$/.exec(item.mediaKey);
   if (tmdb) return routes.details(tmdb[1] === 'tv' ? 'tv' : 'movie', Number(tmdb[2]));
-  return item.pluginId && item.pageUrl ? routes.extensionDetails(item.pluginId, item.pageUrl, item.title) : null;
+  const addon = parseAddonMediaKey(item.mediaKey);
+  if (addon) return routes.addonTitle(addon.addonId, addon.type, addon.metaId, item.title);
+  return item.pluginId && item.pageUrl ? routes.extensionDetails(item.pluginId, item.pageUrl, item.title, item.provider) : null;
 }
 
 export function ContinueWatchingSection() {

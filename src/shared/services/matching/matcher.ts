@@ -1,5 +1,6 @@
 import type { CloudstreamEpisode, CloudstreamSearchItem } from '../sources/types.ts';
 import type { TmdbMediaType } from '../metadata/types.ts';
+import { preferredDub } from './dub.ts';
 
 export type MatchQuery = {
   id: number;
@@ -135,8 +136,9 @@ export function matchEpisode(
   episodes: CloudstreamEpisode[],
 ): { kind: 'match'; episode: CloudstreamEpisode } | { kind: 'ask'; episodes: CloudstreamEpisode[] } {
   const exact = episodes.filter((ep) => ep.season === season && ep.episode === episode);
-  if (exact.length === 1) {
-    return { kind: 'match', episode: exact[0]! };
+  const preferred = preferredDub(exact);
+  if (preferred) {
+    return { kind: 'match', episode: preferred };
   }
   // If provider omits season numbers on single-season shows, only ask rather than guess.
   const sameNumber = episodes.filter((ep) => ep.episode === episode);

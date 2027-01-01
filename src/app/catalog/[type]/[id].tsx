@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AddonCatalogScreen } from '@/features/home/addon-catalog.screen';
 import { routes } from '@/shared/navigation/routes';
 import { FAVORITES_ID } from '@/shared/services/library/lists.repository';
 import type { CatalogItem, MediaType } from '@/shared/services/metadata/catalog.types';
@@ -29,9 +30,18 @@ import { Screen } from '@/shared/ui/screen';
 import { PosterGridSkeleton } from '@/shared/ui/skeleton/poster-skeletons';
 import { SwipeableListItem } from '@/shared/ui/swipeable-list-item';
 
-/** "See all" of a Home row (`movie` or `tv`), a genre from Search (`genre`), or a saved list (`list`). */
+/** "See all" of a Home row (`movie` or `tv`) or of an add-on's catalog (`addon`), a genre from Search (`genre`), or a saved list (`list`). */
 export default function CatalogRoute() {
-  const { type, id, title } = useLocalSearchParams<{ type: string; id: string; title?: string }>();
+  const { type, id, title, catalogType, catalogId } = useLocalSearchParams<{
+    type: string;
+    id: string;
+    title?: string;
+    catalogType?: string;
+    catalogId?: string;
+  }>();
+  if (type === 'addon') {
+    return <AddonCatalogScreen addonId={id} type={catalogType ?? ''} catalogId={catalogId ?? ''} title={title ?? 'Catalog'} />;
+  }
   if (type === 'list') return <SavedList listId={id} title={title ?? 'List'} />;
   if (type === 'genre') return <Genre id={id} />;
   const section: SectionId = id === 'trending' || id === 'topRated' ? id : 'popular';

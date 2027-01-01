@@ -21,6 +21,9 @@ import { AppThemeProvider, useAppTheme, useColors } from '@/shared/theme/index';
 
 installGlobalErrorHandlers();
 
+// A link that opens a page directly still has the tabs below it to go back to.
+export const unstable_settings = { anchor: '(tabs)' };
+
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ DMSans_400Regular, DMSans_500Medium, DMSans_700Bold });
   // Creating the manager continues downloads that were cut off when the app stopped.
