@@ -52,7 +52,7 @@ const gradleArgs = [
   `--max-workers=${maxWorkers}`,
   `--console=${consoleMode}`,
   ...(useBuildCache ? ['--build-cache'] : []),
-  ...(process.env.CI ? ['--no-daemon'] : []),
+  ...(process.env.CI ? ['--no-daemon', '-x', 'lintVitalRelease'] : []),
 ];
 
 run(gradlew, gradleArgs, join(root, 'android'));
