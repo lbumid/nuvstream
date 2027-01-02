@@ -8,6 +8,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, type VideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, StyleSheet, Text, View } from 'react-native';
+import Animated, { Easing, FadeIn, FadeOut, SlideInDown, SlideInUp, SlideOutDown, SlideOutUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -110,6 +111,11 @@ import { P2P_CONSENT } from '@/shared/services/torrent/settings';
 import { torrentStatus } from '@/shared/services/torrent/status';
 import { useTorrent } from '@/shared/services/torrent/use-torrent';
 import { Pressable } from '@/shared/ui/pressable';
+
+const ENTER_MS = 250;
+const EXIT_MS = 200;
+const slideIn = (anim: typeof SlideInUp) => anim.duration(ENTER_MS).easing(Easing.out(Easing.cubic));
+const slideOut = (anim: typeof SlideOutUp) => anim.duration(EXIT_MS).easing(Easing.in(Easing.cubic));
 
 const HIDE_MS = 3500;
 const LOCK_REVEAL_MS = 2000;
@@ -1323,18 +1329,27 @@ function Player({
 
           {controls && !locked && started ? (
             <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-              <View
+              <Animated.View
                 pointerEvents="none"
+                entering={FadeIn.duration(ENTER_MS)}
+                exiting={FadeOut.duration(EXIT_MS)}
                 className="absolute inset-x-0 top-0"
                 style={{ height: 160, experimental_backgroundImage: 'linear-gradient(to bottom, rgba(0,0,0,0.7), rgba(0,0,0,0))' }}
               />
-              <View
+              <Animated.View
                 pointerEvents="none"
+                entering={FadeIn.duration(ENTER_MS)}
+                exiting={FadeOut.duration(EXIT_MS)}
                 className="absolute inset-x-0 bottom-0"
                 style={{ height: 260, experimental_backgroundImage: 'linear-gradient(to top, rgba(0,0,0,0.85), rgba(0,0,0,0))' }}
               />
 
-              <View className="absolute top-2 flex-row" style={{ right: 16 + insets.right }}>
+              <Animated.View
+                entering={slideIn(SlideInUp)}
+                exiting={slideOut(SlideOutUp)}
+                className="absolute top-2 flex-row"
+                style={{ right: 16 + insets.right }}
+              >
                 <IconButton
                   icon={LockOpenIcon}
                   label="Lock controls"
@@ -1344,9 +1359,15 @@ function Player({
                   }}
                 />
                 <IconButton icon={XIcon} label="Close player" onPress={close} />
-              </View>
+              </Animated.View>
 
-              <View pointerEvents="box-none" style={StyleSheet.absoluteFill} className="flex-row items-center justify-center gap-14">
+              <Animated.View
+                entering={FadeIn.duration(ENTER_MS)}
+                exiting={FadeOut.duration(EXIT_MS)}
+                pointerEvents="box-none"
+                style={StyleSheet.absoluteFill}
+                className="flex-row items-center justify-center gap-14"
+              >
                 <IconButton icon={RotateCcwIcon} label="Back 10 seconds" onPress={() => skip(-SKIP_SECONDS)}>
                   <SkipGlyph icon={RotateCcwIcon} />
                 </IconButton>
@@ -1368,9 +1389,11 @@ function Player({
                 <IconButton icon={RotateCwIcon} label="Forward 10 seconds" onPress={() => skip(SKIP_SECONDS)}>
                   <SkipGlyph icon={RotateCwIcon} />
                 </IconButton>
-              </View>
+              </Animated.View>
 
-              <View
+              <Animated.View
+                entering={slideIn(SlideInDown)}
+                exiting={slideOut(SlideOutDown)}
                 pointerEvents="box-none"
                 className="absolute inset-x-0 bottom-2 gap-1"
                 style={{ paddingLeft: 24 + insets.left, paddingRight: 24 + insets.right }}
@@ -1425,7 +1448,7 @@ function Player({
                     <Text className="font-t3-medium text-xs text-white">{`${timeText} / ${formatTime(duration)}`}</Text>
                   </Pressable>
                 </View>
-              </View>
+              </Animated.View>
             </View>
           ) : null}
 
