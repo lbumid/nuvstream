@@ -12,6 +12,7 @@ export { default as AudioLinesIcon } from 'lucide-react-native/icons/audio-lines
 export { default as BookmarkIcon } from 'lucide-react-native/icons/bookmark';
 export { default as CaptionsIcon } from 'lucide-react-native/icons/captions';
 export { default as CheckIcon } from 'lucide-react-native/icons/check';
+export { default as GripVerticalIcon } from 'lucide-react-native/icons/grip-vertical';
 export { default as ChevronDownIcon } from 'lucide-react-native/icons/chevron-down';
 export { default as ChevronRightIcon } from 'lucide-react-native/icons/chevron-right';
 export { default as ChevronLeftIcon } from 'lucide-react-native/icons/chevron-left';
